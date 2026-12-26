@@ -1,0 +1,43 @@
+# CALCULIST — Architectural Decision & Trap Log
+
+Search this file before refactoring tightly coupled modules (`combat_engine.ts`, `choreographer.ts`, `save_schema.ts`, `compositor.ts`, `ik_solver.ts`, `env_field.ts`). Keep every entry terse (5–8 lines per pass).
+
+## Pass 1E-2 — Lossless Save Resume & Stage 2 Seams
+
+* **Files:** `combat_engine.ts`, `hit_gates.ts`, `save_schema.ts`, `save_serializer.ts`, `statuses.ts`, `dot_tick.ts`
+
+* **Decisions Locked:** Deferred `problemHistory` dedup appends until commit/reroll/Halting Seal so `lockedProblemSeed` reload reproduces equations bit-for-bit; separated `fullShieldAbsorb` (Lantern 3pc cleanse) from `silverBlock = fullShieldAbsorb && !shieldBroken` (VFX); removed `dot_tick.ts` re-export from `statuses.ts` to break a 4-way circular import.
+
+* **Rejected:** Slicing `problemHistory.slice(0, -1)` on resume (corrupts saturated 24-entry ring buffer tie-breaks); gating Lantern cleanse on `silverBlock`.
+
+* **Guardrail/Test:** `tests/save_resume.test.ts` + AST 0-cycle check.
+
+## Pass 2B-0b — Full-Stage 16:9 Scaling, No Black-Screen Flash & 15-State FSM
+
+* **Files:** `compositor.ts`, `camera.ts`, `fsm.ts`, `clip_registry.ts`, `choreographer.ts`, `docs/battle_fsm.mmd`
+
+* **Decisions Locked:** Added `'fit-16x9'` presentation mode to fix laptop DPI postage-stamp quantization below `540px` CSS height; removed abrupt 2-frame full-backdrop black/crimson impact strobe; promoted `VICTORY_FLOURISH` into canonical 15-state FSM (strictly on enemy defeat; Hero defeat bypasses); extracted `WeaponClipRegistry` so weapon passes drop isolated files without editing `choreographer.ts`.
+
+* **Rejected:** Integer-only scaling at `< 540px` CSS height; keeping full-screen contrast strobe on Crits/Lethals.
+
+* **Guardrail/Test:** `scripts/export-fsm-chart.mjs --check` + Playwright `1280×520` viewport verification.
+
+## Pass 2B-M1 (WIP Checkpoint) -> v2.6 Consolidation & Roadmap Lock
+
+* **Files:** `CALCULIST_SPEC.md`, `.agent/skills/calculist-craft/SKILL.md`, `docs/DECISION_LOG.md`
+
+* **Decisions Locked:** Consolidated all 10 design Bibles into v2.6 before Stage 2 resumes: folded `axe_2h -> axe` into single mechanical `Pass 0-RENAME` (`calculist` + `Hero`); separated Surrender Tableaus (`2B-SURR-1..2`), real-room R1 Intro Breaches (`2D-INTRO-1..2`), Hero Defeats (`2E-D1..D2`), and 1-weapon-per-pass Heresies (`2B-H1..H10`, `2E-H1..H5`); moved Combat SFX to `2C-SFX` (enforcing VFX-First / Zero Orphan SFX Law); locked +3% upward Battle Wear Hysteresis strictly in-memory in `src/presentation/`; enforced cumulative read-only Milestone Checkups (`CHECKUP-1C / 2 / 3 / 4`).
+
+* **Rejected:** Animating 5-beat Milestone/Pinnacle shutdowns or Hero Defeats on temporary placeholder dummies (double-work before Tattered rigs exist); bundling 5 Heresies or 20 Intro/Surrender clips into single bloated commits; adding tedious 3-digit arithmetic to Overworld Nightmare.
+
+* **Guardrail/Test:** `0-SPEC` static security checks in `scripts/guardrail_rules.mjs` + `CHECKUP-1C` pre-Stage-2 wiring audit.
+
+## Pass 0-SPEC — Spec Freeze, Security Guardrails & Catalog v2.6 Sync
+
+* **Files:** `FEATURE_MAP.json`, `scripts/check-guardrails.mjs`, `scripts/guardrail_rules.mjs`, `src/main.ts`, `src/storage/save_schema.ts`, `src/storage/save_serializer.ts`, `tests/save.test.ts`, `docs/CATALOG_NUMBERS.md`
+
+* **Decisions Locked:** Retired legacy `MATHINIK_V2_SPEC.md` in favor of frozen `CALCULIST_SPEC.md` (v2.6), registered `docs/DECISION_LOG.md` in `FEATURE_MAP.json`, and synced Nightmare Runic Gold (`1.60× -> 2.00×`, Hard R30 unseal, code wiring deferred to `Pass 1F-1`); enforced 4 deterministic security guardrails (AST dynamic code execution & `javascript:` URL ban, split-pattern secret prefix tripwire across `src/`/`scripts/`/`public/`, AST `#devlab` DEV-only dynamic-import tree-shake guard, and `__proto__`/`constructor`/`prototype` key rejection in save schema/serializer); converted `src/main.ts` to `if (import.meta.env.DEV)` dynamic `import('./dev/dev_lab.ts')`.
+
+* **Rejected:** Retaining static `mountDevLab` import in `src/main.ts` (leaks `#devlab` into production `dist/`); writing raw secret prefix literals inside `guardrail_rules.mjs` (self-triggers `scripts/**` scan); mixing `0-RENAME` symbol renames into `0-SPEC`.
+
+* **Guardrail/Test:** `npm.cmd run check` (4 security rules + `tests/save.test.ts` prototype-pollution tests), `npm.cmd run sim:balance`, and `npm.cmd run build` (`0` `#devlab` symbols in `dist/`).

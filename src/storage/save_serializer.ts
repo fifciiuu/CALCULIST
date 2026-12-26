@@ -9,6 +9,8 @@ import type {
 } from '../core/types.ts';
 import {
   SCHEMA_VERSION,
+  hasForbiddenOwnKey,
+  isForbiddenRecordKey,
   isPlainObject,
   type ActiveRunRecord,
   type PendingDraftSnapshot,
@@ -20,6 +22,7 @@ import {
 export function serializeOwnedSigils(owned: OwnedSigilMap): Record<string, number> {
   const out: Record<string, number> = {};
   for (const key of Object.keys(owned).sort()) {
+    if (key.length === 0 || isForbiddenRecordKey(key)) continue;
     const raw = owned[key];
     if (typeof raw === 'number' && Number.isFinite(raw) && Math.floor(raw) > 0) {
       out[key] = Math.floor(raw);
@@ -29,10 +32,16 @@ export function serializeOwnedSigils(owned: OwnedSigilMap): Record<string, numbe
 }
 
 export function deserializeOwnedSigils(raw: unknown): Record<string, number> {
-  if (!isPlainObject(raw)) return {};
+  if (!isPlainObject(raw) || hasForbiddenOwnKey(raw)) return {};
   const out: Record<string, number> = {};
   for (const [key, val] of Object.entries(raw)) {
-    if (key.length > 0 && typeof val === 'number' && Number.isFinite(val) && Math.floor(val) > 0) {
+    if (
+      key.length > 0 &&
+      !isForbiddenRecordKey(key) &&
+      typeof val === 'number' &&
+      Number.isFinite(val) &&
+      Math.floor(val) > 0
+    ) {
       out[key] = Math.floor(val);
     }
   }

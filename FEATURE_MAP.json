@@ -1,7 +1,9 @@
 {
   "schemaVersion": 1,
   "project": "Mathinik v2",
-  "specVersion": "v2.5",
+  "specVersion": "v2.6",
+  "specFile": "CALCULIST_SPEC.md",
+  "decisionLog": "docs/DECISION_LOG.md",
   "entry": "src/main.ts",
   "baseStylesheet": "src/style.css",
   "routes": {
@@ -72,8 +74,8 @@
         "scripts/guardrail_rules.mjs",
         "scripts/export-fsm-chart.mjs"
       ],
-      "status": "implemented_pass_1e_2",
-      "description": "TypeScript AST boundary, API confinement, hygiene, and FSM chart parity checks."
+      "status": "implemented_pass_0_spec",
+      "description": "TypeScript AST boundary, API confinement, dynamic code execution ban, secret prefix tripwire, #devlab DEV tree-shake guard, hygiene, and FSM chart parity checks."
     },
     "storage": {
       "entry": "src/storage/save_service.ts",

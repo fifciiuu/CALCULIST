@@ -1,4 +1,4 @@
-# MATHINIK v2 — Frozen Numeric Catalog & Balance Tables (v2.4)
+# MATHINIK v2 — Frozen Numeric Catalog & Balance Tables (v2.6)
 
 Single numeric source of truth for Pass 1A, Pass 1C, Pass 1D, and Pass 3D. Every stat, passive, status, Sigil, Covenant, Edict, Relic, and scaling curve here is locked; tune only the Enemy Curve multipliers if `npm run sim:balance` falls outside target turn windows (`>= 5` Regular, `20–50` Milestone).
 
@@ -6,7 +6,7 @@ Single numeric source of truth for Pass 1A, Pass 1C, Pass 1D, and Pass 3D. Every
 
 ## 1. Math Difficulty Bounds (Pass 1A)
 
-Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats across all 4 tiers).
+Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats across all 4 tiers; Nightmare `2.00×` unseals per-realm after clearing Hard R30, with code wiring landing in `Pass 1F-1`).
 
 ### Overworld (Compact Digits, Longer Chained Mental Steps)
 
@@ -15,7 +15,7 @@ Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats a
 | EASY | `0.75×` | `ADD`, `SUB`, `MUL` | 2–9 (add/sub up to 14) | 2 terms | Strictly positive intermediates & results; Heresy 8% (3-term compact chain) |
 | MEDIUM | `1.00×` | `ADD`, `SUB`, `MUL`, `DIV` | 2–15 (`MUL` factors 2–9, exact `DIV` quotients 2–12) | 2–3 terms | Mixed `a + b - c` (`a + b >= c`), `a × b + c` |
 | HARD | `1.30×` | `ADD`, `SUB`, `MUL`, `DIV`, `MOD`, `HARD_CHAIN_ADD`, `HARD_CHAIN_SUB` | 3–19 (`MUL` factors 2–12, `MOD` div 3–9) | 3 terms | Multi-step short calcs (e.g., `7 × 4 + 9`, `14 + 13 - 9`, `18 + 7 + 12`) |
-| NIGHTMARE | `1.60×` | All Overworld ops + 4-term compact chains | 3–24 (`MUL` factors 3–12, `MOD` div 4–13) | 3–4 terms | Rapid chained mental ops (e.g., `6 × 7 - 9 + 14`, `19 + 8 - 11 + 15`); never giant 3-digit slogs |
+| NIGHTMARE | `2.00×` | All Overworld ops + 4-term compact chains | 3–24 (`MUL` factors 3–12, `MOD` div 4–13) | 3–4 terms | Rapid chained mental ops (e.g., `6 × 7 - 9 + 14`, `19 + 8 - 11 + 15`); never giant 3-digit slogs (Hard R30 unseal; code wiring in `Pass 1F-1`) |
 
 *(Heresy upgrades effective chain length by +1 compact term and grants `+5s`. `Trial of Chains` adds +1 compact term; `Fractured Scales` generates exact terminating `/2`, `/4`, `/5`, or tenths with `+10s` once; `Ciphered Ledger` rolls 20% missing-number `?` algebra with strictly positive integer solutions.)*
 
@@ -26,7 +26,7 @@ Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats a
 | EASY | `0.75×` | `4-BIT` (`0x2–0xE`) | `BIN2DEC`, `DEC2BIN`, `BIT_AND`, `BIT_OR`, `BIT_XOR`, 1-digit `HEX2DEC` | Nibble-clean `4-BIT` values; Heresy 8% |
 | MEDIUM | `1.00×` | `4-BIT` + `0x10–0xFF` | All Easy + `BIT_NOT` (`~a & 0xF`), `BIT_SHIFT` (`<<`/`>>` masked), 2-digit `HEX2DEC`, `MOD` | Explicit `4-BIT`/`HEX`/`DEC` tags |
 | HARD | `1.30×` | `8-BIT` (`0x12–0xFE`) | `8-BIT` `BIN2DEC`/`DEC2BIN`, `HEX2BIN`/`BIN2HEX`, `8-BIT` `AND`/`OR`/`XOR`/`NOT`/`SHIFT`, `MOD` | Nibble-grouped (`1011 0101`) unless `Runic Veil` active |
-| NIGHTMARE | `1.60×` | `8-BIT` (`0x12–0xFE`) | All Hard + `COMPOUND_LOGIC` (2-op masked bitwise chains like `(A & B) ^ C`), full `0x10–0xFF` conversions | `Deep Congruence` forces double-digit composite moduli across all tiers |
+| NIGHTMARE | `2.00×` | `8-BIT` (`0x12–0xFE`) | All Hard + `COMPOUND_LOGIC` (2-op masked bitwise chains like `(A & B) ^ C`), full `0x10–0xFF` conversions | `Deep Congruence` forces double-digit composite moduli across all tiers (Hard R30 unseal; code wiring in `Pass 1F-1`) |
 
 ---
 

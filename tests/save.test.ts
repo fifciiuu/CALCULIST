@@ -9,8 +9,10 @@ import {
   SCHEMA_VERSION,
   SaveService,
   createDefaultProfile,
+  deserializeOwnedSigils,
   isValidActiveRunRecord,
   isValidProfileRecord,
+  serializeOwnedSigils,
   type ActiveRunRecord,
 } from '../src/storage/save_service.ts';
 
@@ -532,5 +534,61 @@ describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback'
       ),
       { numRuns: 100 },
     );
+  });
+
+  it('rejects __proto__, constructor, and prototype keys in JSON.parse ownedSigils and activeRun payloads', async () => {
+    const protoMap = JSON.parse('{"__proto__": 1, "iron_edge": 2}') as Record<string, number>;
+    const ctorMap = JSON.parse('{"constructor": 1, "iron_edge": 2}') as Record<string, number>;
+    const prototypeMap = JSON.parse('{"prototype": 1, "iron_edge": 2}') as Record<string, number>;
+
+    expect(deserializeOwnedSigils(protoMap)).toEqual({});
+    expect(deserializeOwnedSigils(ctorMap)).toEqual({});
+    expect(deserializeOwnedSigils(prototypeMap)).toEqual({});
+    expect(serializeOwnedSigils(protoMap)).toEqual({ iron_edge: 2 });
+    expect(serializeOwnedSigils(ctorMap)).toEqual({ iron_edge: 2 });
+    expect(serializeOwnedSigils(prototypeMap)).toEqual({ iron_edge: 2 });
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+
+    const baseJson = JSON.stringify(createSampleActiveRun());
+
+    const runWithProtoSigil = JSON.parse(baseJson) as Record<string, unknown>;
+    runWithProtoSigil['sigilIds'] = ['__proto__', 'iron_edge'];
+    runWithProtoSigil['ownedSigils'] = JSON.parse('{"__proto__": 1, "iron_edge": 1}');
+    expect(isValidActiveRunRecord(runWithProtoSigil)).toBe(false);
+
+    const runWithCtorSigil = JSON.parse(baseJson) as Record<string, unknown>;
+    runWithCtorSigil['sigilIds'] = ['constructor', 'iron_edge'];
+    runWithCtorSigil['ownedSigils'] = JSON.parse('{"constructor": 1, "iron_edge": 1}');
+    expect(isValidActiveRunRecord(runWithCtorSigil)).toBe(false);
+
+    const runWithHeroProto = JSON.parse(baseJson) as Record<string, unknown>;
+    (runWithHeroProto['hero'] as Record<string, unknown>)['ownedSigils'] = JSON.parse(
+      '{"__proto__": 1, "covenant_inferno_1": 1}',
+    );
+    expect(isValidActiveRunRecord(runWithHeroProto)).toBe(false);
+
+    const runWithRootCtor = JSON.parse(
+      baseJson.replace('{', '{"constructor": {"prototype": {"polluted": true}},'),
+    );
+    expect(isValidActiveRunRecord(runWithRootCtor)).toBe(false);
+
+    const profileWithProtoBoss = JSON.parse(JSON.stringify(createDefaultProfile())) as Record<
+      string,
+      unknown
+    >;
+    profileWithProtoBoss['seenBossIntros'] = JSON.parse('{"__proto__": true}');
+    expect(isValidProfileRecord(profileWithProtoBoss)).toBe(false);
+
+    const { factory, databases } = createMockIdbFactory();
+    const service = new SaveService({ idbFactory: factory, now: () => 1_760_000_000_000 });
+    await service.init();
+    databases
+      .get(DB_NAME)
+      ?.stores.get(ACTIVE_RUN_STORE)
+      ?.records.set(CURRENT_RECORD_KEY, runWithProtoSigil);
+
+    expect(await service.loadActiveRun()).toBeNull();
+    expect(await service.listBackupKeys(ACTIVE_RUN_STORE)).toHaveLength(1);
+    service.close();
   });
 });

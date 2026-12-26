@@ -36,6 +36,20 @@ const EXCUSE_COMMENT_RE =
 const EMOJI_RE = /\p{Extended_Pictographic}/gu;
 const HTML_TITLE_ATTR_RE = /<[a-zA-Z][^>]*\btitle\s*=/gi;
 const FONT_CDN_RE = /fonts\.(googleapis|gstatic)\.com/gi;
+const JAVASCRIPT_URL_RE = /^\s*javascript\s*:/i;
+const BINARY_EXTENSIONS = new Set([
+  '.woff', '.woff2', '.ttf', '.otf', '.png', '.jpg', '.jpeg', '.webp',
+  '.gif', '.ico', '.mp3', '.ogg', '.wav', '.wasm',
+]);
+const SECRET_RULES = [
+  { label: 'live secret key prefix', re: new RegExp('(?<![A-Za-z0-9_-])' + 'sk' + '-live-[A-Za-z0-9_-]*', 'g') },
+  { label: 'secret key prefix', re: new RegExp('(?<![A-Za-z0-9_-])' + 'sk' + '-(?!live-)[A-Za-z0-9_-]+', 'g') },
+  { label: 'GitHub token prefix', re: new RegExp('(?<![A-Za-z0-9_])' + 'gh' + 'p_[A-Za-z0-9]*', 'g') },
+  { label: 'GitHub fine-grained token prefix', re: new RegExp('(?<![A-Za-z0-9_])' + 'github' + '_pat_[A-Za-z0-9_]*', 'g') },
+  { label: 'Google API key prefix', re: new RegExp('(?<![A-Za-z0-9_])' + 'AI' + 'za[A-Za-z0-9_-]*', 'g') },
+  { label: 'AWS access key prefix', re: new RegExp('(?<![A-Za-z0-9_])' + 'AK' + 'IA[A-Z0-9]*', 'g') },
+  { label: 'PEM private key header', re: new RegExp('-{5}BEG' + 'IN [^\\r\\n]*PRI' + 'VATE KEY-{5}', 'g') },
+];
 
 export function toPosixRel(root, absPath) {
   return path.relative(root, absPath).split(path.sep).join('/');
@@ -101,6 +115,27 @@ export function checkTextSurface(absPath, relPath, report) {
         col,
         'Native HTML title="..." attribute found.',
         'Ban native title="..." tooltips; use aria-label and inline pills instead.',
+      );
+    }
+  }
+}
+
+export function checkSecretPrefixes(absPath, relPath, report) {
+  if (BINARY_EXTENSIONS.has(path.extname(absPath).toLowerCase())) return;
+  const text = fs.readFileSync(absPath, 'utf8');
+  const lineStarts = computeLineStarts(text);
+  for (const { label, re } of SECRET_RULES) {
+    re.lastIndex = 0;
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      const { line, col } = posToLineCol(lineStarts, match.index);
+      report(
+        'NO_HARDCODED_SECRETS',
+        relPath,
+        line,
+        col,
+        `Hardcoded credential pattern (${label}) detected.`,
+        'Remove hardcoded credentials from src/, scripts/, and public/.',
       );
     }
   }
@@ -193,17 +228,70 @@ function findEnclosingPlayMethodName(node) {
   return null;
 }
 
-function checkCoreImportSpecifier(root, specifierText, absFile, relPath, lineStarts, pos, report) {
-  let resolvedRel = null;
+function resolveImportRel(root, specifierText, absFile) {
   if (specifierText.startsWith('.')) {
-    const absTarget = path.resolve(path.dirname(absFile), specifierText);
-    resolvedRel = toPosixRel(root, absTarget);
-  } else if (specifierText.startsWith('src/')) {
-    resolvedRel = specifierText;
-  } else if (specifierText.startsWith('/src/')) {
-    resolvedRel = specifierText.slice(1);
+    return toPosixRel(root, path.resolve(path.dirname(absFile), specifierText));
   }
+  if (specifierText.startsWith('src/')) return specifierText;
+  if (specifierText.startsWith('/src/')) return specifierText.slice(1);
+  return null;
+}
 
+function isDevImportPath(resolvedRel) {
+  return resolvedRel === 'src/dev' || resolvedRel.startsWith('src/dev/');
+}
+
+function isImportMetaEnvDev(expr) {
+  let curr = expr;
+  while (curr && curr.kind === SyntaxKind.ParenthesizedExpression) {
+    curr = curr.expression;
+  }
+  if (!curr) return false;
+  if (
+    is.isBinaryExpression(curr) &&
+    curr.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken
+  ) {
+    return isImportMetaEnvDev(curr.left) || isImportMetaEnvDev(curr.right);
+  }
+  if (!is.isPropertyAccessExpression(curr) || curr.name.text !== 'DEV') return false;
+  const envExpr = curr.expression;
+  if (!is.isPropertyAccessExpression(envExpr) || envExpr.name.text !== 'env') return false;
+  const metaExpr = envExpr.expression;
+  return (
+    is.isMetaProperty(metaExpr) &&
+    metaExpr.keywordToken === SyntaxKind.ImportKeyword &&
+    metaExpr.name.text === 'meta'
+  );
+}
+
+function isGuardedByImportMetaDev(node) {
+  let curr = node;
+  let parent = node.parent;
+  while (parent) {
+    if (
+      is.isIfStatement(parent) &&
+      curr === parent.thenStatement &&
+      isImportMetaEnvDev(parent.expression)
+    ) {
+      return true;
+    }
+    curr = parent;
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function isGlobalMember(expr, name) {
+  if (is.isIdentifier(expr) && expr.text === name) return true;
+  return (
+    getMemberName(expr) === name &&
+    is.isIdentifier(expr.expression) &&
+    GLOBAL_CONTAINERS.has(expr.expression.text)
+  );
+}
+
+function checkCoreImportSpecifier(root, specifierText, absFile, relPath, lineStarts, pos, report) {
+  const resolvedRel = resolveImportRel(root, specifierText, absFile);
   if (!resolvedRel) return;
 
   for (const bannedPrefix of BANNED_CORE_IMPORT_PREFIXES) {
@@ -260,46 +348,60 @@ export function checkSourceFileAst(root, sf, absFile, report) {
   const isPresentation = relPath.startsWith('src/presentation/');
   const isAudioDir = relPath.startsWith('src/presentation/audio/');
   const isUiDir = relPath.startsWith('src/ui/');
+  const isDevDir = relPath.startsWith('src/dev/');
+  const emit = (rule, pos, detail, fix) => {
+    const { line, col } = posToLineCol(lineStarts, pos);
+    report(rule, relPath, line, col, detail, fix);
+  };
 
   checkCommentsViaScanner(text, relPath, lineStarts, report);
 
   function visit(node) {
     const nodeStart = node.pos;
 
-    if (isCore) {
-      if (
-        (is.isImportDeclaration(node) || is.isExportDeclaration(node)) &&
-        node.moduleSpecifier
-      ) {
-        const spec = getStaticStringLiteral(node.moduleSpecifier);
-        if (spec) {
-          checkCoreImportSpecifier(
-            root,
-            spec,
-            absFile,
-            relPath,
-            lineStarts,
-            node.moduleSpecifier.pos,
-            report,
-          );
+    if (
+      (is.isImportDeclaration(node) || is.isExportDeclaration(node)) &&
+      node.moduleSpecifier
+    ) {
+      const spec = getStaticStringLiteral(node.moduleSpecifier);
+      if (spec) {
+        if (isCore) {
+          checkCoreImportSpecifier(root, spec, absFile, relPath, lineStarts, node.moduleSpecifier.pos, report);
+        }
+        if (!isDevDir) {
+          const resolvedRel = resolveImportRel(root, spec, absFile);
+          if (resolvedRel && isDevImportPath(resolvedRel)) {
+            emit(
+              'NO_PROD_DEVLAB_IMPORT',
+              node.moduleSpecifier.pos,
+              `Static import/export of "${spec}" (${resolvedRel}) leaks #devlab into production builds.`,
+              'Load src/dev/** strictly via dynamic import(...) inside if (import.meta.env.DEV).',
+            );
+          }
         }
       }
-      if (
-        is.isCallExpression(node) &&
-        node.expression.kind === SyntaxKind.ImportKeyword &&
-        node.arguments.length > 0
-      ) {
-        const spec = getStaticStringLiteral(node.arguments[0]);
-        if (spec) {
-          checkCoreImportSpecifier(
-            root,
-            spec,
-            absFile,
-            relPath,
-            lineStarts,
-            node.arguments[0].pos,
-            report,
-          );
+    }
+
+    if (
+      is.isCallExpression(node) &&
+      node.expression.kind === SyntaxKind.ImportKeyword &&
+      node.arguments.length > 0
+    ) {
+      const spec = getStaticStringLiteral(node.arguments[0]);
+      if (spec) {
+        if (isCore) {
+          checkCoreImportSpecifier(root, spec, absFile, relPath, lineStarts, node.arguments[0].pos, report);
+        }
+        if (!isDevDir) {
+          const resolvedRel = resolveImportRel(root, spec, absFile);
+          if (resolvedRel && isDevImportPath(resolvedRel) && !isGuardedByImportMetaDev(node)) {
+            emit(
+              'NO_PROD_DEVLAB_IMPORT',
+              nodeStart,
+              `Dynamic import of "${spec}" (${resolvedRel}) is not guarded by if (import.meta.env.DEV).`,
+              'Wrap dynamic import() of src/dev/** inside if (import.meta.env.DEV) so Vite strips #devlab from dist/.',
+            );
+          }
         }
       }
     }
@@ -307,49 +409,18 @@ export function checkSourceFileAst(root, sf, absFile, report) {
     if (is.isIdentifier(node) && isIdentifierValueReference(node)) {
       const name = node.text;
       if (isCore && BANNED_CORE_GLOBALS.has(name)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'CORE_IMPURE_GLOBAL',
-          relPath,
-          line,
-          col,
-          `Impure global "${name}" referenced inside src/core/.`,
-          'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.',
-        );
+        emit('CORE_IMPURE_GLOBAL', nodeStart, `Impure global "${name}" referenced inside src/core/.`, 'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.');
       } else if (BANNED_TIMERS.has(name)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_RAW_TIMERS',
-          relPath,
-          line,
-          col,
-          `Raw timer "${name}" referenced in product code.`,
-          'Schedule through MasterClock or ActionScript.',
-        );
+        emit('NO_RAW_TIMERS', nodeStart, `Raw timer "${name}" referenced in product code.`, 'Schedule through MasterClock or ActionScript.');
       }
-
       if (BANNED_STORAGE.has(name)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_WEB_STORAGE',
-          relPath,
-          line,
-          col,
-          `Direct Web Storage "${name}" referenced.`,
-          'Persist exclusively through SaveService.',
-        );
+        emit('NO_WEB_STORAGE', nodeStart, `Direct Web Storage "${name}" referenced.`, 'Persist exclusively through SaveService.');
       }
-
       if (!isAudioDir && BANNED_AUDIO_GLOBALS.has(name)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'AUDIO_API_CONFINEMENT',
-          relPath,
-          line,
-          col,
-          `Direct "${name}" referenced outside src/presentation/audio/.`,
-          'Route SFX through AudioDirector or plinkfx.',
-        );
+        emit('AUDIO_API_CONFINEMENT', nodeStart, `Direct "${name}" referenced outside src/presentation/audio/.`, 'Route SFX through AudioDirector or plinkfx.');
+      }
+      if (name === 'eval') {
+        emit('NO_DYNAMIC_CODE_EXEC', nodeStart, 'Direct eval() dynamic code execution is banned in src/.', 'Remove eval() and use deterministic TypeScript logic.');
       }
     }
 
@@ -359,101 +430,44 @@ export function checkSourceFileAst(root, sf, absFile, report) {
       const targetId = is.isIdentifier(targetExpr) ? targetExpr.text : null;
 
       if (isCore && targetId === 'Math' && memberName === 'random') {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'CORE_IMPURE_GLOBAL',
-          relPath,
-          line,
-          col,
-          'Math.random() is banned inside src/core/.',
-          'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.',
-        );
+        emit('CORE_IMPURE_GLOBAL', nodeStart, 'Math.random() is banned inside src/core/.', 'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.');
       }
-
       if (isCore && targetId && GLOBAL_CONTAINERS.has(targetId) && BANNED_CORE_GLOBALS.has(memberName)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'CORE_IMPURE_GLOBAL',
-          relPath,
-          line,
-          col,
-          `Impure global "${targetId}.${memberName}" referenced inside src/core/.`,
-          'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.',
-        );
+        emit('CORE_IMPURE_GLOBAL', nodeStart, `Impure global "${targetId}.${memberName}" referenced inside src/core/.`, 'Use SeededRng, pure clock.step(nowMs), or emit a CombatEvent.');
       }
-
       if (targetId && GLOBAL_CONTAINERS.has(targetId) && BANNED_TIMERS.has(memberName)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_RAW_TIMERS',
-          relPath,
-          line,
-          col,
-          `Raw timer "${targetId}.${memberName}" referenced in product code.`,
-          'Schedule through MasterClock or ActionScript.',
-        );
+        emit('NO_RAW_TIMERS', nodeStart, `Raw timer "${targetId}.${memberName}" referenced in product code.`, 'Schedule through MasterClock or ActionScript.');
       }
-
       if (targetId && GLOBAL_CONTAINERS.has(targetId) && BANNED_STORAGE.has(memberName)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_WEB_STORAGE',
-          relPath,
-          line,
-          col,
-          `Direct Web Storage "${targetId}.${memberName}" referenced.`,
-          'Persist exclusively through SaveService.',
-        );
+        emit('NO_WEB_STORAGE', nodeStart, `Direct Web Storage "${targetId}.${memberName}" referenced.`, 'Persist exclusively through SaveService.');
       }
-
       if (isPresentation && targetId === 'Math' && memberName === 'round') {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_MATH_ROUND_IN_PRESENTATION',
-          relPath,
-          line,
-          col,
-          'Math.round() is banned in src/presentation/.',
-          'Keep floats in simulation; use snapPx(pos) from compositor.ts strictly at final draw calls.',
-        );
+        emit('NO_MATH_ROUND_IN_PRESENTATION', nodeStart, 'Math.round() is banned in src/presentation/.', 'Keep floats in simulation; use snapPx(pos) from compositor.ts strictly at final draw calls.');
       }
-
       if (BANNED_HTML_PROPS.has(memberName)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_UNSAFE_HTML',
-          relPath,
-          line,
-          col,
-          `Unsafe HTML API ".${memberName}" used.`,
-          'Build DOM via document.createElement + textContent.',
-        );
+        emit('NO_UNSAFE_HTML', nodeStart, `Unsafe HTML API ".${memberName}" used.`, 'Build DOM via document.createElement + textContent.');
       }
-
+      if (targetId && GLOBAL_CONTAINERS.has(targetId) && memberName === 'eval') {
+        emit('NO_DYNAMIC_CODE_EXEC', nodeStart, `Dynamic code execution "${targetId}.eval" is banned in src/.`, 'Remove eval() and use deterministic TypeScript logic.');
+      }
+      if ((memberName === 'write' || memberName === 'writeln') && isGlobalMember(targetExpr, 'document')) {
+        emit('NO_DYNAMIC_CODE_EXEC', nodeStart, `DOM injection API "document.${memberName}()" is banned in src/.`, 'Build DOM via document.createElement + textContent.');
+      }
       if (!isAudioDir) {
         if (BANNED_AUDIO_METHODS.has(memberName)) {
-          const { line, col } = posToLineCol(lineStarts, nodeStart);
-          report(
-            'AUDIO_API_CONFINEMENT',
-            relPath,
-            line,
-            col,
-            `Direct Web Audio method ".${memberName}()" used outside src/presentation/audio/.`,
-            'Route SFX through AudioDirector or plinkfx.',
-          );
+          emit('AUDIO_API_CONFINEMENT', nodeStart, `Direct Web Audio method ".${memberName}()" used outside src/presentation/audio/.`, 'Route SFX through AudioDirector or plinkfx.');
         }
         if (targetId && GLOBAL_CONTAINERS.has(targetId) && BANNED_AUDIO_GLOBALS.has(memberName)) {
-          const { line, col } = posToLineCol(lineStarts, nodeStart);
-          report(
-            'AUDIO_API_CONFINEMENT',
-            relPath,
-            line,
-            col,
-            `Direct "${targetId}.${memberName}" used outside src/presentation/audio/.`,
-            'Route SFX through AudioDirector or plinkfx.',
-          );
+          emit('AUDIO_API_CONFINEMENT', nodeStart, `Direct "${targetId}.${memberName}" used outside src/presentation/audio/.`, 'Route SFX through AudioDirector or plinkfx.');
         }
       }
+    }
+
+    if (
+      (is.isNewExpression(node) || is.isCallExpression(node)) &&
+      isGlobalMember(node.expression, 'Function')
+    ) {
+      emit('NO_DYNAMIC_CODE_EXEC', nodeStart, 'Dynamic Function() constructor is banned in src/.', 'Remove new Function()/Function() and use static TypeScript functions.');
     }
 
     if (is.isCallExpression(node)) {
@@ -461,30 +475,13 @@ export function checkSourceFileAst(root, sf, absFile, report) {
       if (calleeMember === 'createBuffer') {
         const playFn = findEnclosingPlayMethodName(node);
         if (playFn) {
-          const { line, col } = posToLineCol(lineStarts, nodeStart);
-          report(
-            'NO_CREATE_BUFFER_IN_PLAY',
-            relPath,
-            line,
-            col,
-            `createBuffer() called inside "${playFn}()".`,
-            'Pre-allocate shared noise buffers at init.',
-          );
+          emit('NO_CREATE_BUFFER_IN_PLAY', nodeStart, `createBuffer() called inside "${playFn}()".`, 'Pre-allocate shared noise buffers at init.');
         }
       }
-
       if (calleeMember === 'setAttribute' && node.arguments.length >= 1) {
         const attrName = getStaticStringLiteral(node.arguments[0]);
         if (attrName && attrName.toLowerCase() === 'title') {
-          const { line, col } = posToLineCol(lineStarts, nodeStart);
-          report(
-            'NO_NATIVE_TITLE_ATTR',
-            relPath,
-            line,
-            col,
-            'setAttribute("title", ...) creates a banned native browser tooltip.',
-            'Ban native title="..." tooltips; use aria-label and inline pills instead.',
-          );
+          emit('NO_NATIVE_TITLE_ATTR', nodeStart, 'setAttribute("title", ...) creates a banned native browser tooltip.', 'Ban native title="..." tooltips; use aria-label and inline pills instead.');
         }
       }
     }
@@ -496,38 +493,27 @@ export function checkSourceFileAst(root, sf, absFile, report) {
     ) {
       const lhsMember = getMemberName(node.left);
       if (lhsMember === 'title') {
-        const lhsTarget = is.isPropertyAccessExpression(node.left) || is.isElementAccessExpression(node.left)
-          ? node.left.expression
-          : null;
+        const lhsTarget =
+          is.isPropertyAccessExpression(node.left) || is.isElementAccessExpression(node.left)
+            ? node.left.expression
+            : null;
         const isDocTitle = lhsTarget && is.isIdentifier(lhsTarget) && lhsTarget.text === 'document';
         if (!isDocTitle) {
-          const { line, col } = posToLineCol(lineStarts, nodeStart);
-          report(
-            'NO_NATIVE_TITLE_ATTR',
-            relPath,
-            line,
-            col,
-            'Assigning ".title = ..." in src/ui/ creates a banned native tooltip.',
-            'Ban native title="..." tooltips; use aria-label and inline pills instead.',
-          );
+          emit('NO_NATIVE_TITLE_ATTR', nodeStart, 'Assigning ".title = ..." in src/ui/ creates a banned native tooltip.', 'Ban native title="..." tooltips; use aria-label and inline pills instead.');
         }
       }
     }
 
     const strVal = getStaticStringLiteral(node);
+    const strLike = strVal !== null ? strVal : is.isTemplateHead(node) ? node.text : null;
     if (strVal !== null) {
       HTML_TITLE_ATTR_RE.lastIndex = 0;
       if (HTML_TITLE_ATTR_RE.test(strVal)) {
-        const { line, col } = posToLineCol(lineStarts, nodeStart);
-        report(
-          'NO_NATIVE_TITLE_ATTR',
-          relPath,
-          line,
-          col,
-          'Native HTML title="..." attribute found in string literal.',
-          'Ban native title="..." tooltips; use aria-label and inline pills instead.',
-        );
+        emit('NO_NATIVE_TITLE_ATTR', nodeStart, 'Native HTML title="..." attribute found in string literal.', 'Ban native title="..." tooltips; use aria-label and inline pills instead.');
       }
+    }
+    if (strLike !== null && JAVASCRIPT_URL_RE.test(strLike)) {
+      emit('NO_DYNAMIC_CODE_EXEC', nodeStart, 'String literal "javascript:" URL is banned in src/.', 'Attach click handlers via addEventListener instead of javascript: URLs.');
     }
 
     node.forEachChild(visit);

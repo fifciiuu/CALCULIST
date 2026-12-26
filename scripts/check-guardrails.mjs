@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { API } from 'typescript/unstable/sync';
 import {
+  checkSecretPrefixes,
   checkSourceFileAst,
   checkTextSurface,
   toPosixRel,
@@ -11,7 +12,7 @@ import {
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'src');
 const ALLOWED_ROOT_MD = new Set([
-  'MATHINIK_V2_SPEC.md',
+  'CALCULIST_SPEC.md',
   'PRODUCT.md',
   'DESIGN.md',
   'README.md',
@@ -46,7 +47,7 @@ function checkUnsolicitedMarkdown() {
           1,
           1,
           `Unsolicited root markdown file "${entry.name}".`,
-          'Move design/reference notes into docs/ or remove the file. Allowed root docs: MATHINIK_V2_SPEC.md, PRODUCT.md, DESIGN.md, README.md.',
+          'Move design/reference notes into docs/ or remove the file. Allowed root docs: CALCULIST_SPEC.md, PRODUCT.md, DESIGN.md, README.md.',
         );
       }
     }
@@ -117,8 +118,15 @@ function main() {
   for (const absFile of allSrcFiles) {
     const relPath = toPosixRel(ROOT, absFile);
     checkTextSurface(absFile, relPath, report);
+    checkSecretPrefixes(absFile, relPath, report);
     if (absFile.endsWith('.ts') || absFile.endsWith('.tsx')) {
       tsFiles.push(absFile);
+    }
+  }
+
+  for (const sub of ['scripts', 'public']) {
+    for (const absFile of collectFiles(path.join(ROOT, sub))) {
+      checkSecretPrefixes(absFile, toPosixRel(ROOT, absFile), report);
     }
   }
 

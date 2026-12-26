@@ -240,8 +240,26 @@ export function createDefaultProfile(): ProfileRecord {
   };
 }
 
+const FORBIDDEN_RECORD_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
+
+export function isForbiddenRecordKey(key: string): boolean {
+  return FORBIDDEN_RECORD_KEYS.has(key);
+}
+
+export function hasForbiddenOwnKey(obj: Record<string, unknown>): boolean {
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    if (FORBIDDEN_RECORD_KEYS.has(key)) return true;
+  }
+  return false;
+}
+
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    !Array.isArray(v) &&
+    !hasForbiddenOwnKey(v as Record<string, unknown>)
+  );
 }
 
 function isNonNegativeInt(v: unknown): v is number {
@@ -266,13 +284,16 @@ function isNullableString(v: unknown): v is string | null {
 
 function isBooleanRecord(v: unknown): v is Record<string, boolean> {
   if (!isPlainObject(v)) return false;
-  return Object.values(v).every((item) => typeof item === 'boolean');
+  return Object.entries(v).every(
+    ([key, item]) => !isForbiddenRecordKey(key) && typeof item === 'boolean',
+  );
 }
 
 function isOwnedSigilMapRecord(v: unknown): v is Record<string, number> {
   if (!isPlainObject(v)) return false;
   return Object.entries(v).every(
-    ([key, val]) => key.length > 0 && isNonNegativeInt(val) && val > 0,
+    ([key, val]) =>
+      key.length > 0 && !isForbiddenRecordKey(key) && isNonNegativeInt(val) && val > 0,
   );
 }
 
@@ -282,13 +303,13 @@ function sigilIdsMatchOwnedMap(
 ): boolean {
   const counts = new Map<string, number>();
   for (const id of sigilIds) {
-    if (id.length === 0) return false;
+    if (id.length === 0 || isForbiddenRecordKey(id)) return false;
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   const ownedEntries = Object.entries(ownedSigils);
   if (counts.size !== ownedEntries.length) return false;
   for (const [id, expectedCount] of ownedEntries) {
-    if (counts.get(id) !== expectedCount) return false;
+    if (isForbiddenRecordKey(id) || counts.get(id) !== expectedCount) return false;
   }
   return true;
 }
