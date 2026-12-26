@@ -189,6 +189,7 @@ export interface BiomeSurfaceProfile {
   readonly restitution: number;
   readonly dustGain: number;
   readonly muStatic: number;
+  readonly hardness: number;
   readonly emitsMetalSparks: boolean;
   readonly debrisTags: readonly SurfaceDebrisTag[];
 }
@@ -199,6 +200,7 @@ const makeSurfaceProfile = (
   restitution: number,
   dustGain: number,
   muStatic: number,
+  hardness: number,
   emitsMetalSparks: boolean,
   debrisTags: readonly SurfaceDebrisTag[],
 ): BiomeSurfaceProfile => ({
@@ -207,19 +209,20 @@ const makeSurfaceProfile = (
   restitution,
   dustGain,
   muStatic,
+  hardness,
   emitsMetalSparks,
   debrisTags,
 });
 
 export const BIOME_SURFACE_PROFILES: Readonly<Record<SurfaceMaterialId, BiomeSurfaceProfile>> = {
-  damp_cobble: makeSurfaceProfile('damp_cobble', 0.85, 0.38, 0.65, 1.06, true, ['cobble_chip', 'mortar_dust']),
-  ashlar_stone: makeSurfaceProfile('ashlar_stone', 0.84, 0.4, 0.8, 1.05, true, ['stone_chip', 'mortar_dust']),
-  polished_marble: makeSurfaceProfile('polished_marble', 0.72, 0.48, 0.55, 0.9, true, ['marble_shard', 'stone_chip']),
-  forest_loam: makeSurfaceProfile('forest_loam', 0.95, 0.15, 0.75, 1.18, false, ['loam_clod', 'pine_needle']),
-  arcane_slate_blue: makeSurfaceProfile('arcane_slate_blue', 0.78, 0.42, 0.6, 0.98, true, ['slate_flake', 'rune_spark']),
-  arcane_obsidian_red: makeSurfaceProfile('arcane_obsidian_red', 0.78, 0.44, 0.65, 0.98, true, ['obsidian_shard', 'rune_spark']),
-  arcane_monolith: makeSurfaceProfile('arcane_monolith', 0.76, 0.45, 0.7, 0.95, true, ['monolith_dust', 'rune_spark']),
-  volcanic_basalt: makeSurfaceProfile('volcanic_basalt', 0.82, 0.35, 1.15, 1.04, true, ['basalt_cinder', 'volcanic_ash']),
+  damp_cobble: makeSurfaceProfile('damp_cobble', 0.85, 0.38, 0.65, 1.06, 0.78, true, ['cobble_chip', 'mortar_dust']),
+  ashlar_stone: makeSurfaceProfile('ashlar_stone', 0.84, 0.4, 0.8, 1.05, 0.85, true, ['stone_chip', 'mortar_dust']),
+  polished_marble: makeSurfaceProfile('polished_marble', 0.72, 0.48, 0.55, 0.9, 0.96, true, ['marble_shard', 'stone_chip']),
+  forest_loam: makeSurfaceProfile('forest_loam', 0.95, 0.15, 0.75, 1.18, 0.3, false, ['loam_clod', 'pine_needle']),
+  arcane_slate_blue: makeSurfaceProfile('arcane_slate_blue', 0.78, 0.42, 0.6, 0.98, 0.88, true, ['slate_flake', 'rune_spark']),
+  arcane_obsidian_red: makeSurfaceProfile('arcane_obsidian_red', 0.78, 0.44, 0.65, 0.98, 0.9, true, ['obsidian_shard', 'rune_spark']),
+  arcane_monolith: makeSurfaceProfile('arcane_monolith', 0.76, 0.45, 0.7, 0.95, 0.94, true, ['monolith_dust', 'rune_spark']),
+  volcanic_basalt: makeSurfaceProfile('volcanic_basalt', 0.82, 0.35, 1.15, 1.04, 0.72, true, ['basalt_cinder', 'volcanic_ash']),
 };
 
 export const BIOME_TO_SURFACE_MATERIAL: Readonly<Record<BiomeId, SurfaceMaterialId>> = {
@@ -237,30 +240,55 @@ export function getBiomeSurfaceProfile(biomeId: BiomeId): BiomeSurfaceProfile {
   return BIOME_SURFACE_PROFILES[BIOME_TO_SURFACE_MATERIAL[biomeId]];
 }
 
-export const DEFENDER_CUE_KINDS = [
-  'flinch_brace',
-  'skid_knockback',
-  'airborne_launch',
-  'ground_slam',
-  'pull_yank',
-  'x_guard_clash',
+export const SHARED_DEFENDER_CUE_KINDS = [
   'failed_sidestep',
-  'pin_impale',
+  'desperate_guard_break',
+  'x_guard_clash',
+  'resist_dig_in',
+  'shield_eyes_brace',
+  'scramble_rise',
+  'air_flail_catch',
+  'panic_backpedal',
 ] as const;
-export type DefenderCueKind = (typeof DEFENDER_CUE_KINDS)[number];
+export type SharedDefenderCueKind = (typeof SHARED_DEFENDER_CUE_KINDS)[number];
+
+export const HERO_ONLY_DEFENDER_CUE_KINDS = [
+  'ground_drag_yank',
+  'grab_and_throw',
+] as const;
+export type HeroOnlyDefenderCueKind = (typeof HERO_ONLY_DEFENDER_CUE_KINDS)[number];
+
+export const DEFENDER_CUE_KINDS = [
+  ...SHARED_DEFENDER_CUE_KINDS,
+  ...HERO_ONLY_DEFENDER_CUE_KINDS,
+] as const;
+export type DefenderCueKind = SharedDefenderCueKind | HeroOnlyDefenderCueKind;
+
+export const HERO_GUARD_CATEGORIES = [
+  'hilted_hafted',
+  'brawler_martial',
+  'arcane_caster',
+] as const;
+export type HeroGuardCategory = (typeof HERO_GUARD_CATEGORIES)[number];
+
+export function resolveHeroGuardCategory(weaponId: WeaponId): HeroGuardCategory {
+  if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear') {
+    return 'hilted_hafted';
+  }
+  if (weaponId === 'gauntlets' || weaponId === 'bow' || weaponId === 'throwing_daggers') {
+    return 'brawler_martial';
+  }
+  return 'arcane_caster';
+}
+
+export type DefenderCueTargetSocket = 'weaponContactSocket' | 'torso' | 'overhead';
 
 export interface DefenderCue {
-  readonly kind: DefenderCueKind;
-  readonly startMs: number;
+  readonly tMs: number;
   readonly durationMs: number;
-  readonly tier: ForceTier;
-  readonly direction: 1 | -1;
-  readonly pushImpulsePxS?: number | undefined;
-  readonly liftImpulsePxS?: number | undefined;
-  readonly hoverGravityScale?: number | undefined;
-  readonly hoverDurationMs?: number | undefined;
-  readonly pullTremorMs?: number | undefined;
-  readonly targetRole?: 'hero' | 'enemy' | undefined;
+  readonly kind: DefenderCueKind;
+  readonly pressForce?: number | undefined;
+  readonly targetSocket?: DefenderCueTargetSocket | undefined;
 }
 
 export type EnvImpulseKind = 'shockwave' | 'slash_gust' | 'landing_thud' | 'vacuum_pull' | 'heresy_snuff';

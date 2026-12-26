@@ -260,20 +260,21 @@
         "src/presentation/physics/physics_types.ts",
         "src/presentation/physics/kinematics_solver.ts",
         "src/presentation/physics/anatomy_constraints.ts",
-        "src/presentation/physics/footwork_solver.ts"
+        "src/presentation/physics/footwork_solver.ts",
+        "src/presentation/physics/contact_solver.ts"
       ],
       "plannedModules": [
-        "src/presentation/physics/contact_solver.ts",
         "src/presentation/physics/secondary_motion.ts",
         "src/presentation/physics/env_field.ts"
       ],
       "tests": [
         "tests/physics.test.ts",
         "tests/physics_anatomy.test.ts",
-        "tests/physics_footwork.test.ts"
+        "tests/physics_footwork.test.ts",
+        "tests/physics_contact.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_3",
-      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 5-skeleton AnatomyProfile caps / tiered wrist-lock / whip-lag & overshoot / 600ms standard vs 85ms heresy_quick glow-swap / #devlab [Y] telemetry, and Pass 2B-PHYS-3 tiered flinch footwork (Micro-Brace Slide, Catch-Step, 5-archetype modes), 4-stage runway-clamped athletic dodge, phase-driven 2-bone Leg IK, and altitude+velocity Contact Shadow solver."
+      "status": "implemented_pass_2b_phys_4",
+      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 AnatomyProfile caps / wrist-lock / whip-lag & overshoot / 600ms vs 85ms glow-swap / #devlab [Y] telemetry, Pass 2B-PHYS-3 dynamic footwork / 4-stage dodge / 2-bone Leg IK / Contact Shadow solver, and Pass 2B-PHYS-4 pure contact_solver.ts Part 1 (10-cue bidirectional DefenderCue clash engine, floor-burial penetration & pry-out, damped harmonic shaft twang, procedural melee parry bounce-back, and tangent-velocity spark bounce)."
     },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",

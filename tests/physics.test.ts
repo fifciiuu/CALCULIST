@@ -150,10 +150,10 @@ describe('Physics canonical tables and contracts (Pass 2B-PHYS-1)', () => {
     }
     expect(seen.size).toBe(8);
 
-    const cue: DefenderCue = { kind: 'airborne_launch', startMs: 120, durationMs: 420, tier: 'crit', direction: 1, liftImpulsePxS: 260 };
+    const cue: DefenderCue = { tMs: 120, durationMs: 380, kind: 'x_guard_clash', pressForce: 1.0, targetSocket: 'weaponContactSocket' };
     const slot: EnvImpulseSlot = { active: true, kind: 'landing_thud', originX: 300, originY: 216, radiusPx: 48, strength: 0.8, directionX: 1, ageMs: 0, durationMs: 240 };
     const audioEvt: PhysicsAudioEvent = { kind: 'landing_thud', surfaceId: 'ashlar_stone', worldX: 300, pan: 0.12, intensity: 0.75, kineticEnergyJ: 2400, atMs: 360 };
-    expect(cue.kind).toBe('airborne_launch');
+    expect(cue.kind).toBe('x_guard_clash');
     expect(slot.kind).toBe('landing_thud');
     expect(audioEvt.pan).toBeCloseTo(0.12, 9);
   });
