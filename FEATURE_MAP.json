@@ -253,6 +253,23 @@
       "status": "implemented_pass_2b_m1",
       "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons, 2-bone analytical IK & weapon grip rails, WeaponAnimClip & WeaponClipRegistry seam, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
+    "physics": {
+      "entry": "src/presentation/physics/kinematics_solver.ts",
+      "modules": [
+        "src/presentation/physics/physics_types.ts",
+        "src/presentation/physics/kinematics_solver.ts"
+      ],
+      "plannedModules": [
+        "src/presentation/physics/contact_solver.ts",
+        "src/presentation/physics/secondary_motion.ts",
+        "src/presentation/physics/env_field.ts"
+      ],
+      "tests": [
+        "tests/physics.test.ts"
+      ],
+      "status": "implemented_pass_2b_phys_1",
+      "description": "Parametric Tier 1 physics foundation: 5-skeleton anatomy and mass tables, 10-weapon inertial profiles, 8-biome surface friction/restitution tables, downstream contracts, and closed-form frame-rate-invariant airborne, runway-clamped Coulomb skid, and pull-breakaway kinematics solvers."
+    },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",
       "modules": [

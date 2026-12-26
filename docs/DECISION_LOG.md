@@ -91,3 +91,13 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 - **Rejected:** Duplicating 16-state Surrender gating between `combat_engine.ts` and `save_anchors.ts`; keeping a single linear Hamiltonian spine check in `verifyFsmIntegrity()` (impossible once both `DEATH_COLLAPSE` and `SURRENDER` converge exclusively into `VICTORY_FLOURISH`); letting `combat_engine.ts` exceed 650 lines or touching `save_schema.ts`/`pass1c_fix_a.test.ts`/`src/presentation/**`.
 
 - **Guardrail/Test:** Precedence-aware Overworld oracle in `tests/math.test.ts` (`60,000+` `fast-check` runs) + `tests/math_overworld.test.ts` + `tests/pass1c_fix_b.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, `npm.cmd run build`, and `node scripts/export-fsm-chart.mjs --check`.
+
+## Pass 2B-PHYS-1 — Parametric Physics Foundation (`physics_types.ts`, `kinematics_solver.ts`)
+
+- **Files:** `src/presentation/physics/physics_types.ts`, `src/presentation/physics/kinematics_solver.ts`, `tests/physics.test.ts`, `CALCULIST_SPEC.md`, `FEATURE_MAP.json`, `docs/DECISION_LOG.md`
+
+- **Decisions Locked:** Implemented pure closed-form functions of `elapsedMs` with optional `out` sample reuse for asymmetric airborne arcs (`g0 = 680`, `|vy| < 35 -> 0.55*g0` or `[0.05..0.08]*g0` clip hover envelope, `g_fall = 1.35*680*(m/75)^0.22`), runway-clamped two-stage Coulomb skids (`0..75%` duration at `mu_k*g0`, `75..100%` Boot Dig-In at `1.6*mu_k*g0` with exact analytical `mu_eff = (529/505)*mu_k` so `D = vx0^2/(2*mu_eff*g0) <= D_max` across `480x270` and `320x210` in both `+X`/`-X`), Heresy skip-bounce (`Humanoid`/`FloatingCaster` `3..6px`, `e = 0.28`) vs. trench-plow (`e = 0`), and `45..60ms` static-friction pull breakaway tremor; locked Hero Victory Dialogues (Option A, 675 lines) in `CALCULIST_SPEC.md` under `2E-1..3` / `3D-B1..B12`.
+
+- **Rejected:** Stateful per-tick Euler integration (drifts across `30/60/90/120/144 Hz` and breaks scrubbing); splitting Boot Dig-In at 75% of distance rather than 75% of skid duration (triggers dig-in at ~52.7% of elapsed skid time); wiring `#devlab`, `ik_solver.ts`, or `choreographer.ts` hooks early (reserved for `2B-PHYS-2/3`).
+
+- **Guardrail/Test:** `tests/physics.test.ts` (table coverage, 30/60/90/120/144 Hz invariance, `fast-check` runway clamp fuzzing, skip-bounce vs. trench-plow, pull breakaway, and `< 1.0 ms` 1,000-eval benchmark) + `npm.cmd run check`, `npm.cmd run sim:balance`, and `npm.cmd run build`.
