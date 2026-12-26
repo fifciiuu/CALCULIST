@@ -261,7 +261,8 @@
         "src/presentation/physics/kinematics_solver.ts",
         "src/presentation/physics/anatomy_constraints.ts",
         "src/presentation/physics/footwork_solver.ts",
-        "src/presentation/physics/contact_solver.ts"
+        "src/presentation/physics/contact_solver.ts",
+        "src/presentation/physics/ranged_contact_solver.ts"
       ],
       "plannedModules": [
         "src/presentation/physics/secondary_motion.ts",
@@ -271,10 +272,11 @@
         "tests/physics.test.ts",
         "tests/physics_anatomy.test.ts",
         "tests/physics_footwork.test.ts",
-        "tests/physics_contact.test.ts"
+        "tests/physics_contact.test.ts",
+        "tests/physics_ranged_contact.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_4",
-      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 AnatomyProfile caps / wrist-lock / whip-lag & overshoot / 600ms vs 85ms glow-swap / #devlab [Y] telemetry, Pass 2B-PHYS-3 dynamic footwork / 4-stage dodge / 2-bone Leg IK / Contact Shadow solver, and Pass 2B-PHYS-4 pure contact_solver.ts Part 1 (10-cue bidirectional DefenderCue clash engine, floor-burial penetration & pry-out, damped harmonic shaft twang, procedural melee parry bounce-back, and tangent-velocity spark bounce)."
+      "status": "implemented_pass_2b_phys_5",
+      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 AnatomyProfile caps / wrist-lock / whip-lag & overshoot / 600ms vs 85ms glow-swap / #devlab [Y] telemetry, Pass 2B-PHYS-3 dynamic footwork / 4-stage dodge / 2-bone Leg IK / Contact Shadow solver, Pass 2B-PHYS-4 pure contact_solver.ts Part 1 (10-cue bidirectional clash engine, floor-burial, shaft twang, melee parry rebound, spark bounce), and Pass 2B-PHYS-5 pure ranged_contact_solver.ts Part 2 (quadratic bowstring flex & standing-wave/snapped release, ballistic tangent/spin projectiles, dome-normal block ricochets & 3-4 arcane shatter shards, Coulomb-clamped cast recoil, and comRatio dropped prop clatter / Astral Orb shatter / Tome flutter pages)."
     },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",
