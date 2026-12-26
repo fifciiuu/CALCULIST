@@ -259,7 +259,8 @@
       "modules": [
         "src/presentation/physics/physics_types.ts",
         "src/presentation/physics/kinematics_solver.ts",
-        "src/presentation/physics/anatomy_constraints.ts"
+        "src/presentation/physics/anatomy_constraints.ts",
+        "src/presentation/physics/footwork_solver.ts"
       ],
       "plannedModules": [
         "src/presentation/physics/contact_solver.ts",
@@ -268,10 +269,11 @@
       ],
       "tests": [
         "tests/physics.test.ts",
-        "tests/physics_anatomy.test.ts"
+        "tests/physics_anatomy.test.ts",
+        "tests/physics_footwork.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_2",
-      "description": "Parametric Tier 1 physics foundation + Pass 2B-PHYS-2 5-skeleton AnatomyProfile joint caps, tiered wrist-lock, scrub-safe whip-lag & damped follow-through overshoot, idle carry sag, holster strap sway, two-tier glow-materialize swap with mass-scaled catch-impulse dip, zero-allocation PhysicsTelemetryFrame, and #devlab [Y] telemetry overlay."
+      "status": "implemented_pass_2b_phys_3",
+      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 5-skeleton AnatomyProfile caps / tiered wrist-lock / whip-lag & overshoot / 600ms standard vs 85ms heresy_quick glow-swap / #devlab [Y] telemetry, and Pass 2B-PHYS-3 tiered flinch footwork (Micro-Brace Slide, Catch-Step, 5-archetype modes), 4-stage runway-clamped athletic dodge, phase-driven 2-bone Leg IK, and altitude+velocity Contact Shadow solver."
     },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",
@@ -287,6 +289,7 @@
       "modules": [
         "src/presentation/battle/battle_types.ts",
         "src/presentation/battle/camera.ts",
+        "src/presentation/battle/combat_fx_emitters.ts",
         "src/presentation/battle/dodge_death.ts",
         "src/presentation/battle/choreographer_fx.ts",
         "src/presentation/battle/equip_and_arcs.ts",
@@ -296,9 +299,10 @@
       "tests": [
         "tests/melee_choreography.test.ts",
         "tests/combat_plumbing.test.ts",
-        "tests/sword_clips.test.ts"
+        "tests/sword_clips.test.ts",
+        "tests/physics_footwork.test.ts"
       ],
-      "status": "implemented_pass_2b_m1"
+      "status": "implemented_pass_2b_phys_3"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

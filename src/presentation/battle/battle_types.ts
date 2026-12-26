@@ -40,7 +40,7 @@ export type DeathBeat = 'none' | 'freeze' | 'reel' | 'kneel_hang' | 'flat';
 export interface DodgeGhostState {
   readonly frame: SolvedSkeletonFrame;
   readonly weaponId: MeleeWeaponId | null;
-  readonly ageMs: number;
+  ageMs: number;
   readonly maxLifeMs: number;
   readonly tintHex: string;
 }
@@ -77,6 +77,7 @@ export interface FighterRenderState {
   readonly facing: FacingDirection;
   readonly homeX: number;
   readonly x: number;
+  readonly velocityX?: number | undefined;
   readonly airborneLiftPx: number;
   readonly collapseProgress: number;
   readonly isFallen: boolean;

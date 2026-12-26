@@ -61,6 +61,7 @@ export interface PixelTextOptions {
   readonly topHighlightHex?: string | undefined;
   readonly variant?: PixelFontVariant | undefined;
   readonly scale?: number | undefined;
+  readonly alpha?: number | undefined;
 }
 
 export interface CompositorOptions {
@@ -76,6 +77,10 @@ const BAYER_4X4: readonly number[] = [
 ];
 
 const HEX_ABGR_CACHE = new Map<string, number>();
+const TEXT_SCRATCH_W = 192;
+const TEXT_SCRATCH_H = 32;
+const textScratchPixels = new Uint32Array(TEXT_SCRATCH_W * TEXT_SCRATCH_H);
+const textScratchTouched = new Int32Array(TEXT_SCRATCH_W * TEXT_SCRATCH_H);
 
 export function clampLightAlpha(alpha: number): number {
   if (!Number.isFinite(alpha) || alpha <= 0) return 0;
@@ -285,6 +290,21 @@ export class DualBufferCompositor {
     }
   }
 
+  fillRectAlpha(x: number, y: number, width: number, height: number, abgr: number, alpha: number): void {
+    if (abgr === 0 || alpha <= 0.004) return;
+    if (alpha >= 0.996) {
+      this.fillRect(x, y, width, height, abgr);
+      return;
+    }
+    const x0 = clampInt(snapPx(x), 0, this.width);
+    const y0 = clampInt(snapPx(y), 0, this.height);
+    const x1 = clampInt(snapPx(x + width), 0, this.width);
+    const y1 = clampInt(snapPx(y + height), 0, this.height);
+    for (let py = y0; py < y1; py += 1) {
+      for (let px = x0; px < x1; px += 1) this.blendPixel(px, py, abgr, alpha);
+    }
+  }
+
   strokeRect(x: number, y: number, width: number, height: number, abgr: number): void {
     const x0 = snapPx(x);
     const y0 = snapPx(y);
@@ -311,6 +331,33 @@ export class DualBufferCompositor {
     for (;;) {
       if (sx >= 0 && sy >= 0 && sx < this.width && sy < this.height) {
         this.colorPixels[sy * this.width + sx] = abgr;
+      }
+      if (sx === ex && sy === ey) break;
+      const e2 = err * 2;
+      if (e2 >= dy) { err += dy; sx += stepX; }
+      if (e2 <= dx) { err += dx; sy += stepY; }
+    }
+  }
+
+  drawLineAlpha(x0: number, y0: number, x1: number, y1: number, abgr: number, alpha: number): void {
+    if (abgr === 0 || alpha <= 0.004) return;
+    if (alpha >= 0.996) {
+      this.drawLine(x0, y0, x1, y1, abgr);
+      return;
+    }
+    let sx = snapPx(x0);
+    let sy = snapPx(y0);
+    const ex = snapPx(x1);
+    const ey = snapPx(y1);
+    const dx = Math.abs(ex - sx);
+    const dy = -Math.abs(ey - sy);
+    const stepX = sx < ex ? 1 : -1;
+    const stepY = sy < ey ? 1 : -1;
+    let err = dx + dy;
+
+    for (;;) {
+      if (sx >= 0 && sy >= 0 && sx < this.width && sy < this.height) {
+        this.blendPixel(sx, sy, abgr, alpha);
       }
       if (sx === ex && sy === ey) break;
       const e2 = err * 2;
@@ -394,6 +441,9 @@ export class DualBufferCompositor {
   drawPixelText(text: string, x: number, y: number, colorHex: string, options?: PixelTextOptions): void {
     const upper = text.toUpperCase();
     if (upper.length === 0) return;
+    const rawAlpha = options?.alpha ?? 1;
+    const alpha = !Number.isFinite(rawAlpha) ? 1 : rawAlpha <= 0 ? 0 : rawAlpha >= 1 ? 1 : rawAlpha;
+    if (alpha <= 0.004) return;
     const variant: PixelFontVariant = options?.variant ?? 'mini_3x5';
     const scale = Math.max(1, snapPx(options?.scale ?? 1));
     const totalWidth = measurePixelTextWidth(upper, variant, scale);
@@ -405,20 +455,68 @@ export class DualBufferCompositor {
     const shadow = options?.dropShadowHex !== undefined ? hexToAbgr(options.dropShadowHex) : 0;
     const topHi = options?.topHighlightHex !== undefined ? hexToAbgr(options.topHighlightHex) : 0;
 
+    if (alpha >= 0.996) {
+      if (shadow !== 0) {
+        rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh) => {
+          this.fillRect(bx, by + 2, bw + 1, bh + 1, shadow);
+        });
+      }
+      if (outline !== 0) {
+        rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh) => {
+          this.fillRect(bx - 1, by - 1, bw + 2, bh + 2, outline);
+        });
+      }
+      rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh, rowIdx) => {
+        const col = topHi !== 0 && rowIdx <= 1 ? topHi : fg;
+        this.fillRect(bx, by, bw, bh, col);
+      });
+      return;
+    }
+
+    const ox = startX - 2;
+    const oy = startY - 2;
+    let touched = 0;
+    const stampScratch = (bx: number, by: number, bw: number, bh: number, col: number): void => {
+      if (col === 0) return;
+      const lx0 = clampInt(snapPx(bx) - ox, 0, TEXT_SCRATCH_W);
+      const ly0 = clampInt(snapPx(by) - oy, 0, TEXT_SCRATCH_H);
+      const lx1 = clampInt(snapPx(bx + bw) - ox, 0, TEXT_SCRATCH_W);
+      const ly1 = clampInt(snapPx(by + bh) - oy, 0, TEXT_SCRATCH_H);
+      for (let py = ly0; py < ly1; py += 1) {
+        const row = py * TEXT_SCRATCH_W;
+        for (let px = lx0; px < lx1; px += 1) {
+          const idx = row + px;
+          if ((textScratchPixels[idx] ?? 0) === 0) {
+            textScratchTouched[touched] = idx;
+            touched += 1;
+          }
+          textScratchPixels[idx] = col;
+        }
+      }
+    };
+
     if (shadow !== 0) {
       rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh) => {
-        this.fillRect(bx, by + 2, bw + 1, bh + 1, shadow);
+        stampScratch(bx, by + 2, bw + 1, bh + 1, shadow);
       });
     }
     if (outline !== 0) {
       rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh) => {
-        this.fillRect(bx - 1, by - 1, bw + 2, bh + 2, outline);
+        stampScratch(bx - 1, by - 1, bw + 2, bh + 2, outline);
       });
     }
     rasterizePixelText(upper, startX, startY, variant, scale, (bx, by, bw, bh, rowIdx) => {
-      const col = topHi !== 0 && rowIdx <= 1 ? topHi : fg;
-      this.fillRect(bx, by, bw, bh, col);
+      stampScratch(bx, by, bw, bh, topHi !== 0 && rowIdx <= 1 ? topHi : fg);
     });
+
+    for (let i = 0; i < touched; i += 1) {
+      const idx = textScratchTouched[i] ?? 0;
+      const col = textScratchPixels[idx] ?? 0;
+      textScratchPixels[idx] = 0;
+      if (col !== 0) {
+        this.blendPixel(ox + (idx % TEXT_SCRATCH_W), oy + Math.floor(idx / TEXT_SCRATCH_W), col, alpha);
+      }
+    }
   }
 
   countLitPixels(): number {

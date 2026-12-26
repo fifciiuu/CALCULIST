@@ -285,8 +285,8 @@ describe('Pass 2B-PHYS-2 — Whip-Lag, Overshoot, Idle Carry Sag, Holster Sway &
     expect(Math.abs(computeHolsterStrapSwayPx(0, 220, 8.5))).toBeGreaterThanOrEqual(1);
   });
 
-  it('samples Two-Tier Glow-Materialize Swap (200ms standard vs 85ms heresy_quick) with complementary alphas & mass-scaled catchDipPx', () => {
-    expect(GLOW_SWAP_STANDARD_MS).toBe(200);
+  it('samples Two-Tier Glow-Materialize Swap (600ms standard vs 85ms heresy_quick) with complementary alphas & mass-scaled catchDipPx', () => {
+    expect(GLOW_SWAP_STANDARD_MS).toBe(600);
     expect(GLOW_SWAP_HERESY_QUICK_MS).toBe(85);
 
     const stdStart = sampleGlowSwapState(0, 'standard', 'sword', 'greatsword');
@@ -297,38 +297,38 @@ describe('Pass 2B-PHYS-2 — Whip-Lag, Overshoot, Idle Carry Sag, Holster Sway &
     expect(stdStart.holsterNewAlpha).toBe(1);
     expect(stdStart.isCrimsonLightning).toBe(false);
 
-    const stdDissolve = sampleGlowSwapState(30, 'standard', 'sword', 'greatsword');
+    const stdDissolve = sampleGlowSwapState(75, 'standard', 'sword', 'greatsword');
     expect(stdDissolve.phase).toBe('dissolve_old');
     expect(stdDissolve.oldWeaponAlpha + stdDissolve.holsterOldAlpha).toBeCloseTo(1, 6);
     expect(stdDissolve.catchDipPx).toBe(0);
 
-    const stdInterp = sampleGlowSwapState(80, 'standard', 'sword', 'greatsword');
+    const stdInterp = sampleGlowSwapState(230, 'standard', 'sword', 'greatsword');
     expect(stdInterp.phase).toBe('stance_interp');
     expect(stdInterp.oldWeaponAlpha).toBe(0);
     expect(stdInterp.newWeaponAlpha).toBe(0);
     expect(stdInterp.glowIntensity).toBe(1);
 
-    const stdSolidDagger = sampleGlowSwapState(200 * 0.72, 'standard', 'sword', 'throwing_daggers');
-    const stdSolidGs = sampleGlowSwapState(200 * 0.72, 'standard', 'sword', 'greatsword');
+    const stdSolidDagger = sampleGlowSwapState(600 * 0.76, 'standard', 'sword', 'throwing_daggers');
+    const stdSolidGs = sampleGlowSwapState(600 * 0.76, 'standard', 'sword', 'greatsword');
     expect(stdSolidDagger.phase).toBe('settle');
     expect(stdSolidDagger.newWeaponAlpha).toBe(1);
     expect(stdSolidDagger.catchDipPx).toBeCloseTo(1, 5);
     expect(stdSolidGs.catchDipPx).toBeCloseTo(6, 5);
     expect(stdSolidGs.catchDipPx).toBeGreaterThan(stdSolidDagger.catchDipPx);
 
-    const stdDone = sampleGlowSwapState(200, 'standard', 'sword', 'greatsword');
+    const stdDone = sampleGlowSwapState(600, 'standard', 'sword', 'greatsword');
     expect(stdDone.phase).toBe('done');
     expect(stdDone.catchDipPx).toBe(0);
     expect(stdDone.newWeaponAlpha).toBe(1);
     expect(stdDone.glowIntensity).toBe(0);
 
-    const heresySolidGs = sampleGlowSwapState(85 * 0.72, 'heresy_quick', 'sword', 'greatsword');
+    const heresySolidGs = sampleGlowSwapState(85 * 0.76, 'heresy_quick', 'sword', 'greatsword');
     expect(heresySolidGs.durationMs).toBe(85);
     expect(heresySolidGs.isCrimsonLightning).toBe(true);
     expect(heresySolidGs.catchDipPx).toBeCloseTo(6 * GLOW_SWAP_HERESY_DIP_SCALE, 5);
 
-    const forward = sampleGlowSwapState(125, 'standard', 'axe', 'greatsword');
-    const backward = sampleGlowSwapState(125, 'standard', 'axe', 'greatsword');
+    const forward = sampleGlowSwapState(325, 'standard', 'axe', 'greatsword');
+    const backward = sampleGlowSwapState(325, 'standard', 'axe', 'greatsword');
     expect(backward).toEqual(forward);
   });
 
@@ -341,7 +341,7 @@ describe('Pass 2B-PHYS-2 — Whip-Lag, Overshoot, Idle Carry Sag, Holster Sway &
     choreo.playEquipSwap('greatsword', true, 'standard');
     let peakCatchDip = 0;
     let sawDissolveGlow = false;
-    stepChoreo(clock, choreo, 240, 10, { now: 1000 }, (snap) => {
+    stepChoreo(clock, choreo, 660, 10, { now: 1000 }, (snap) => {
       expect(snap.attacker.customWeaponOrigin).toBeNull();
       if ((snap.attacker.weaponGlowMix ?? 0) > 0.2) sawDissolveGlow = true;
       const dip = snap.attacker.catchDipPx ?? 0;

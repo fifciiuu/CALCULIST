@@ -1,10 +1,19 @@
 import type { DamageType } from '../../core/combat/combat_types.ts';
-import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit, ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
-import type { WeaponClipSlot } from '../render/clips/clip_registry.ts';
 import { GLOW_SWAP_STANDARD_MS } from '../physics/anatomy_constraints.ts';
-import { INK_CONTOUR_HEX } from '../render/compositor.ts';
+import {
+  type FlinchFootworkSample,
+  type FlinchHitWeight,
+  sampleFlinchFootwork,
+} from '../physics/footwork_solver.ts';
+import {
+  computeLandingFeedback,
+  computeLandingKineticEnergy,
+  computeTotalMassKg,
+} from '../physics/kinematics_solver.ts';
+import type { WeaponClipSlot } from '../render/clips/clip_registry.ts';
+import { snapPx } from '../render/compositor.ts';
 import {
   type MeleePosePhase,
   type MeleeWeaponId,
@@ -12,10 +21,22 @@ import {
   evaluateMeleeActionPose,
   evaluateMeleeStancePose,
 } from '../render/melee_poses.ts';
-import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
-import { ARCHETYPE_SPECS, type SkeletonArchetypeId, type SkeletonRig } from '../render/skeletons.ts';
-import type { SlashArcStyle } from '../render/weapon_renderer.ts';
+import {
+  ARCHETYPE_SPECS,
+  type JointPose,
+  type SkeletonArchetypeId,
+  type SkeletonRig,
+} from '../render/skeletons.ts';
 import type { DodgeGhostState, MeleeActionRequest, MeleeVerdict } from './battle_types.ts';
+import {
+  BLADE_FX_SPARK_TAIL_MS,
+  resolveSlashStyle,
+  spawnAirPullParticle,
+  spawnBladeDissolveSparks,
+  spawnDamageFloater,
+  spawnGroundDustFx,
+  spawnImpactSparksFx,
+} from './combat_fx_emitters.ts';
 import {
   DEATH_FREEZE_MS,
   DODGE_GHOST_DECAY_MS,
@@ -33,8 +54,18 @@ export const MAX_SHAKE_PX = 7;
 export const POST_RETURN_STANDUP_DELAY_MS = 200;
 export const EQUIP_SWAP_DURATION_MS = GLOW_SWAP_STANDARD_MS;
 export const VICTORY_FLOURISH_DURATION_MS = 900;
-export const BLADE_FX_SPARK_TAIL_MS = 120;
-export { DODGE_GHOST_DECAY_MS };
+export const LAUNCH_LANDING_COMPRESS_MS = 135;
+
+export {
+  BLADE_FX_SPARK_TAIL_MS,
+  DODGE_GHOST_DECAY_MS,
+  resolveSlashStyle,
+  spawnAirPullParticle,
+  spawnBladeDissolveSparks,
+  spawnDamageFloater,
+  spawnGroundDustFx,
+  spawnImpactSparksFx,
+};
 
 export interface HitFlashTracker {
   lockedToHitstop: boolean;
@@ -43,13 +74,28 @@ export interface HitFlashTracker {
   darkGapRemainingMs: number;
   damageType: DamageType;
 }
-export interface FlinchTracker { tier: 0 | 1 | 2 | 3; remainingMs: number; }
+
+export interface FlinchTracker {
+  tier: 0 | 1 | 2 | 3;
+  hitWeight: FlinchHitWeight;
+  elapsedMs: number;
+  durationMs: number;
+  remainingMs: number;
+  knockbackDir: 1 | -1;
+  totalMassKg: number;
+  basePose: JointPose | null;
+  soleDustFired: boolean;
+  heelDustFired: boolean;
+  readonly sampleScratch: FlinchFootworkSample;
+}
+
 export interface VerticalLaunchTracker {
   active: boolean;
-  phase: 'air' | 'floor_down' | 'stand_up';
+  phase: 'air' | 'landing_compress' | 'floor_down' | 'stand_up';
   elapsedMs: number;
   airDurationMs: number;
   peakHeightPx: number;
+  landingEk: number;
   postReturnWaitMs: number;
   standUpDurationMs: number;
   lethal: boolean;
@@ -65,6 +111,22 @@ export function createHitFlashTracker(): HitFlashTracker {
   };
 }
 
+export function createFlinchTracker(): FlinchTracker {
+  return {
+    tier: 0,
+    hitWeight: 'normal',
+    elapsedMs: 0,
+    durationMs: 0,
+    remainingMs: 0,
+    knockbackDir: 1,
+    totalMassKg: 75,
+    basePose: null,
+    soleDustFired: false,
+    heelDustFired: false,
+    sampleScratch: sampleFlinchFootwork('Humanoid', 'normal', 0, 210, 1, 75),
+  };
+}
+
 export function createVerticalLaunchTracker(): VerticalLaunchTracker {
   return {
     active: false,
@@ -72,6 +134,7 @@ export function createVerticalLaunchTracker(): VerticalLaunchTracker {
     elapsedMs: 0,
     airDurationMs: 480,
     peakHeightPx: 48,
+    landingEk: 0,
     postReturnWaitMs: 0,
     standUpDurationMs: 180,
     lethal: false,
@@ -153,12 +216,8 @@ export function stepHitFlash(
     tracker.darkGapRemainingMs = Math.max(0, tracker.darkGapRemainingMs - displayDtMs);
     return;
   }
-  if (hitstopActive && tracker.lockedToHitstop) {
-    return;
-  }
-  if (!hitstopActive && tracker.lockedToHitstop) {
-    tracker.lockedToHitstop = false;
-  }
+  if (hitstopActive && tracker.lockedToHitstop) return;
+  if (!hitstopActive && tracker.lockedToHitstop) tracker.lockedToHitstop = false;
   if (simDtMs > 0 && tracker.postFreezeRemainingMs > 0) {
     tracker.postFreezeRemainingMs = Math.max(0, tracker.postFreezeRemainingMs - simDtMs);
   }
@@ -227,234 +286,11 @@ export function resolveHitFlashHex(tracker: HitFlashTracker): string | null {
   return '#ffffff';
 }
 
-export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): SlashArcStyle {
-  if (verdict === 'Whiff') return 'whiff_air';
-  if (verdict === 'Graze') return 'graze_clip';
-  if (weaponId === 'sword') {
-    if (verdict === 'Crit' && hitIndex === 1) return 'sword_backhand';
-    if (verdict === 'Crit' && hitIndex >= 2) return 'sword_deep_cleave';
-    return 'sword_horiz';
-  }
-  if (weaponId === 'axe') return verdict === 'Crit' ? (hitIndex === 0 ? 'axe_low_rip' : 'axe_cleave') : 'axe_chop';
-  if (weaponId === 'greatsword') {
-    if (verdict === 'Crit') return hitIndex === 0 ? 'greatsword_rising' : 'greatsword_overhead';
-    return 'greatsword_sweep';
-  }
-  if (weaponId === 'spear') return verdict === 'Crit' && hitIndex >= 2 ? 'spear_impale' : 'spear_thrust';
-  return verdict === 'Crit' && hitIndex >= 3 ? 'gauntlet_uppercut' : 'gauntlet_jab';
-}
-
 export function resolveStrikeSwingAngle(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
   if (weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe') return 0;
   if (weaponId === 'gauntlets') return verdict === 'Crit' && hitIndex === 3 ? -0.9 : 0;
   if (weaponId === 'sword' && verdict === 'Crit' && hitIndex === 1) return -0.35;
   return 0.62;
-}
-
-export function spawnGroundDustFx(
-  pools: RenderPools,
-  rng: SeededRng,
-  x: number,
-  floorY: number,
-  count: number,
-  colorHex: string,
-): void {
-  for (let i = 0; i < count; i += 1) {
-    const spread = (rng.next() - 0.5) * 22;
-    pools.spawnCombatFx({
-      priority: POOL_PRIORITY.NORMAL,
-      maxLifeMs: 260 + rng.nextInt(0, 140),
-      layer: 'back',
-      shape: 'pixel',
-      x: x + spread * 0.45,
-      y: floorY - 1 - rng.next() * 3,
-      vx: spread * 2.3,
-      vy: -15 - rng.next() * 25,
-      gravityPxPerSec2: 95,
-      dragPerSec: 2.8,
-      sizePx: rng.next() > 0.5 ? 2 : 1,
-      colorHex,
-    });
-  }
-}
-
-export function spawnAirPullParticle(
-  pools: RenderPools,
-  rng: SeededRng,
-  targetX: number,
-  targetY: number,
-): void {
-  const ang = rng.next() * Math.PI * 2;
-  const dist = 16 + rng.next() * 14;
-  const sx = targetX + Math.cos(ang) * dist;
-  const sy = targetY + Math.sin(ang) * dist;
-  const lifeMs = 150 + rng.nextInt(0, 70);
-  const sec = lifeMs * 0.001;
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.HIGH,
-    maxLifeMs: lifeMs,
-    layer: 'front',
-    shape: 'spark_line',
-    x: sx,
-    y: sy,
-    vx: (targetX - sx) / sec,
-    vy: (targetY - sy) / sec,
-    sizePx: 1,
-    colorHex: rng.next() > 0.35 ? '#f2c14e' : '#e8eef7',
-    lightColorHex: '#f2c14e',
-    lightRadiusPx: 4,
-    lightIntensity: 0.32,
-    glowBands: 2,
-  });
-}
-
-export function spawnBladeDissolveSparks(
-  pools: RenderPools,
-  rng: SeededRng,
-  x: number,
-  y: number,
-  isCrit: boolean,
-): void {
-  const count = isCrit ? 7 : 4;
-  for (let i = 0; i < count; i += 1) {
-    const ang = rng.next() * Math.PI * 2;
-    const spd = 22 + rng.next() * 34;
-    pools.spawnCombatFx({
-      priority: POOL_PRIORITY.NORMAL,
-      maxLifeMs: BLADE_FX_SPARK_TAIL_MS,
-      layer: 'front',
-      shape: 'pixel',
-      x: x + (rng.next() - 0.5) * 10,
-      y: y + (rng.next() - 0.5) * 8,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - 10,
-      gravityPxPerSec2: 140,
-      dragPerSec: 3.0,
-      sizePx: 1,
-      colorHex: isCrit && i % 2 === 0 ? '#f2c14e' : '#dce6f5',
-    });
-  }
-}
-
-export function spawnImpactSparksFx(
-  pools: RenderPools,
-  rng: SeededRng,
-  x: number,
-  y: number,
-  count: number,
-  primaryHex: string,
-  coreHex: string,
-  isCritFinisher: boolean,
-  risingBias = false,
-): void {
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.CORE_BURST,
-    maxLifeMs: isCritFinisher ? 220 : 155,
-    layer: 'front',
-    shape: 'ring',
-    x,
-    y,
-    vx: 0,
-    vy: 0,
-    sizePx: isCritFinisher ? 11 : 7,
-    colorHex: coreHex,
-    lightColorHex: primaryHex,
-    lightRadiusPx: isCritFinisher ? 18 : 11,
-    lightIntensity: isCritFinisher ? 0.65 : 0.42,
-    glowBands: isCritFinisher ? 3 : 2,
-  });
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.HIGH,
-    maxLifeMs: isCritFinisher ? 160 : 115,
-    layer: 'front',
-    shape: 'ring',
-    x,
-    y,
-    vx: 0,
-    vy: 0,
-    sizePx: isCritFinisher ? 6 : 4,
-    colorHex: primaryHex,
-  });
-
-  for (let i = 0; i < count; i += 1) {
-    const ang = (i / Math.max(1, count)) * Math.PI * 2 + (rng.next() - 0.5) * 0.45;
-    const spd = (isCritFinisher ? 56 : 36) + rng.next() * 60;
-    pools.spawnCombatFx({
-      priority: i < 5 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH,
-      maxLifeMs: 170 + rng.nextInt(0, 140),
-      layer: 'front',
-      shape: i % 2 === 0 ? 'spark_line' : 'shard',
-      x,
-      y,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - (risingBias ? 38 : 14),
-      gravityPxPerSec2: 195,
-      dragPerSec: 2.0,
-      sizePx: i % 3 === 0 ? 2 : 1,
-      colorHex: i % 3 === 0 ? coreHex : primaryHex,
-      lightColorHex: primaryHex,
-      lightRadiusPx: 6,
-      lightIntensity: 0.34,
-      glowBands: 2,
-    });
-  }
-}
-
-export function spawnDamageFloater(
-  pools: RenderPools,
-  x: number,
-  y: number,
-  damage: number,
-  verdict: MeleeVerdict,
-  hitIndex: number,
-  totalHits: number,
-  isLethal: boolean,
-): void {
-  const isFinalHit = hitIndex === totalHits - 1;
-  const isCritBig = (verdict === 'Crit' && isFinalHit) || isLethal;
-  const isMulti = totalHits > 1;
-  const staggerX = isMulti ? ((hitIndex % 2 === 0 ? -1 : 1) * (10 + hitIndex * 3)) : 6;
-  const staggerY = isMulti ? -hitIndex * 9 : 0;
-
-  if (isCritBig) {
-    pools.spawnFloater({
-      priority: POOL_PRIORITY.CORE_BURST,
-      maxLifeMs: 920,
-      x: x + staggerX,
-      y: y + staggerY - 4,
-      vx: isMulti ? staggerX * 0.7 : 12,
-      vy: isMulti ? -62 : -84,
-      gravityPxPerSec2: isMulti ? 190 : 250,
-      apexHangMs: isMulti ? 110 : 175,
-      text: `${damage}!`,
-      colorHex: isLethal ? '#ff7d66' : '#f2c14e',
-      outlineHex: INK_CONTOUR_HEX,
-      dropShadowHex: INK_CONTOUR_HEX,
-      topHighlightHex: '#fff5c4',
-      variant: 'crit_8x11',
-      critGlint: true,
-      scale: 1,
-    });
-    return;
-  }
-
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.CORE_BURST,
-    maxLifeMs: isMulti ? 720 : 820,
-    x: x + staggerX,
-    y: y + staggerY,
-    vx: isMulti ? staggerX * 0.85 : 14,
-    vy: isMulti ? -56 : -76,
-    gravityPxPerSec2: isMulti ? 185 : 240,
-    apexHangMs: isMulti ? 70 : 155,
-    text: verdict === 'Graze' ? `${damage}` : String(damage),
-    colorHex: verdict === 'Graze' ? '#d49a52' : verdict === 'Crit' ? '#f5d47a' : '#f0ece1',
-    outlineHex: INK_CONTOUR_HEX,
-    dropShadowHex: INK_CONTOUR_HEX,
-    topHighlightHex: verdict === 'Graze' ? null : '#ffffff',
-    variant: 'bold_5x7',
-    scale: 1,
-  });
 }
 
 export interface BackHopStepContext {
@@ -483,18 +319,21 @@ export function stepCoiledBackHopReturn(ctx: BackHopStepContext): BackHopStepRes
   if (ctx.dashMs <= 0) {
     ctx.attackerRig.setRootX(ctx.attackerHomeX);
     ctx.attackerRig.setAirborneLiftPx(0);
+    ctx.attackerRig.setLegOverride(null);
     ctx.setPhasePose('idle', 0, ctx.idleIdx, 70);
     return { pushOffDustFired: ctx.pushOffDustFired, landingDustFired: ctx.landingDustFired, heroReturnedHome: true };
   }
 
   const crouchEnd = 0.14;
   const airEnd = 0.82;
+  const arch = ctx.attackerRig.getArchetypeId();
   const portraitScale = Math.max(0.38, Math.min(1, Math.abs(ctx.dashX - ctx.attackerHomeX) / 58));
-  const maxLift = getHopHeightForArchetype(ctx.attackerRig.getArchetypeId()) * portraitScale;
+  const maxLift = getHopHeightForArchetype(arch) * portraitScale;
 
   if (ctx.recU < crouchEnd) {
     ctx.attackerRig.setRootX(ctx.dashX);
     ctx.attackerRig.setAirborneLiftPx(0);
+    ctx.attackerRig.setLegOverride({ phase: 'crouch_load', phaseProgress: ctx.recU / crouchEnd });
     if (!ctx.pushOffDustFired) ctx.onGroundDust(ctx.dashX, 5, '#9b93a8');
     ctx.setPhasePose('backhop_crouch', 0, ctx.idleIdx, 40);
     return { pushOffDustFired: true, landingDustFired: ctx.landingDustFired, heroReturnedHome: false };
@@ -504,14 +343,29 @@ export function stepCoiledBackHopReturn(ctx: BackHopStepContext): BackHopStepRes
     const airU = (ctx.recU - crouchEnd) / (airEnd - crouchEnd);
     const easedX = 1 - (1 - airU) * (1 - airU);
     ctx.attackerRig.setRootX(ctx.dashX + (ctx.attackerHomeX - ctx.dashX) * easedX);
-    const isFloating = ARCHETYPE_SPECS[ctx.attackerRig.getArchetypeId()].isFloating;
+    const isFloating = ARCHETYPE_SPECS[arch].isFloating;
     ctx.attackerRig.setAirborneLiftPx(isFloating ? Math.sin(airU * Math.PI) * maxLift : 4 * airU * (1 - airU) * maxLift);
+    if (airU < 0.22) {
+      ctx.attackerRig.setLegOverride({ phase: 'toe_off', phaseProgress: airU / 0.22 });
+    } else if (airU < 0.72) {
+      ctx.attackerRig.setLegOverride({ phase: 'air_tuck', phaseProgress: (airU - 0.22) / 0.5 });
+    } else {
+      ctx.attackerRig.setLegOverride({ phase: 'landing_reach', phaseProgress: (airU - 0.72) / 0.28 });
+    }
     ctx.setPhasePose('backhop_air', 0, ctx.idleIdx, 50);
     return { pushOffDustFired: ctx.pushOffDustFired, landingDustFired: ctx.landingDustFired, heroReturnedHome: false };
   }
 
+  const landU = (ctx.recU - airEnd) / (1 - airEnd);
+  const attackerMass = computeTotalMassKg(arch, 'medium', ctx.request.weaponId);
+  const hopImpactVy = Math.sqrt(2 * 680 * Math.max(1, maxLift));
+  const landingEk = computeLandingKineticEnergy(attackerMass, hopImpactVy);
+
   ctx.attackerRig.setRootX(ctx.attackerHomeX);
   ctx.attackerRig.setAirborneLiftPx(0);
+  ctx.attackerRig.setLegOverride(
+    ctx.recU > 0.96 ? null : { phase: 'landing_compress', phaseProgress: landU, landingEk },
+  );
   if (!ctx.landingDustFired) ctx.onGroundDust(ctx.attackerHomeX, 7, '#9b93a8');
   ctx.setPhasePose(ctx.recU > 0.92 ? 'idle' : 'backhop_land', 0, ctx.idleIdx, 68);
   return { pushOffDustFired: ctx.pushOffDustFired, landingDustFired: true, heroReturnedHome: true };
@@ -538,30 +392,61 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
   const { rig, homeX, weaponId, idleIdx, dodge, launch, collapse, flinch } = ctx;
 
   if (dodge.active) {
-    stepProgressiveDodge(dodge, rig, homeX, weaponId, ctx.dodgeGhosts, ctx.attackerReturningHome, idleIdx, simDt);
+    stepProgressiveDodge(
+      dodge,
+      rig,
+      homeX,
+      weaponId,
+      ctx.dodgeGhosts,
+      ctx.attackerReturningHome,
+      idleIdx,
+      simDt,
+      ctx.onGroundDust,
+    );
     return;
   }
 
   if (launch.active) {
     launch.elapsedMs += simDt;
     rig.setRootX(homeX);
+    const arch = rig.getArchetypeId();
     if (launch.phase === 'air') {
       const u = Math.min(1, launch.elapsedMs / launch.airDurationMs);
       rig.setAirborneLiftPx(4 * u * (1 - u) * launch.peakHeightPx);
+      if (u < 0.18) {
+        rig.setLegOverride({ phase: 'toe_off', phaseProgress: u / 0.18 });
+      } else if (u < 0.72) {
+        rig.setLegOverride({ phase: 'air_tuck', phaseProgress: (u - 0.18) / 0.54 });
+      } else {
+        rig.setLegOverride({ phase: 'landing_reach', phaseProgress: (u - 0.72) / 0.28 });
+      }
       if (u >= 1) {
         rig.setAirborneLiftPx(0);
-        ctx.onGroundDust(homeX, 11, '#c6d4e1');
-        ctx.onCameraShake(2, 100);
+        const feedback = computeLandingFeedback(launch.landingEk);
+        ctx.onGroundDust(homeX, Math.max(8, snapPx(8 + feedback.dustIntensity * 6)), '#c6d4e1');
+        ctx.onCameraShake(Math.max(2, feedback.cameraThudPx), 100);
         if (launch.lethal) {
           launch.active = false;
+          rig.setLegOverride(null);
           ctx.onStartCollapse();
           return;
         }
-        launch.phase = 'floor_down';
+        launch.phase = 'landing_compress';
         launch.elapsedMs = 0;
         launch.postReturnWaitMs = 0;
-        rig.setCollapseProgress(rig.getArchetypeId() === 'ColossalPinnacle' ? 0.18 : 0.62);
-        rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'floor_down', idleIdx), 50);
+        rig.setLegOverride({ phase: 'landing_compress', phaseProgress: 0, landingEk: launch.landingEk });
+      }
+      return;
+    }
+    if (launch.phase === 'landing_compress') {
+      const cu = Math.min(1, launch.elapsedMs / LAUNCH_LANDING_COMPRESS_MS);
+      rig.setLegOverride({ phase: 'landing_compress', phaseProgress: cu, landingEk: launch.landingEk });
+      if (cu >= 1) {
+        launch.phase = 'floor_down';
+        launch.elapsedMs = 0;
+        rig.setLegOverride(null);
+        rig.setCollapseProgress(arch === 'ColossalPinnacle' ? 0.18 : 0.62);
+        rig.setCustomPose(evaluateDefenderReactionPose(arch, 'floor_down', idleIdx), 50);
       }
       return;
     }
@@ -571,33 +456,83 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
         if (launch.postReturnWaitMs >= POST_RETURN_STANDUP_DELAY_MS) {
           launch.phase = 'stand_up';
           launch.elapsedMs = 0;
-          rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'stand_up', idleIdx), 75);
+          rig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 75);
         }
       }
       return;
     }
     const standU = Math.min(1, launch.elapsedMs / launch.standUpDurationMs);
-    const startCollapse = rig.getArchetypeId() === 'ColossalPinnacle' ? 0.18 : 0.62;
+    const startCollapse = arch === 'ColossalPinnacle' ? 0.18 : 0.62;
     rig.setCollapseProgress(startCollapse * (1 - standU));
     if (standU >= 1) {
       launch.active = false;
       rig.setCollapseProgress(0);
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), weaponId, idleIdx), 70);
+      rig.setLegOverride(null);
+      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 70);
       else rig.setPose('idle', { blendMs: 70 });
     }
     return;
   }
 
   if (collapse.active) {
+    rig.setLegOverride(null);
     stepTragicCollapse(collapse, rig, homeX, idleIdx, simDt, ctx.onGroundDust, ctx.onCameraShake);
     return;
   }
 
   if (flinch.remainingMs > 0) {
-    flinch.remainingMs = Math.max(0, flinch.remainingMs - simDt);
+    flinch.elapsedMs += simDt;
+    flinch.remainingMs = Math.max(0, flinch.durationMs - flinch.elapsedMs);
+    const arch = rig.getArchetypeId();
+    const facing = rig.getFacing();
+    const spec = ARCHETYPE_SPECS[arch];
+    const sample = sampleFlinchFootwork(
+      arch,
+      flinch.hitWeight,
+      flinch.elapsedMs,
+      flinch.durationMs,
+      flinch.knockbackDir,
+      flinch.totalMassKg,
+      flinch.sampleScratch,
+    );
+
+    if (flinch.basePose) {
+      const localSlideX = (sample.grounded ? sample.rootSlideX : sample.aerialRecoilX) * facing;
+      rig.setCustomPose(
+        {
+          ...flinch.basePose,
+          rootOffsetX: localSlideX,
+          pelvisDropPx: spec.isFloating ? 0 : flinch.basePose.pelvisDropPx + sample.pelvisDipPx,
+          hoverOffsetPx: spec.isFloating ? flinch.basePose.hoverOffsetPx - sample.pelvisDipPx : 0,
+        },
+        0,
+      );
+    }
+
+    if (sample.grounded) {
+      rig.setLegOverride({
+        rearBootLiftPx: sample.rearBootLiftPx,
+        rearBootOffsetDeltaX: sample.rearBootOffsetX * facing,
+        frontBootOffsetDeltaX: sample.frontBootOffsetX * facing,
+      });
+    } else {
+      rig.setLegOverride(null);
+    }
+
+    if (sample.soleFrictionDust && !flinch.soleDustFired) {
+      flinch.soleDustFired = true;
+      ctx.onGroundDust(homeX + sample.rearBootOffsetX, 4, '#9b93a8');
+    }
+    if (sample.heelStompDust && !flinch.heelDustFired) {
+      flinch.heelDustFired = true;
+      ctx.onGroundDust(homeX + sample.rearBootOffsetX, 6, '#c6d4e1');
+    }
+
     if (flinch.remainingMs <= 0) {
       flinch.tier = 0;
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), weaponId, idleIdx), 75);
+      flinch.basePose = null;
+      rig.setLegOverride(null);
+      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
       else rig.setPose('idle', { blendMs: 75 });
     }
   }

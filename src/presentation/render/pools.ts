@@ -12,6 +12,22 @@ export const FLOATER_POOL_CAPACITY = 32;
 
 export const MIN_POOL_LIFE_MS = 16;
 export const MAX_POOL_LIFE_MS = 10_000;
+export const FLOATER_FADE_START_FRACTION = 0.7;
+export const PARTICLE_FADE_START_FRACTION = 0.8;
+
+export function computeFloaterTailAlpha(ageMs: number, maxLifeMs: number): number {
+  if (!Number.isFinite(maxLifeMs) || maxLifeMs <= 0) return 0;
+  const p = Math.max(0, Math.min(1, (Number.isFinite(ageMs) ? ageMs : 0) / maxLifeMs));
+  if (p <= FLOATER_FADE_START_FRACTION) return 1;
+  return Math.max(0, (1 - p) / (1 - FLOATER_FADE_START_FRACTION));
+}
+
+export function computeParticleTailAlpha(ageMs: number, maxLifeMs: number): number {
+  if (!Number.isFinite(maxLifeMs) || maxLifeMs <= 0) return 0;
+  const p = Math.max(0, Math.min(1, (Number.isFinite(ageMs) ? ageMs : 0) / maxLifeMs));
+  if (p <= PARTICLE_FADE_START_FRACTION) return 1;
+  return Math.max(0, (1 - p) / (1 - PARTICLE_FADE_START_FRACTION));
+}
 
 export const POOL_PRIORITY = {
   LOW: 0,
@@ -491,27 +507,28 @@ export function createRenderPools(): RenderPools {
 
   function drawCombatFxSlot(compositor: DualBufferCompositor, fx: CombatFxParticle, ox: number): void {
     const progress = fx.maxLifeMs > 0 ? fx.ageMs / fx.maxLifeMs : 1;
-    const fade = Math.max(0, 1 - progress);
+    const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
+    if (tailAlpha <= 0.004) return;
     const abgr = hexToAbgr(fx.colorHex);
     const sx = snapPx(fx.x + ox);
     const sy = snapPx(fx.y);
 
     if (fx.shape === 'spark_line') {
-      compositor.drawLine(fx.prevX + ox, fx.prevY, fx.x + ox, fx.y, abgr);
+      compositor.drawLineAlpha(fx.prevX + ox, fx.prevY, fx.x + ox, fx.y, abgr, tailAlpha);
     } else if (fx.shape === 'ring') {
       const radius = Math.max(1, snapPx(fx.sizePx * (0.45 + progress * 0.85)));
-      compositor.fillEllipse(sx, sy, radius, radius, abgr, fade * 0.7);
+      compositor.fillEllipse(sx, sy, radius, radius, abgr, tailAlpha * 0.7);
     } else if (fx.shape === 'shard') {
-      compositor.fillRect(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr);
-      compositor.putPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX));
+      compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+      compositor.blendPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX), tailAlpha);
     } else if (fx.sizePx <= 1) {
-      compositor.ditherPixel(sx, sy, abgr, fade);
+      compositor.blendPixel(sx, sy, abgr, tailAlpha);
     } else {
-      compositor.fillRect(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr);
+      compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
     }
 
     if (fx.lightColorHex && fx.lightRadiusPx > 0 && fx.lightIntensity > 0) {
-      compositor.drawQuantizedGlow(fx.x + ox, fx.y, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * fade, fx.glowBands);
+      compositor.drawQuantizedGlow(fx.x + ox, fx.y, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
     }
   }
 
@@ -540,17 +557,15 @@ export function createRenderPools(): RenderPools {
     renderAmbientAndBackFx(compositor: DualBufferCompositor): void {
       const ox = compositor.viewOriginOffsetX;
       ambientPool.forEachActive((mote) => {
-        const p = mote.maxLifeMs > 0 ? mote.ageMs / mote.maxLifeMs : 1;
-        const env = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
-        const alpha = mote.alpha * Math.max(0, env);
+        const tailAlpha = computeParticleTailAlpha(mote.ageMs, mote.maxLifeMs);
+        const alpha = mote.alpha * tailAlpha;
+        if (alpha <= 0.004) return;
         const abgr = hexToAbgr(mote.colorHex);
         const sx = snapPx(mote.x + ox);
         const sy = snapPx(mote.y);
-        for (let dy = 0; dy < mote.sizePx; dy += 1) {
-          for (let dx = 0; dx < mote.sizePx; dx += 1) compositor.ditherPixel(sx + dx, sy + dy, abgr, alpha);
-        }
+        compositor.fillRectAlpha(sx, sy, mote.sizePx, mote.sizePx, abgr, alpha);
         if (mote.lightColorHex && mote.lightRadiusPx > 0 && mote.lightIntensity > 0) {
-          compositor.drawQuantizedGlow(mote.x + ox, mote.y, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * env, 2);
+          compositor.drawQuantizedGlow(mote.x + ox, mote.y, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
         }
       });
       combatFxPool.forEachActive((fx) => { if (fx.layer === 'back') drawCombatFxSlot(compositor, fx, ox); });
@@ -559,6 +574,8 @@ export function createRenderPools(): RenderPools {
       const ox = compositor.viewOriginOffsetX;
       combatFxPool.forEachActive((fx) => { if (fx.layer === 'front') drawCombatFxSlot(compositor, fx, ox); });
       floaterPool.forEachActive((floater) => {
+        const alpha = computeFloaterTailAlpha(floater.ageMs, floater.maxLifeMs);
+        if (alpha <= 0.004) return;
         compositor.drawPixelText(floater.text, floater.x + ox, floater.y, floater.colorHex, {
           align: 'center',
           outlineHex: floater.outlineHex,
@@ -566,6 +583,7 @@ export function createRenderPools(): RenderPools {
           topHighlightHex: floater.topHighlightHex ?? undefined,
           variant: floater.variant,
           scale: floater.scale,
+          alpha,
         });
       });
     },

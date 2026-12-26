@@ -339,8 +339,8 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
     expect(finalSnap.defender.droppedWeapon?.bounceCount).toBe(1);
   });
 
-  it('executes ~200ms Melee & Gauntlets glow-materialize swaps and enforces Hybrids-only 0.68x holster hiding inactive Gauntlets', () => {
-    expect(EQUIP_SWAP_DURATION_MS).toBe(200);
+  it('executes 600ms Melee & Gauntlets glow-materialize swaps and enforces Hybrids-only 0.68x holster hiding inactive Gauntlets', () => {
+    expect(EQUIP_SWAP_DURATION_MS).toBe(600);
     expect(BACK_HOLSTER_SCALE).toBe(0.68);
     expect(BACK_HOLSTER_BRIGHTNESS).toBeGreaterThanOrEqual(0.75);
     expect(BACK_HOLSTER_BRIGHTNESS).toBeLessThanOrEqual(0.8);
@@ -351,7 +351,7 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
 
     choreo.playEquipSwap('gauntlets', true);
     let sawGauntletBurst = false;
-    stepChoreographer(clock, choreo, 340, 10, { now: 1000 }, (snap) => {
+    stepChoreographer(clock, choreo, 660, 10, { now: 1000 }, (snap) => {
       if (snap.equipGlint?.isGauntletBurst) sawGauntletBurst = true;
     });
 
@@ -361,7 +361,7 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
     expect(choreo.isEquipSwapRunning()).toBe(false);
 
     choreo.playEquipSwap('axe', true);
-    stepChoreographer(clock, choreo, 340, 10, { now: 2000 });
+    stepChoreographer(clock, choreo, 660, 10, { now: 2000 });
     expect(choreo.getAttackerWeapon()).toBe('axe');
     expect(choreo.getHolsterWeapon()).toBeNull();
   });

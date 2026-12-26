@@ -1,4 +1,3 @@
-import type { DamageType } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
@@ -7,19 +6,22 @@ import {
   getGlowSwapDurationMs,
   sampleGlowSwapState,
 } from '../physics/anatomy_constraints.ts';
+import type { FlinchHitWeight } from '../physics/footwork_solver.ts';
+import {
+  computeLandingKineticEnergy,
+  computeTotalMassKg,
+} from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
-import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
 import {
   type DefenderReactionKind,
   type MeleeWeaponId,
   evaluateDefenderReactionPose,
   evaluateMeleeStancePose,
 } from '../render/melee_poses.ts';
-import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
+import type { RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/skeletons.ts';
 import {
   type ActiveSlashArc,
-  type SlashArcStyle,
   type WeaponPerspectiveState,
   computeGrazeDashX,
   computeTwoHandPommelAxis,
@@ -41,26 +43,26 @@ import {
   type FlinchTracker,
   type VerticalLaunchTracker,
   getLaunchProfile,
-  resolveSlashStyle,
-  spawnBladeDissolveSparks,
-  spawnDamageFloater,
-  spawnGroundDustFx,
-  spawnImpactSparksFx,
 } from './choreographer_fx.ts';
+import {
+  type ActiveSlashEntry,
+  computeHitHeightOffsetY,
+  emitHitFeedbackFx,
+  resolveSlashStyle,
+  spawnBacklashFeedback,
+  spawnBladeDissolveSparks,
+  spawnDodgeFloater,
+  spawnWhiffFeedback,
+} from './combat_fx_emitters.ts';
 
-export interface ActiveSlashEntry {
-  readonly style: SlashArcStyle;
-  readonly anchorMode: 'hand_main' | 'hand_off' | 'spear_tip' | 'target_chin' | 'static';
-  readonly offsetY: number;
-  originX: number;
-  originY: number;
-  readonly facing: 1 | -1;
-  readonly aimElevationRad: number;
-  readonly isCrit: boolean;
-  readonly radiusPx: number;
-  ageMs: number;
-  readonly maxLifeMs: number;
-}
+export {
+  type ActiveSlashEntry,
+  computeHitHeightOffsetY,
+  emitHitFeedbackFx,
+  spawnBacklashFeedback,
+  spawnDodgeFloater,
+  spawnWhiffFeedback,
+};
 
 export interface EquipSwapState {
   readonly fromWeapon: MeleeWeaponId;
@@ -192,13 +194,6 @@ export function resolveStrikePerspective(
   return 'profile';
 }
 
-export function computeHitHeightOffsetY(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
-  if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
-  if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex < 3) return hitIndex === 1 ? 4 : -9;
-  if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
-  return 0;
-}
-
 export function buildBladeLockedSlashEntry(
   weaponId: MeleeWeaponId,
   verdict: MeleeVerdict,
@@ -294,107 +289,6 @@ export function stepBladeLockedSlashEntries(
   }
 }
 
-export function emitHitFeedbackFx(
-  pools: RenderPools,
-  rng: SeededRng,
-  weaponId: MeleeWeaponId,
-  verdict: MeleeVerdict,
-  damageType: DamageType,
-  hitIndex: number,
-  totalHits: number,
-  damage: number,
-  isFinalHit: boolean,
-  triggerLethalNow: boolean,
-  defenderRig: SkeletonRig,
-  defenderHomeX: number,
-): void {
-  const defSockets = defenderRig.getSockets();
-  const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
-  const sparkColor =
-    damageType === 'MAGIC'
-      ? '#3fd2e8'
-      : damageType === 'TRUE'
-        ? '#f55362'
-        : verdict === 'Crit' && isFinalHit
-          ? '#f2c14e'
-          : '#dce6f5';
-  const risingBias = (weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Crit' && hitIndex === 0;
-  spawnImpactSparksFx(
-    pools,
-    rng,
-    defSockets.hurtbox.centerX - 4,
-    defSockets.hurtbox.centerY + offsetY * 0.4,
-    verdict === 'Crit' && isFinalHit ? 18 : verdict === 'Graze' ? 6 : 11,
-    sparkColor,
-    '#ffffff',
-    verdict === 'Crit' && isFinalHit,
-    risingBias,
-  );
-  if (weaponId === 'sword' && verdict === 'Graze') {
-    for (let s = 0; s < 4; s += 1) {
-      pools.spawnCombatFx({
-        priority: POOL_PRIORITY.NORMAL,
-        maxLifeMs: 260 + rng.nextInt(0, 120),
-        layer: 'front',
-        shape: 'pixel',
-        x: defSockets.hurtbox.x - 1 + (rng.next() - 0.5) * 4,
-        y: defSockets.hurtbox.centerY + (rng.next() - 0.5) * 6,
-        vx: -8 - rng.next() * 14,
-        vy: -14 - rng.next() * 12,
-        gravityPxPerSec2: -12,
-        dragPerSec: 2.2,
-        sizePx: s % 2 === 0 ? 2 : 1,
-        colorHex: s % 2 === 0 ? '#9b93a8' : '#736c82',
-      });
-    }
-  }
-  if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
-    spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, isFinalHit && verdict === 'Crit' ? 16 : 9, '#c6d4e1');
-  } else if (weaponId === 'axe' && verdict === 'Crit' && isFinalHit) {
-    spawnGroundDustFx(pools, rng, defenderHomeX - 8, FLOOR_Y, 12, '#c6d4e1');
-  }
-  spawnDamageFloater(pools, defSockets.hurtbox.centerX, defSockets.head.y - 12, damage, verdict, hitIndex, totalHits, triggerLethalNow);
-}
-
-export function spawnWhiffFeedback(
-  slashArcs: ActiveSlashEntry[],
-  pools: RenderPools,
-  attackerRig: SkeletonRig,
-  weaponId: MeleeWeaponId,
-): void {
-  const hand = attackerRig.getSockets().hand_main;
-  slashArcs.push({
-    style: 'whiff_air', anchorMode: 'static', offsetY: 0, originX: hand.x + 8, originY: hand.y,
-    facing: 1, aimElevationRad: 0, isCrit: false, radiusPx: Math.max(20, getWeaponById(weaponId).reachPx * 0.72),
-    ageMs: 0, maxLifeMs: 110,
-  });
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.HIGH, maxLifeMs: 680, x: attackerRig.getRootX() + 18,
-    y: attackerRig.getSockets().head.y - 12, vy: -22, text: 'WHIFF',
-    colorHex: '#9b93a8', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
-  });
-}
-
-export function spawnDodgeFloater(
-  pools: RenderPools,
-  defenderHomeX: number,
-  headY: number,
-): void {
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.CORE_BURST,
-    maxLifeMs: 700,
-    x: defenderHomeX + 6,
-    y: headY - 14,
-    vy: -22,
-    text: 'DODGE',
-    colorHex: '#dce6f5',
-    outlineHex: INK_CONTOUR_HEX,
-    dropShadowHex: INK_CONTOUR_HEX,
-    variant: 'bold_5x7',
-    scale: 1,
-  });
-}
-
 export function findSpearRecoilHitIndex(
   weaponId: MeleeWeaponId,
   verdict: MeleeVerdict,
@@ -412,21 +306,6 @@ export function findSpearRecoilHitIndex(
     }
   }
   return -1;
-}
-
-export function spawnBacklashFeedback(
-  pools: RenderPools,
-  rng: SeededRng,
-  attackerRig: SkeletonRig,
-  damage: number,
-): void {
-  const atkTorso = attackerRig.getSockets().torso;
-  spawnImpactSparksFx(pools, rng, atkTorso.x, atkTorso.y, 12, '#e03c4b', '#f2c14e', false);
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
-    colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
-  });
 }
 
 export function resolveFinisherGlintAnchor(
@@ -449,12 +328,28 @@ export function resolveFinisherGlintAnchor(
   };
 }
 
+export function resolveFlinchHitWeight(
+  weaponId: MeleeWeaponId,
+  verdict: MeleeVerdict,
+  totalHits: number,
+  isFinalHit: boolean,
+  willBeDead: boolean,
+): FlinchHitWeight {
+  if (verdict === 'Graze') return 'setup';
+  if (totalHits > 1 && !isFinalHit) return 'setup';
+  if (willBeDead || (verdict === 'Crit' && isFinalHit)) return 'finisher';
+  if (weaponId === 'greatsword' || weaponId === 'axe') return 'heavy';
+  return 'normal';
+}
+
 export function applyDefenderHitReaction(
   defenderRig: SkeletonRig,
   defenderHomeX: number,
+  defenderWeapon: MeleeWeaponId | null,
   weaponId: MeleeWeaponId,
   verdict: MeleeVerdict,
   hitIndex: number,
+  totalHits: number,
   isFinalHit: boolean,
   willBeDead: boolean,
   triggerLethalNow: boolean,
@@ -462,36 +357,56 @@ export function applyDefenderHitReaction(
   idleIdx: number,
   flinch: FlinchTracker,
   launch: VerticalLaunchTracker,
-  pools: RenderPools,
-  rng: SeededRng,
 ): boolean {
   if (hitDodged) return false;
+  const defArch = defenderRig.getArchetypeId();
+  const defMassKg = computeTotalMassKg(defArch, 'medium', defenderWeapon ?? undefined);
+
   if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex === 3) {
-    const profile = getLaunchProfile(defenderRig.getArchetypeId());
+    const profile = getLaunchProfile(defArch);
+    const impactVy = Math.sqrt(2 * 680 * 1.35 * Math.max(1, profile.peakHeightPx));
     flinch.remainingMs = 0;
+    flinch.basePose = null;
     launch.active = true;
     launch.phase = 'air';
     launch.elapsedMs = 0;
     launch.airDurationMs = profile.airDurationMs;
     launch.peakHeightPx = profile.peakHeightPx;
+    launch.landingEk = computeLandingKineticEnergy(defMassKg, impactVy);
     launch.postReturnWaitMs = 0;
     launch.standUpDurationMs = 185;
     launch.lethal = triggerLethalNow;
     defenderRig.setRootX(defenderHomeX);
-    defenderRig.setCustomPose(evaluateDefenderReactionPose(defenderRig.getArchetypeId(), 'launch_air', idleIdx), 40);
+    defenderRig.setLegOverride({ phase: 'toe_off', phaseProgress: 0 });
+    defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
   if (triggerLethalNow) {
     flinch.tier = 3;
     flinch.remainingMs = 0;
-    defenderRig.setCustomPose(evaluateDefenderReactionPose(defenderRig.getArchetypeId(), 'death_reel', idleIdx), 30);
+    flinch.basePose = null;
+    defenderRig.setLegOverride(null);
+    defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'death_reel', idleIdx), 30);
     return true;
   }
-  const tier: 1 | 2 | 3 = verdict === 'Graze' ? 1 : (willBeDead || (verdict === 'Crit' && isFinalHit)) ? 3 : 2;
+
+  const hitWeight = resolveFlinchHitWeight(weaponId, verdict, totalHits, isFinalHit, willBeDead);
+  const tier: 1 | 2 | 3 = hitWeight === 'setup' ? 1 : hitWeight === 'finisher' ? 3 : 2;
+  const durationMs = hitWeight === 'finisher' ? 290 : hitWeight === 'heavy' ? 245 : hitWeight === 'normal' ? 210 : 145;
+  const basePose = evaluateDefenderReactionPose(defArch, tier === 3 ? 'flinch3' : tier === 2 ? 'flinch2' : 'flinch1', idleIdx);
+
   flinch.tier = tier;
-  flinch.remainingMs = tier === 3 ? 290 : tier === 2 ? 210 : 140;
-  defenderRig.setCustomPose(evaluateDefenderReactionPose(defenderRig.getArchetypeId(), tier === 3 ? 'flinch3' : tier === 2 ? 'flinch2' : 'flinch1', idleIdx), 42);
-  if (tier === 3) spawnGroundDustFx(pools, rng, defenderHomeX + 5, FLOOR_Y, 6, '#9b93a8');
+  flinch.hitWeight = hitWeight;
+  flinch.elapsedMs = 0;
+  flinch.durationMs = durationMs;
+  flinch.remainingMs = durationMs;
+  flinch.knockbackDir = defenderRig.getFacing() === -1 ? 1 : -1;
+  flinch.totalMassKg = defMassKg;
+  flinch.basePose = basePose;
+  flinch.soleDustFired = false;
+  flinch.heelDustFired = false;
+
+  defenderRig.setCustomPose(basePose, 38);
   return false;
 }
 
@@ -510,6 +425,8 @@ export interface SnapshotBuildParams {
   readonly defenderRig: SkeletonRig;
   readonly attackerHomeX: number;
   readonly defenderHomeX: number;
+  readonly attackerVelocityX?: number | undefined;
+  readonly defenderVelocityX?: number | undefined;
   readonly attackerWeapon: MeleeWeaponId;
   readonly defenderWeapon: MeleeWeaponId | null;
   readonly holsterWeapon: MeleeWeaponId | null;
@@ -605,7 +522,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     shakeAmplitudePx: p.camera.shakeAmplitudePx,
     attacker: {
       role: 'attacker', archetypeId: p.attackerRig.getArchetypeId(), facing: p.attackerRig.getFacing(),
-      homeX: p.attackerHomeX, x: p.attackerRig.getRootX(), airborneLiftPx: p.attackerRig.getAirborneLiftPx(),
+      homeX: p.attackerHomeX, x: p.attackerRig.getRootX(), velocityX: p.attackerVelocityX,
+      airborneLiftPx: p.attackerRig.getAirborneLiftPx(),
       collapseProgress: p.attackerRig.getCollapseProgress(), isFallen: false, frame: p.attackerRig.getSolvedFrame(),
       weaponId: p.attackerWeapon, holsterWeaponId: p.holsterWeapon === 'gauntlets' ? null : p.holsterWeapon,
       perspectiveState: p.attackerPerspective, customWeaponOrigin: p.attackerCustomOrigin,
@@ -623,7 +541,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     },
     defender: {
       role: 'defender', archetypeId: p.defenderRig.getArchetypeId(), facing: p.defenderRig.getFacing(),
-      homeX: p.defenderHomeX, x: p.defenderRig.getRootX(), airborneLiftPx: p.defenderRig.getAirborneLiftPx(),
+      homeX: p.defenderHomeX, x: p.defenderRig.getRootX(), velocityX: p.defenderVelocityX,
+      airborneLiftPx: p.defenderRig.getAirborneLiftPx(),
       collapseProgress: p.defenderRig.getCollapseProgress(), isFallen: p.defenderFallen,
       frame: p.defenderRig.getSolvedFrame(), weaponId: p.defenderDroppedWeapon ? null : p.defenderWeapon,
       holsterWeaponId: null, perspectiveState: p.defenderWeapon === 'gauntlets' ? 'fitted_gauntlet' : 'profile',

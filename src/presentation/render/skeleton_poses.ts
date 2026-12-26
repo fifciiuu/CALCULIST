@@ -1,3 +1,8 @@
+import {
+  GROUNDED_ANKLE_LOCAL_Y,
+  solvePhaseLegTargets,
+  solveTwoBoneLegIk,
+} from '../physics/footwork_solver.ts';
 import { SKELETON_ANATOMY_PROFILES } from '../physics/physics_types.ts';
 import { FLOOR_Y } from './compositor.ts';
 import { solveTwoBoneIK } from './ik_solver.ts';
@@ -11,9 +16,9 @@ import {
   type JointPose,
   type SkeletonArchetypeId,
   type SkeletonIKOverride,
+  type SkeletonLegOverride,
   type SkeletonPoseId,
   type SkeletonSockets,
-  type SolvedLegChain,
   type SolvedLimbChain,
   type SolvedSkeletonFrame,
 } from './skeleton_types.ts';
@@ -281,34 +286,6 @@ function solveArmChain(
   };
 }
 
-function solveLegChain(
-  hipX: number,
-  hipY: number,
-  ankleX: number,
-  ankleY: number,
-  thighLen: number,
-  shinLen: number,
-  kneeBendScale = 1,
-): SolvedLegChain {
-  const dx = ankleX - hipX;
-  const dy = ankleY - hipY;
-  const rawDist = Math.hypot(dx, dy);
-  const dist = Math.min((thighLen + shinLen) * 0.994, Math.max(1, rawDist));
-  const ux = dx / (rawDist || 1);
-  const uy = dy / (rawDist || 1);
-  const along = (thighLen * thighLen - shinLen * shinLen + dist * dist) / (2 * dist);
-  const bendH = Math.sqrt(Math.max(0, thighLen * thighLen - along * along)) * kneeBendScale;
-  const sign = uy >= 0 ? 1 : -1;
-  return {
-    hipX,
-    hipY,
-    kneeX: hipX + ux * along + uy * sign * bendH,
-    kneeY: hipY + uy * along - ux * sign * bendH,
-    ankleX,
-    ankleY,
-  };
-}
-
 function solveClothChain(
   anchorX: number,
   anchorY: number,
@@ -344,6 +321,7 @@ export function solveSkeletonFrame(
   airborneLiftPx = 0,
   collapseProgress = 0,
   ikOverride: SkeletonIKOverride | null = null,
+  legOverride: SkeletonLegOverride | null = null,
 ): SolvedSkeletonFrame {
   const spec = ARCHETYPE_SPECS[archetypeId];
   const clamped = clampJointPose(pose, spec);
@@ -357,8 +335,27 @@ export function solveSkeletonFrame(
   const collapseLean = clamped.torsoLeanRad + collapse * (1.18 - clamped.torsoLeanRad);
   const collapseHead = clamped.headNodRad + collapse * (0.48 - clamped.headNodRad);
 
-  const pelvisLocalX = clamped.rootOffsetX - collapse * 3.5;
-  const pelvisLocalY = -spec.pelvisHeightPx + clamped.pelvisDropPx - hoverY - lift + collapseDrop;
+  const basePelvisX = clamped.rootOffsetX - collapse * 3.5;
+  const basePelvisY = -spec.pelvisHeightPx + clamped.pelvisDropPx - hoverY - lift + collapseDrop;
+  const phaseLegTargets =
+    legOverride?.phase !== undefined && collapse < 0.01
+      ? solvePhaseLegTargets({
+          archetype: archetypeId,
+          phase: legOverride.phase,
+          phaseProgress: legOverride.phaseProgress ?? 0,
+          pelvisLocalX: basePelvisX,
+          pelvisLocalY: basePelvisY,
+          stanceSpreadPx: spec.stanceSpreadPx,
+          airborneLiftPx: lift,
+          landingEk: legOverride.landingEk,
+          acrobaticOverride: legOverride.acrobaticOverride,
+          baseFrontFootOffsetX: clamped.frontFootOffsetX,
+          baseBackFootOffsetX: clamped.backFootOffsetX,
+        })
+      : null;
+
+  const pelvisLocalX = basePelvisX;
+  const pelvisLocalY = basePelvisY + (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.pelvisDropDeltaPx : 0);
   const chestLocalX = pelvisLocalX + Math.sin(collapseLean) * spec.torsoLengthPx;
   const chestLocalY = pelvisLocalY - Math.cos(collapseLean) * spec.torsoLengthPx;
   const neckLocalX = chestLocalX + Math.sin(collapseLean * 0.65) * spec.neckLengthPx;
@@ -419,25 +416,38 @@ export function solveSkeletonFrame(
     }
   }
 
-  const ankleBaseY = (spec.isFloating ? -hoverY - 2 : -2) - lift;
-  const frontLegLocal = solveLegChain(
-    pelvisLocalX - spec.stanceSpreadPx * 0.56,
-    pelvisLocalY + 1,
-    clamped.frontFootOffsetX - collapse * 3.5,
-    ankleBaseY,
-    spec.thighLengthPx,
-    spec.shinLengthPx,
-    0.22 + collapse * 0.72,
-  );
-  const backLegLocal = solveLegChain(
-    pelvisLocalX + spec.stanceSpreadPx * 0.46,
-    pelvisLocalY + 1,
-    clamped.backFootOffsetX - collapse * 2.0,
-    ankleBaseY,
-    spec.thighLengthPx,
-    spec.shinLengthPx,
-    0.85,
-  );
+  const ankleBaseY = (spec.isFloating ? -hoverY + GROUNDED_ANKLE_LOCAL_Y : GROUNDED_ANKLE_LOCAL_Y) - lift;
+  const rearLift = Math.max(0, legOverride?.rearBootLiftPx ?? 0);
+  const frontLift = Math.max(0, legOverride?.frontBootLiftPx ?? 0);
+  const rearAnkleX =
+    (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.frontAnkleLocalX : clamped.frontFootOffsetX - collapse * 3.5) +
+    (legOverride?.rearBootOffsetDeltaX ?? 0);
+  const rearAnkleY =
+    (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.frontAnkleLocalY : ankleBaseY) - rearLift;
+  const leadAnkleX =
+    (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.backAnkleLocalX : clamped.backFootOffsetX - collapse * 2.0) +
+    (legOverride?.frontBootOffsetDeltaX ?? 0);
+  const leadAnkleY =
+    (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.backAnkleLocalY : ankleBaseY) - frontLift;
+
+  const frontLegLocal = solveTwoBoneLegIk({
+    hipX: pelvisLocalX - spec.stanceSpreadPx * 0.56,
+    hipY: pelvisLocalY + 1,
+    targetAnkleX: rearAnkleX,
+    targetAnkleY: rearAnkleY,
+    thighLen: spec.thighLengthPx,
+    shinLen: spec.shinLengthPx,
+    kneeBendScale: phaseLegTargets && !phaseLegTargets.bypassed ? 1 : 0.22 + collapse * 0.72,
+  }).chain;
+  const backLegLocal = solveTwoBoneLegIk({
+    hipX: pelvisLocalX + spec.stanceSpreadPx * 0.46,
+    hipY: pelvisLocalY + 1,
+    targetAnkleX: leadAnkleX,
+    targetAnkleY: leadAnkleY,
+    thighLen: spec.thighLengthPx,
+    shinLen: spec.shinLengthPx,
+    kneeBendScale: phaseLegTargets && !phaseLegTargets.bypassed ? 1 : 0.85,
+  }).chain;
 
   const backClothLocal = solveClothChain(chestLocalX - spec.torsoHalfWidthTopPx * 0.72, chestLocalY + 1.5, spec.clothSegments, spec.clothSegmentLenPx, clothFrameIndex, clamped.clothSwayBias * (1 - collapse * 0.8), -1.4 - collapse * 1.2);
   const frontStoleLocal = solveClothChain(pelvisLocalX + 1.2, pelvisLocalY + 1.0, Math.max(3, spec.clothSegments - 1), spec.clothSegmentLenPx * 0.76, clothFrameIndex + 2, clamped.clothSwayBias * 0.65 * (1 - collapse * 0.8), 0.3);

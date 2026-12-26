@@ -23,6 +23,7 @@ import {
   POKE_POSE_BLEND_MS,
   type SkeletonArchetypeId,
   type SkeletonIKOverride,
+  type SkeletonLegOverride,
   type SkeletonPoseId,
   type SkeletonRenderOptions,
   type SkeletonSockets,
@@ -92,6 +93,7 @@ export class SkeletonRig {
   private activePoseId: SkeletonPoseId;
   private customTargetPose: JointPose | null = null;
   private ikOverride: SkeletonIKOverride | null = null;
+  private legOverride: SkeletonLegOverride | null = null;
   private airborneLiftPx = 0;
   private collapseProgress = 0;
   private simTimeMs = 0;
@@ -210,6 +212,15 @@ export class SkeletonRig {
     return this.ikOverride;
   }
 
+  setLegOverride(override: SkeletonLegOverride | null): void {
+    this.legOverride = override;
+    this.recomputeFrame();
+  }
+
+  getLegOverride(): SkeletonLegOverride | null {
+    return this.legOverride;
+  }
+
   setAirborneLiftPx(liftPx: number): void {
     const next = Math.max(0, Number.isFinite(liftPx) ? liftPx : 0);
     if (next === this.airborneLiftPx) return;
@@ -279,6 +290,7 @@ export class SkeletonRig {
       this.airborneLiftPx,
       this.collapseProgress,
       this.ikOverride,
+      this.legOverride,
     );
     return this.cachedFrame;
   }
@@ -322,6 +334,7 @@ export class SkeletonRig {
       this.airborneLiftPx,
       this.collapseProgress,
       this.ikOverride,
+      this.legOverride,
     );
   }
 }

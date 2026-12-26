@@ -13,7 +13,7 @@ export const MAX_ANATOMY_ELBOW_FLEX_RAD = 2.45;
 export const WHIP_LAG_MAX_MS = 35;
 export const IDLE_CARRY_SAG_MAX_PX = 2;
 export const HOLSTER_STRAP_SWAY_MAX_PX = 2;
-export const GLOW_SWAP_STANDARD_MS = 200;
+export const GLOW_SWAP_STANDARD_MS = 600;
 export const GLOW_SWAP_HERESY_QUICK_MS = 85;
 export const GLOW_SWAP_HERESY_DIP_SCALE = 0.55;
 
@@ -350,8 +350,8 @@ export function sampleGlowSwapState(
     };
   }
 
-  if (u < 0.3) {
-    const t = u / 0.3;
+  if (u < 0.25) {
+    const t = u / 0.25;
     return {
       phase: 'dissolve_old',
       durationMs,
@@ -367,8 +367,8 @@ export function sampleGlowSwapState(
     };
   }
 
-  if (u < 0.5) {
-    const t = (u - 0.3) / 0.2;
+  if (u < 0.51) {
+    const t = (u - 0.25) / 0.26;
     const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) * 0.5;
     return {
       phase: 'stance_interp',
@@ -385,8 +385,8 @@ export function sampleGlowSwapState(
     };
   }
 
-  if (u < 0.72) {
-    const t = (u - 0.5) / 0.22;
+  if (u < 0.76) {
+    const t = (u - 0.51) / 0.25;
     const easeOut = 1 - (1 - t) * (1 - t);
     return {
       phase: 'materialize_new',
@@ -403,7 +403,7 @@ export function sampleGlowSwapState(
     };
   }
 
-  const t = (u - 0.72) / 0.28;
+  const t = (u - 0.76) / 0.24;
   const damp = (1 - t) * (1 - t);
   return {
     phase: 'settle',

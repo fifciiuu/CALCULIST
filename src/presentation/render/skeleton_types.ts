@@ -1,4 +1,5 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
+import type { LegLocomotionPhase } from '../physics/footwork_solver.ts';
 import type { DualBufferCompositor } from './compositor.ts';
 
 export const SKELETON_ARCHETYPE_IDS = [
@@ -207,6 +208,17 @@ export interface SkeletonIKOverride {
   readonly handMain?: ArmIKTarget | null | undefined;
   readonly handOff?: ArmIKTarget | null | undefined;
   readonly weaponId?: WeaponId | undefined;
+}
+
+export interface SkeletonLegOverride {
+  readonly phase?: LegLocomotionPhase | undefined;
+  readonly phaseProgress?: number | undefined;
+  readonly landingEk?: number | undefined;
+  readonly acrobaticOverride?: boolean | undefined;
+  readonly rearBootLiftPx?: number | undefined;
+  readonly frontBootLiftPx?: number | undefined;
+  readonly rearBootOffsetDeltaX?: number | undefined;
+  readonly frontBootOffsetDeltaX?: number | undefined;
 }
 
 export interface SolvedSkeletonFrame {

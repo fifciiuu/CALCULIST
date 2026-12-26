@@ -6,7 +6,12 @@ import {
   hexToAbgr,
   snapPx,
 } from '../render/compositor.ts';
-import type { CombatFxParticle, RenderPools } from '../render/pools.ts';
+import {
+  type CombatFxParticle,
+  type RenderPools,
+  computeFloaterTailAlpha,
+  computeParticleTailAlpha,
+} from '../render/pools.ts';
 import {
   renderSkeletonBackCape,
   renderSkeletonContactShadow,
@@ -140,27 +145,28 @@ function drawCombatFxParticle(
   oy: number,
 ): void {
   const progress = fx.maxLifeMs > 0 ? fx.ageMs / fx.maxLifeMs : 1;
-  const fade = Math.max(0, 1 - progress);
+  const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
+  if (tailAlpha <= 0.004) return;
   const abgr = hexToAbgr(fx.colorHex);
   const sx = snapPx(fx.x + ox);
   const sy = snapPx(fx.y + oy);
 
   if (fx.shape === 'spark_line') {
-    compositor.drawLine(fx.prevX + ox, fx.prevY + oy, fx.x + ox, fx.y + oy, abgr);
+    compositor.drawLineAlpha(fx.prevX + ox, fx.prevY + oy, fx.x + ox, fx.y + oy, abgr, tailAlpha);
   } else if (fx.shape === 'ring') {
     const radius = Math.max(2, snapPx(fx.sizePx * (0.55 + progress * 1.15)));
     const steps = Math.max(20, radius * 5);
     for (let i = 0; i < steps; i += 1) {
       const a = (i / steps) * Math.PI * 2;
-      compositor.ditherPixel(sx + Math.cos(a) * radius, sy + Math.sin(a) * radius, abgr, fade);
+      compositor.blendPixel(sx + Math.cos(a) * radius, sy + Math.sin(a) * radius, abgr, tailAlpha);
     }
   } else if (fx.shape === 'shard') {
-    compositor.fillRect(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr);
-    compositor.putPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX));
+    compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+    compositor.blendPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX), tailAlpha);
   } else if (fx.sizePx <= 1) {
-    compositor.ditherPixel(sx, sy, abgr, fade);
+    compositor.blendPixel(sx, sy, abgr, tailAlpha);
   } else {
-    compositor.fillRect(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr);
+    compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
   }
 }
 
@@ -339,8 +345,8 @@ export function renderBattleScene(
   }
   onLayerDrawn?.('biomeBG');
 
-  renderSkeletonContactShadow(compositor, defender.frame, { offsetX: worldX, offsetY: worldY });
-  renderSkeletonContactShadow(compositor, attacker.frame, { offsetX: worldX, offsetY: worldY });
+  renderSkeletonContactShadow(compositor, defender.frame, { offsetX: worldX, offsetY: worldY, velocityX: defender.velocityX });
+  renderSkeletonContactShadow(compositor, attacker.frame, { offsetX: worldX, offsetY: worldY, velocityX: attacker.velocityX });
   onLayerDrawn?.('contactShadows');
 
   if (defender.isFallen) {
@@ -459,29 +465,31 @@ export function renderBattleScene(
   emitFighterAdditiveGlow(compositor, attacker, worldX, worldY);
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.lightColorHex && fx.lightRadiusPx > 0 && fx.lightIntensity > 0) {
-      const fade = Math.max(0, 1 - (fx.maxLifeMs > 0 ? fx.ageMs / fx.maxLifeMs : 1));
-      compositor.drawQuantizedGlow(fx.x + worldX, fx.y + worldY, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * fade, fx.glowBands);
+      const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
+      if (tailAlpha > 0.004) {
+        compositor.drawQuantizedGlow(fx.x + worldX, fx.y + worldY, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
+      }
     }
   });
   onLayerDrawn?.('additiveLightBuf');
 
   pools.ambientPool.forEachActive((mote) => {
-    const p = mote.maxLifeMs > 0 ? mote.ageMs / mote.maxLifeMs : 1;
-    const env = p < 0.2 ? p / 0.2 : p > 0.8 ? (1 - p) / 0.2 : 1;
-    const alpha = mote.alpha * Math.max(0, env);
+    const tailAlpha = computeParticleTailAlpha(mote.ageMs, mote.maxLifeMs);
+    const alpha = mote.alpha * tailAlpha;
+    if (alpha <= 0.004) return;
     const abgr = hexToAbgr(mote.colorHex);
     const sx = snapPx(mote.x + nearX);
     const sy = snapPx(mote.y + worldY);
-    for (let dy = 0; dy < mote.sizePx; dy += 1) {
-      for (let dx = 0; dx < mote.sizePx; dx += 1) compositor.ditherPixel(sx + dx, sy + dy, abgr, alpha);
-    }
+    compositor.fillRectAlpha(sx, sy, mote.sizePx, mote.sizePx, abgr, alpha);
     if (mote.lightColorHex && mote.lightRadiusPx > 0 && mote.lightIntensity > 0) {
-      compositor.drawQuantizedGlow(sx, sy, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * env, 2);
+      compositor.drawQuantizedGlow(sx, sy, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
     }
   });
   onLayerDrawn?.('foregroundMotes');
 
   pools.floaterPool.forEachActive((floater) => {
+    const alpha = computeFloaterTailAlpha(floater.ageMs, floater.maxLifeMs);
+    if (alpha <= 0.004) return;
     const fx = floater.x + worldX;
     const fy = floater.y + worldY;
     compositor.drawPixelText(floater.text, fx, fy, floater.colorHex, {
@@ -491,14 +499,15 @@ export function renderBattleScene(
       topHighlightHex: floater.topHighlightHex ?? undefined,
       variant: floater.variant,
       scale: floater.scale,
+      alpha,
     });
     if (floater.critGlint && floater.ageMs < 240) {
-      const env = Math.sin((floater.ageMs / 240) * Math.PI);
+      const env = Math.sin((floater.ageMs / 240) * Math.PI) * alpha;
       const gx = snapPx(fx + floater.text.length * 4 + 2);
       const gy = snapPx(fy - 1);
       const gold = hexToAbgr('#fff3b0');
-      compositor.drawLine(gx - 3, gy, gx + 3, gy, gold);
-      compositor.drawLine(gx, gy - 3, gx, gy + 3, gold);
+      compositor.drawLineAlpha(gx - 3, gy, gx + 3, gy, gold, alpha);
+      compositor.drawLineAlpha(gx, gy - 3, gx, gy + 3, gold, alpha);
       compositor.drawQuantizedGlow(gx, gy, 7, '#f2c14e', 0.5 * env, 2);
     }
   });

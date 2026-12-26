@@ -1,3 +1,4 @@
+import { solveContactShadow } from '../physics/footwork_solver.ts';
 import {
   type DualBufferCompositor,
   INK_CONTOUR_HEX,
@@ -474,20 +475,29 @@ function buildCompiledRamps(frame: SolvedSkeletonFrame, options: SkeletonRenderO
 export function renderSkeletonContactShadow(
   compositor: DualBufferCompositor,
   frame: SolvedSkeletonFrame,
-  options?: { readonly offsetX?: number | undefined; readonly offsetY?: number | undefined; readonly shadowScale?: number | undefined },
+  options?: {
+    readonly offsetX?: number | undefined;
+    readonly offsetY?: number | undefined;
+    readonly shadowScale?: number | undefined;
+    readonly velocityX?: number | undefined;
+  },
 ): void {
   const spec = frame.archetype;
   const inkAbgr = hexToAbgr(INK_CONTOUR_HEX);
-  const hoverScale = spec.isFloating ? Math.max(0.75, 1 - frame.pose.hoverOffsetPx * 0.04) : 1;
-  const liftScale = frame.airborneLiftPx > 0 ? Math.max(0.42, 1 - frame.airborneLiftPx / 95) : 1;
-  const collapseSpread = 1 + frame.collapseProgress * 0.35;
-  const scale = (options?.shadowScale ?? 1) * hoverScale * liftScale * collapseSpread;
-  const shadowRx = Math.max(4, snapPx(spec.shadowRxPx * scale));
-  const shadowRy = Math.max(1, spec.shadowRyPx);
+  const scale = options?.shadowScale ?? 1;
+  const shadow = solveContactShadow(
+    spec.id,
+    frame.airborneLiftPx,
+    options?.velocityX ?? 0,
+    spec.shadowRxPx * scale,
+    spec.shadowRyPx,
+    frame.collapseProgress,
+    frame.pose.hoverOffsetPx,
+  );
   const sx = frame.sockets.feet.x + (options?.offsetX ?? 0);
   const sy = frame.sockets.feet.y + (options?.offsetY ?? 0);
-  compositor.fillEllipse(sx, sy + 1, shadowRx + 2, shadowRy + 1, inkAbgr, 0.45);
-  compositor.fillEllipse(sx, sy, shadowRx, shadowRy, inkAbgr, 0.92);
+  compositor.fillEllipse(sx, sy + 1, snapPx(shadow.outerRadiusX), snapPx(shadow.outerRadiusY), inkAbgr, shadow.outerAlpha);
+  compositor.fillEllipse(sx, sy, snapPx(shadow.radiusX), snapPx(shadow.radiusY), inkAbgr, shadow.coreAlpha);
 }
 
 export function renderSkeletonBackCape(

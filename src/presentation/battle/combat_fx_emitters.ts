@@ -1,0 +1,371 @@
+import type { DamageType } from '../../core/combat/combat_types.ts';
+import type { SeededRng } from '../../core/rng.ts';
+import { getWeaponById } from '../../data/weapons.ts';
+import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
+import type { MeleeWeaponId } from '../render/melee_poses.ts';
+import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
+import type { SkeletonRig } from '../render/skeletons.ts';
+import type { SlashArcStyle } from '../render/weapon_renderer.ts';
+import type { MeleeVerdict } from './battle_types.ts';
+
+export const BLADE_FX_SPARK_TAIL_MS = 120;
+
+export interface ActiveSlashEntry {
+  readonly style: SlashArcStyle;
+  readonly anchorMode: 'hand_main' | 'hand_off' | 'spear_tip' | 'target_chin' | 'static';
+  readonly offsetY: number;
+  originX: number;
+  originY: number;
+  readonly facing: 1 | -1;
+  readonly aimElevationRad: number;
+  readonly isCrit: boolean;
+  readonly radiusPx: number;
+  ageMs: number;
+  readonly maxLifeMs: number;
+}
+
+export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): SlashArcStyle {
+  if (verdict === 'Whiff') return 'whiff_air';
+  if (verdict === 'Graze') return 'graze_clip';
+  if (weaponId === 'sword') {
+    if (verdict === 'Crit' && hitIndex === 1) return 'sword_backhand';
+    if (verdict === 'Crit' && hitIndex >= 2) return 'sword_deep_cleave';
+    return 'sword_horiz';
+  }
+  if (weaponId === 'axe') return verdict === 'Crit' ? (hitIndex === 0 ? 'axe_low_rip' : 'axe_cleave') : 'axe_chop';
+  if (weaponId === 'greatsword') {
+    if (verdict === 'Crit') return hitIndex === 0 ? 'greatsword_rising' : 'greatsword_overhead';
+    return 'greatsword_sweep';
+  }
+  if (weaponId === 'spear') return verdict === 'Crit' && hitIndex >= 2 ? 'spear_impale' : 'spear_thrust';
+  return verdict === 'Crit' && hitIndex >= 3 ? 'gauntlet_uppercut' : 'gauntlet_jab';
+}
+
+export function computeHitHeightOffsetY(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
+  if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
+  if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex < 3) return hitIndex === 1 ? 4 : -9;
+  if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
+  return 0;
+}
+
+export function spawnGroundDustFx(
+  pools: RenderPools,
+  rng: SeededRng,
+  x: number,
+  floorY: number,
+  count: number,
+  colorHex: string,
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const spread = (rng.next() - 0.5) * 22;
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.NORMAL,
+      maxLifeMs: 260 + rng.nextInt(0, 140),
+      layer: 'back',
+      shape: 'pixel',
+      x: x + spread * 0.45,
+      y: floorY - 1 - rng.next() * 3,
+      vx: spread * 2.3,
+      vy: -15 - rng.next() * 25,
+      gravityPxPerSec2: 95,
+      dragPerSec: 2.8,
+      sizePx: rng.next() > 0.5 ? 2 : 1,
+      colorHex,
+    });
+  }
+}
+
+export function spawnAirPullParticle(
+  pools: RenderPools,
+  rng: SeededRng,
+  targetX: number,
+  targetY: number,
+): void {
+  const ang = rng.next() * Math.PI * 2;
+  const dist = 16 + rng.next() * 14;
+  const sx = targetX + Math.cos(ang) * dist;
+  const sy = targetY + Math.sin(ang) * dist;
+  const lifeMs = 150 + rng.nextInt(0, 70);
+  const sec = lifeMs * 0.001;
+  pools.spawnCombatFx({
+    priority: POOL_PRIORITY.HIGH,
+    maxLifeMs: lifeMs,
+    layer: 'front',
+    shape: 'spark_line',
+    x: sx,
+    y: sy,
+    vx: (targetX - sx) / sec,
+    vy: (targetY - sy) / sec,
+    sizePx: 1,
+    colorHex: rng.next() > 0.35 ? '#f2c14e' : '#e8eef7',
+    lightColorHex: '#f2c14e',
+    lightRadiusPx: 4,
+    lightIntensity: 0.32,
+    glowBands: 2,
+  });
+}
+
+export function spawnBladeDissolveSparks(
+  pools: RenderPools,
+  rng: SeededRng,
+  x: number,
+  y: number,
+  isCrit: boolean,
+): void {
+  const count = isCrit ? 7 : 4;
+  for (let i = 0; i < count; i += 1) {
+    const ang = rng.next() * Math.PI * 2;
+    const spd = 22 + rng.next() * 34;
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.NORMAL,
+      maxLifeMs: BLADE_FX_SPARK_TAIL_MS,
+      layer: 'front',
+      shape: 'pixel',
+      x: x + (rng.next() - 0.5) * 10,
+      y: y + (rng.next() - 0.5) * 8,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 10,
+      gravityPxPerSec2: 140,
+      dragPerSec: 3.0,
+      sizePx: 1,
+      colorHex: isCrit && i % 2 === 0 ? '#f2c14e' : '#dce6f5',
+    });
+  }
+}
+
+export function spawnImpactSparksFx(
+  pools: RenderPools,
+  rng: SeededRng,
+  x: number,
+  y: number,
+  count: number,
+  primaryHex: string,
+  coreHex: string,
+  isCritFinisher: boolean,
+  risingBias = false,
+): void {
+  pools.spawnCombatFx({
+    priority: POOL_PRIORITY.CORE_BURST,
+    maxLifeMs: isCritFinisher ? 220 : 155,
+    layer: 'front',
+    shape: 'ring',
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sizePx: isCritFinisher ? 11 : 7,
+    colorHex: coreHex,
+    lightColorHex: primaryHex,
+    lightRadiusPx: isCritFinisher ? 18 : 11,
+    lightIntensity: isCritFinisher ? 0.65 : 0.42,
+    glowBands: isCritFinisher ? 3 : 2,
+  });
+  pools.spawnCombatFx({
+    priority: POOL_PRIORITY.HIGH,
+    maxLifeMs: isCritFinisher ? 160 : 115,
+    layer: 'front',
+    shape: 'ring',
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    sizePx: isCritFinisher ? 6 : 4,
+    colorHex: primaryHex,
+  });
+
+  for (let i = 0; i < count; i += 1) {
+    const ang = (i / Math.max(1, count)) * Math.PI * 2 + (rng.next() - 0.5) * 0.45;
+    const spd = (isCritFinisher ? 56 : 36) + rng.next() * 60;
+    pools.spawnCombatFx({
+      priority: i < 5 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH,
+      maxLifeMs: 170 + rng.nextInt(0, 140),
+      layer: 'front',
+      shape: i % 2 === 0 ? 'spark_line' : 'shard',
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - (risingBias ? 38 : 14),
+      gravityPxPerSec2: 195,
+      dragPerSec: 2.0,
+      sizePx: i % 3 === 0 ? 2 : 1,
+      colorHex: i % 3 === 0 ? coreHex : primaryHex,
+      lightColorHex: primaryHex,
+      lightRadiusPx: 6,
+      lightIntensity: 0.34,
+      glowBands: 2,
+    });
+  }
+}
+
+export function spawnDamageFloater(
+  pools: RenderPools,
+  x: number,
+  y: number,
+  damage: number,
+  verdict: MeleeVerdict,
+  hitIndex: number,
+  totalHits: number,
+  isLethal: boolean,
+): void {
+  const isFinalHit = hitIndex === totalHits - 1;
+  const isCritBig = (verdict === 'Crit' && isFinalHit) || isLethal;
+  const isMulti = totalHits > 1;
+  const staggerX = isMulti ? ((hitIndex % 2 === 0 ? -1 : 1) * (10 + hitIndex * 3)) : 6;
+  const staggerY = isMulti ? -hitIndex * 9 : 0;
+
+  if (isCritBig) {
+    pools.spawnFloater({
+      priority: POOL_PRIORITY.CORE_BURST,
+      maxLifeMs: 920,
+      x: x + staggerX,
+      y: y + staggerY - 4,
+      vx: isMulti ? staggerX * 0.7 : 12,
+      vy: isMulti ? -62 : -84,
+      gravityPxPerSec2: isMulti ? 190 : 250,
+      apexHangMs: isMulti ? 110 : 175,
+      text: `${damage}!`,
+      colorHex: isLethal ? '#ff7d66' : '#f2c14e',
+      outlineHex: INK_CONTOUR_HEX,
+      dropShadowHex: INK_CONTOUR_HEX,
+      topHighlightHex: '#fff5c4',
+      variant: 'crit_8x11',
+      critGlint: true,
+      scale: 1,
+    });
+    return;
+  }
+
+  pools.spawnFloater({
+    priority: POOL_PRIORITY.CORE_BURST,
+    maxLifeMs: isMulti ? 720 : 820,
+    x: x + staggerX,
+    y: y + staggerY,
+    vx: isMulti ? staggerX * 0.85 : 14,
+    vy: isMulti ? -56 : -76,
+    gravityPxPerSec2: isMulti ? 185 : 240,
+    apexHangMs: isMulti ? 70 : 155,
+    text: verdict === 'Graze' ? `${damage}` : String(damage),
+    colorHex: verdict === 'Graze' ? '#d49a52' : verdict === 'Crit' ? '#f5d47a' : '#f0ece1',
+    outlineHex: INK_CONTOUR_HEX,
+    dropShadowHex: INK_CONTOUR_HEX,
+    topHighlightHex: verdict === 'Graze' ? null : '#ffffff',
+    variant: 'bold_5x7',
+    scale: 1,
+  });
+}
+
+export function emitHitFeedbackFx(
+  pools: RenderPools,
+  rng: SeededRng,
+  weaponId: MeleeWeaponId,
+  verdict: MeleeVerdict,
+  damageType: DamageType,
+  hitIndex: number,
+  totalHits: number,
+  damage: number,
+  isFinalHit: boolean,
+  triggerLethalNow: boolean,
+  defenderRig: SkeletonRig,
+  defenderHomeX: number,
+): void {
+  const defSockets = defenderRig.getSockets();
+  const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
+  const sparkColor =
+    damageType === 'MAGIC'
+      ? '#3fd2e8'
+      : damageType === 'TRUE'
+        ? '#f55362'
+        : verdict === 'Crit' && isFinalHit
+          ? '#f2c14e'
+          : '#dce6f5';
+  const risingBias = (weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Crit' && hitIndex === 0;
+  spawnImpactSparksFx(
+    pools,
+    rng,
+    defSockets.hurtbox.centerX - 4,
+    defSockets.hurtbox.centerY + offsetY * 0.4,
+    verdict === 'Crit' && isFinalHit ? 18 : verdict === 'Graze' ? 6 : 11,
+    sparkColor,
+    '#ffffff',
+    verdict === 'Crit' && isFinalHit,
+    risingBias,
+  );
+  if (weaponId === 'sword' && verdict === 'Graze') {
+    for (let s = 0; s < 4; s += 1) {
+      pools.spawnCombatFx({
+        priority: POOL_PRIORITY.NORMAL,
+        maxLifeMs: 260 + rng.nextInt(0, 120),
+        layer: 'front',
+        shape: 'pixel',
+        x: defSockets.hurtbox.x - 1 + (rng.next() - 0.5) * 4,
+        y: defSockets.hurtbox.centerY + (rng.next() - 0.5) * 6,
+        vx: -8 - rng.next() * 14,
+        vy: -14 - rng.next() * 12,
+        gravityPxPerSec2: -12,
+        dragPerSec: 2.2,
+        sizePx: s % 2 === 0 ? 2 : 1,
+        colorHex: s % 2 === 0 ? '#9b93a8' : '#736c82',
+      });
+    }
+  }
+  if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
+    spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, isFinalHit && verdict === 'Crit' ? 16 : 9, '#c6d4e1');
+  } else if (weaponId === 'axe' && verdict === 'Crit' && isFinalHit) {
+    spawnGroundDustFx(pools, rng, defenderHomeX - 8, FLOOR_Y, 12, '#c6d4e1');
+  }
+  spawnDamageFloater(pools, defSockets.hurtbox.centerX, defSockets.head.y - 12, damage, verdict, hitIndex, totalHits, triggerLethalNow);
+}
+
+export function spawnWhiffFeedback(
+  slashArcs: ActiveSlashEntry[],
+  pools: RenderPools,
+  attackerRig: SkeletonRig,
+  weaponId: MeleeWeaponId,
+): void {
+  const hand = attackerRig.getSockets().hand_main;
+  slashArcs.push({
+    style: 'whiff_air', anchorMode: 'static', offsetY: 0, originX: hand.x + 8, originY: hand.y,
+    facing: 1, aimElevationRad: 0, isCrit: false, radiusPx: Math.max(20, getWeaponById(weaponId).reachPx * 0.72),
+    ageMs: 0, maxLifeMs: 110,
+  });
+  pools.spawnFloater({
+    priority: POOL_PRIORITY.HIGH, maxLifeMs: 680, x: attackerRig.getRootX() + 18,
+    y: attackerRig.getSockets().head.y - 12, vy: -22, text: 'WHIFF',
+    colorHex: '#9b93a8', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
+  });
+}
+
+export function spawnDodgeFloater(
+  pools: RenderPools,
+  defenderHomeX: number,
+  headY: number,
+): void {
+  pools.spawnFloater({
+    priority: POOL_PRIORITY.CORE_BURST,
+    maxLifeMs: 700,
+    x: defenderHomeX + 6,
+    y: headY - 14,
+    vy: -22,
+    text: 'DODGE',
+    colorHex: '#dce6f5',
+    outlineHex: INK_CONTOUR_HEX,
+    dropShadowHex: INK_CONTOUR_HEX,
+    variant: 'bold_5x7',
+    scale: 1,
+  });
+}
+
+export function spawnBacklashFeedback(
+  pools: RenderPools,
+  rng: SeededRng,
+  attackerRig: SkeletonRig,
+  damage: number,
+): void {
+  const atkTorso = attackerRig.getSockets().torso;
+  spawnImpactSparksFx(pools, rng, atkTorso.x, atkTorso.y, 12, '#e03c4b', '#f2c14e', false);
+  pools.spawnFloater({
+    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
+    y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
+    colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
+  });
+}

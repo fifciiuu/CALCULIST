@@ -1,3 +1,10 @@
+import {
+  type AthleticDodgeFootworkSample,
+  DODGE_STAGE_TARGETS_PX,
+  DODGE_WEAVE_HOP_AGILE_PX,
+  RUNWAY_EDGE_MARGIN_PX,
+  sampleAthleticDodgeFootwork,
+} from '../physics/footwork_solver.ts';
 import { FLOOR_Y, LOGICAL_WIDTH, PORTRAIT_CROP_WIDTH } from '../render/compositor.ts';
 import {
   type DefenderReactionKind,
@@ -5,7 +12,7 @@ import {
   evaluateDefenderReactionPose,
   evaluateMeleeStancePose,
 } from '../render/melee_poses.ts';
-import { ARCHETYPE_SPECS, type SkeletonRig } from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type JointPose, type SkeletonRig } from '../render/skeletons.ts';
 import type {
   DeathBeat,
   DodgeGhostState,
@@ -14,10 +21,10 @@ import type {
 } from './battle_types.ts';
 
 export const DODGE_GHOST_DECAY_MS = 220;
-export const DODGE_STEP_INCREMENT_PX = 6;
+export const DODGE_STEP_INCREMENT_PX = DODGE_STAGE_TARGETS_PX[0];
 export const DODGE_STEP_OFFSETS_PX = [6, 12, 18, 24] as const;
-export const DODGE_WEAVE_HOP_PX = 4;
-export const DODGE_ARENA_MARGIN_PX = 8;
+export const DODGE_WEAVE_HOP_PX = DODGE_WEAVE_HOP_AGILE_PX;
+export const DODGE_ARENA_MARGIN_PX = RUNWAY_EDGE_MARGIN_PX;
 export const DODGE_GLIDE_RETURN_MS = 210;
 
 export const DEATH_FREEZE_MS = 260;
@@ -33,6 +40,8 @@ export interface ProgressiveDodgeTracker {
   stepCount: number;
   lastHitIndex: number;
   lastPoseKind: DefenderReactionKind | null;
+  lanePreset: LanePreset;
+  evadeDir: 1 | -1;
   fromOffsetX: number;
   targetOffsetX: number;
   currentOffsetX: number;
@@ -40,8 +49,11 @@ export interface ProgressiveDodgeTracker {
   stepDurationMs: number;
   weaveHopActive: boolean;
   ghostsSpawnedThisStep: number;
+  pushOffDustFired: boolean;
+  basePose: JointPose | null;
   returning: boolean;
   returnElapsedMs: number;
+  readonly sampleScratch: AthleticDodgeFootworkSample;
 }
 
 export interface TragicCollapseTracker {
@@ -59,6 +71,8 @@ export function createDodgeTracker(): ProgressiveDodgeTracker {
     stepCount: 0,
     lastHitIndex: -1,
     lastPoseKind: null,
+    lanePreset: 'desktop',
+    evadeDir: 1,
     fromOffsetX: 0,
     targetOffsetX: 0,
     currentOffsetX: 0,
@@ -66,8 +80,11 @@ export function createDodgeTracker(): ProgressiveDodgeTracker {
     stepDurationMs: 135,
     weaveHopActive: false,
     ghostsSpawnedThisStep: 0,
+    pushOffDustFired: false,
+    basePose: null,
     returning: false,
     returnElapsedMs: 0,
+    sampleScratch: sampleAthleticDodgeFootwork('Humanoid', 0, 0, 135, 1, 0, LOGICAL_WIDTH, 9),
   };
 }
 
@@ -75,6 +92,12 @@ export function getArenaRightBound(lanePreset: LanePreset): number {
   return lanePreset === 'portrait'
     ? (LOGICAL_WIDTH + PORTRAIT_CROP_WIDTH) * 0.5
     : LOGICAL_WIDTH;
+}
+
+export function getArenaLeftBound(lanePreset: LanePreset): number {
+  return lanePreset === 'portrait'
+    ? (LOGICAL_WIDTH - PORTRAIT_CROP_WIDTH) * 0.5
+    : 0;
 }
 
 export function resolveDodgePoseForHit(hitIndex: number): DefenderReactionKind {
@@ -121,15 +144,25 @@ export function triggerProgressiveDodgeHit(
   ghosts: DodgeGhostState[],
   hitIndex: number,
   idleIdx: number,
+  evadeDir: 1 | -1 = 1,
 ): void {
   const safeIdx = Math.max(0, Math.floor(hitIndex));
-  const rawStepOffset = (safeIdx + 1) * DODGE_STEP_INCREMENT_PX;
-  const spec = ARCHETYPE_SPECS[rig.getArchetypeId()];
-  const arenaRightBound = getArenaRightBound(lanePreset);
-  const maxDefenderX = arenaRightBound - spec.hurtboxHalfWidthPx - DODGE_ARENA_MARGIN_PX;
-  const maxEvadeOffset = Math.max(0, maxDefenderX - homeX);
-  const stepOffset = Math.min(rawStepOffset, maxEvadeOffset);
+  const arch = rig.getArchetypeId();
+  const spec = ARCHETYPE_SPECS[arch];
+  const boundX = evadeDir > 0 ? getArenaRightBound(lanePreset) : getArenaLeftBound(lanePreset);
+  const footwork = sampleAthleticDodgeFootwork(
+    arch,
+    safeIdx,
+    135,
+    135,
+    evadeDir,
+    homeX,
+    boundX,
+    spec.hurtboxHalfWidthPx,
+    dodge.sampleScratch,
+  );
   const poseKind = resolveDodgePoseForHit(safeIdx);
+  const basePose = evaluateDefenderReactionPose(arch, poseKind, idleIdx);
 
   dodge.active = true;
   dodge.returning = false;
@@ -137,15 +170,19 @@ export function triggerProgressiveDodgeHit(
   dodge.stepCount += 1;
   dodge.lastHitIndex = safeIdx;
   dodge.lastPoseKind = poseKind;
+  dodge.lanePreset = lanePreset;
+  dodge.evadeDir = evadeDir;
   dodge.fromOffsetX = dodge.currentOffsetX;
-  dodge.targetOffsetX = stepOffset;
+  dodge.targetOffsetX = footwork.targetOffsetX;
   dodge.stepElapsedMs = 0;
   dodge.stepDurationMs = 135;
-  dodge.weaveHopActive = poseKind === 'dodge_weave';
+  dodge.weaveHopActive = footwork.stage === 'tucked_hop_weave';
   dodge.ghostsSpawnedThisStep = 1;
+  dodge.pushOffDustFired = false;
+  dodge.basePose = basePose;
 
   pushDefenderDodgeGhost(rig, weaponId, ghosts, 0);
-  rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), poseKind, idleIdx), 35);
+  rig.setCustomPose(basePose, 35);
 }
 
 export function stepProgressiveDodge(
@@ -157,16 +194,58 @@ export function stepProgressiveDodge(
   attackerReturningHome: boolean,
   idleIdx: number,
   simDt: number,
+  onGroundDust?: (x: number, count: number, colorHex: string) => void,
 ): void {
   if (!dodge.active) return;
 
   if (!dodge.returning) {
     dodge.stepElapsedMs += simDt;
-    const u = Math.min(1, dodge.stepElapsedMs / Math.max(1, dodge.stepDurationMs));
+    const arch = rig.getArchetypeId();
+    const spec = ARCHETYPE_SPECS[arch];
+    const boundX = dodge.evadeDir > 0 ? getArenaRightBound(dodge.lanePreset) : getArenaLeftBound(dodge.lanePreset);
+    const sample = sampleAthleticDodgeFootwork(
+      arch,
+      dodge.lastHitIndex,
+      dodge.stepElapsedMs,
+      dodge.stepDurationMs,
+      dodge.evadeDir,
+      homeX,
+      boundX,
+      spec.hurtboxHalfWidthPx,
+      dodge.sampleScratch,
+    );
+    const u = sample.progress;
     const eased = 1 - (1 - u) * (1 - u);
     dodge.currentOffsetX = dodge.fromOffsetX + (dodge.targetOffsetX - dodge.fromOffsetX) * eased;
     rig.setRootX(homeX + dodge.currentOffsetX);
-    rig.setAirborneLiftPx(dodge.weaveHopActive && u < 1 ? Math.sin(u * Math.PI) * DODGE_WEAVE_HOP_PX : 0);
+    rig.setAirborneLiftPx(sample.airborneLiftPx);
+
+    if (dodge.basePose) {
+      rig.setCustomPose(
+        {
+          ...dodge.basePose,
+          pelvisDropPx: spec.isFloating ? 0 : dodge.basePose.pelvisDropPx + sample.pelvisDropDeltaPx,
+          frontFootOffsetX: dodge.basePose.frontFootOffsetX + sample.frontFootOffsetDeltaX,
+          backFootOffsetX: dodge.basePose.backFootOffsetX + sample.backFootOffsetDeltaX,
+        },
+        0,
+      );
+    }
+
+    if (sample.legPhase !== null) {
+      rig.setLegOverride({
+        phase: sample.legPhase,
+        phaseProgress: u,
+        landingEk: sample.legPhase === 'landing_compress' ? 220 : 0,
+      });
+    } else {
+      rig.setLegOverride(null);
+    }
+
+    if (sample.pushOffDust && !dodge.pushOffDustFired) {
+      dodge.pushOffDustFired = true;
+      onGroundDust?.(homeX + dodge.fromOffsetX, 4, '#9b93a8');
+    }
 
     if (dodge.ghostsSpawnedThisStep === 1 && dodge.stepElapsedMs >= 38) {
       pushDefenderDodgeGhost(rig, weaponId, ghosts, 1);
@@ -182,7 +261,8 @@ export function stepProgressiveDodge(
       dodge.returnElapsedMs = 0;
       dodge.fromOffsetX = dodge.currentOffsetX;
       rig.setAirborneLiftPx(0);
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), weaponId, idleIdx), 75);
+      rig.setLegOverride(null);
+      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
       else rig.setPose('idle', { blendMs: 75 });
     }
     return;
@@ -197,6 +277,8 @@ export function stepProgressiveDodge(
   if (ru >= 1) {
     dodge.active = false;
     dodge.currentOffsetX = 0;
+    dodge.basePose = null;
+    rig.setLegOverride(null);
     rig.setRootX(homeX);
   }
 }
@@ -319,8 +401,8 @@ export function stepDodgeGhosts(ghosts: DodgeGhostState[], simDt: number): void 
   for (let i = ghosts.length - 1; i >= 0; i -= 1) {
     const g = ghosts[i];
     if (!g) continue;
-    if (g.ageMs + simDt >= g.maxLifeMs) ghosts.splice(i, 1);
-    else ghosts[i] = { ...g, ageMs: g.ageMs + simDt };
+    g.ageMs += simDt;
+    if (g.ageMs >= g.maxLifeMs) ghosts.splice(i, 1);
   }
 }
 
