@@ -72,6 +72,10 @@ export interface MeleeWeaponRenderOptions {
   readonly hitFlashHex?: string | null | undefined;
   readonly ghostTintHex?: string | null | undefined;
   readonly ghostAlpha?: number | undefined;
+  readonly opacity?: number | undefined;
+  readonly glowMixHex?: string | null | undefined;
+  readonly glowMixAmount?: number | undefined;
+  readonly holsterSwayPx?: number | undefined;
 }
 
 // Parametric standoff formula honoring Portrait 320x210 and Desktop 480x270 lanes
@@ -155,14 +159,18 @@ export function renderMeleeWeapon(
   const hitFlash = options.hitFlashHex ?? null;
   const ghostTint = options.ghostTintHex ?? null;
   const ghostAlpha = options.ghostAlpha ?? 0.5;
+  const opacity = options.opacity ?? 1;
+  const glowMixHex = options.glowMixHex ?? null;
+  const glowMixAmount = options.glowMixAmount ?? 0;
 
   if (options.slot === 'back_holster') {
-    if (options.weaponId === 'gauntlets') return;
+    if (options.weaponId === 'gauntlets' || opacity <= 0.02) return;
     const holster = options.sockets.back_holster;
     const localAng = options.facing === 1 ? holster.angleRad : Math.PI - holster.angleRad;
     const shiftBack = options.weaponId === 'spear' ? -4 : options.weaponId === 'greatsword' ? -5 : -4;
-    const hx = holster.x + Math.cos(localAng) * shiftBack * options.facing + ox;
-    const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + oy;
+    const sway = options.holsterSwayPx ?? 0;
+    const hx = holster.x + Math.cos(localAng) * shiftBack * options.facing + sway + ox;
+    const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + Math.abs(sway) * 0.25 + oy;
     resetWeaponBuffer();
     if (options.weaponId === 'sword') rasterizeSwordState(localAng, 'holstered', BACK_HOLSTER_SCALE);
     else if (options.weaponId === 'axe') rasterizeAxeState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
@@ -178,9 +186,15 @@ export function renderMeleeWeapon(
       hitFlash,
       ghostTint,
       ghostAlpha,
+      null,
+      opacity,
+      glowMixHex,
+      glowMixAmount,
     );
     return;
   }
+
+  if (opacity <= 0.02) return;
 
   if (options.weaponId === 'gauntlets') {
     const drawHand = (socket: SocketPoint, isOff: boolean): void => {
@@ -197,6 +211,10 @@ export function renderMeleeWeapon(
         hitFlash,
         ghostTint,
         ghostAlpha,
+        null,
+        opacity,
+        glowMixHex,
+        glowMixAmount,
       );
     };
     const which = options.activeGauntletHand ?? 'both';
@@ -226,6 +244,9 @@ export function renderMeleeWeapon(
       ghostTint,
       ghostAlpha,
       (options.frame?.floorY ?? FLOOR_Y) + oy + 2,
+      opacity,
+      glowMixHex,
+      glowMixAmount,
     );
     return;
   }
@@ -255,6 +276,10 @@ export function renderMeleeWeapon(
     hitFlash,
     ghostTint,
     ghostAlpha,
+    null,
+    opacity,
+    glowMixHex,
+    glowMixAmount,
   );
 }
 

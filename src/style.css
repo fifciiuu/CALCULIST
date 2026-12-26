@@ -321,3 +321,45 @@ body {
   min-width: 80px;
   cursor: pointer;
 }
+
+.devlab-phys-drawer[hidden] {
+  display: none;
+}
+
+.devlab-phys-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 4px;
+  background-color: #0b0a10;
+  box-shadow: inset 1px 1px 0 #282436, 0 0 0 1px #08070d;
+}
+
+.devlab-phys-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.5625rem;
+}
+
+.devlab-phys-name {
+  font-family: var(--font-display);
+  color: #9b93a8;
+}
+
+.devlab-phys-val {
+  color: #3fd2e8;
+}
+
+.devlab-phys-log {
+  padding: 3px 5px;
+  font-size: 0.58rem;
+  color: #5cd68d;
+  background-color: #0b0a10;
+  box-shadow: inset 1px 1px 0 #282436, 0 0 0 1px #08070d;
+  word-break: break-word;
+}
+
+.devlab-phys-log.is-alert {
+  color: #ff2a3c;
+  box-shadow: inset 1px 1px 0 #ff2a3c, 0 0 0 1px #08070d;
+}

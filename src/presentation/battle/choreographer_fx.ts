@@ -3,6 +3,7 @@ import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit, ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
 import type { WeaponClipSlot } from '../render/clips/clip_registry.ts';
+import { GLOW_SWAP_STANDARD_MS } from '../physics/anatomy_constraints.ts';
 import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import {
   type MeleePosePhase,
@@ -30,7 +31,7 @@ export const RAPID_HIT_DARK_GAP_MS = 16;
 export const LETHAL_HITSTOP_MS = DEATH_FREEZE_MS;
 export const MAX_SHAKE_PX = 7;
 export const POST_RETURN_STANDUP_DELAY_MS = 200;
-export const EQUIP_SWAP_DURATION_MS = 280;
+export const EQUIP_SWAP_DURATION_MS = GLOW_SWAP_STANDARD_MS;
 export const VICTORY_FLOURISH_DURATION_MS = 900;
 export const BLADE_FX_SPARK_TAIL_MS = 120;
 export { DODGE_GHOST_DECAY_MS };

@@ -23,6 +23,7 @@ export interface DevLabUiCallbacks {
   readonly onTogglePortrait: () => void;
   readonly onToggleRail: () => void;
   readonly onToggleGizmos: () => void;
+  readonly onTogglePhysicsHud: () => void;
   readonly onCycleBiome: () => void;
   readonly onCycleBufferView: () => void;
   readonly onToggleBenchMode: () => void;
@@ -56,6 +57,7 @@ export interface DevLabUiRefs {
   readonly btnPortrait: HTMLButtonElement;
   readonly btnHideRail: HTMLButtonElement;
   readonly btnGizmos: HTMLButtonElement;
+  readonly btnPhysicsHud: HTMLButtonElement;
   readonly btnBiome: HTMLButtonElement;
   readonly btnLight: HTMLButtonElement;
   readonly btnMode: HTMLButtonElement;
@@ -181,7 +183,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   btnLethal.dataset.control = 'lethal';
   const btnVictory = makeKbdBtn('V', 'VICTORY', 'Play victory flourish', cb.onPlayVictory);
   btnVictory.dataset.control = 'victory';
-  const btnSwapEquip = makeKbdBtn('X', 'SWAP', 'Trigger 280ms Hybrid equip or unequip animation', cb.onSwapEquip);
+  const btnSwapEquip = makeKbdBtn('X', 'SWAP', 'Trigger 200ms Hybrid glow-materialize equip swap', cb.onSwapEquip);
   btnSwapEquip.dataset.control = 'swap-equip';
   const btnHolster = makeKbdBtn('H', 'HOLSTER', 'Toggle Hybrids-only compact back holster', cb.onToggleHolster);
   btnHolster.dataset.control = 'holster';
@@ -221,6 +223,8 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const btnHideRail = makeKbdBtn('F', 'HIDE UI', 'Hide control rail for full 16:9 stage view', cb.onToggleRail);
   btnHideRail.dataset.control = 'hide-rail';
   const btnGizmos = makeKbdBtn(null, 'GIZMOS', 'Toggle socket and hurtbox gizmos', cb.onToggleGizmos);
+  const btnPhysicsHud = makeKbdBtn('Y', 'PHYS HUD', 'Toggle physics telemetry HUD and sliders', cb.onTogglePhysicsHud);
+  btnPhysicsHud.dataset.control = 'phys-hud';
   const btnBiome = makeKbdBtn(null, 'PRISON', 'Cycle 8 biomes', cb.onCycleBiome);
   const btnLight = makeKbdBtn(null, 'COMP', 'Cycle buffer debug view', cb.onCycleBufferView);
 
@@ -232,6 +236,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnPortrait,
     btnHideRail,
     btnGizmos,
+    btnPhysicsHud,
     btnBiome,
     btnLight,
   );
@@ -283,6 +288,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnPortrait,
     btnHideRail,
     btnGizmos,
+    btnPhysicsHud,
     btnBiome,
     btnLight,
     btnMode,

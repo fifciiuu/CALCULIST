@@ -13,6 +13,12 @@ import { createNeutralCameraSnapshot } from '../presentation/battle/camera.ts';
 import { BattleChoreographer } from '../presentation/battle/choreographer.ts';
 import { ClockDriver } from '../presentation/clock_driver.ts';
 import {
+  DEFAULT_PHYSICS_TUNING_SCALES,
+  type GlowSwapMode,
+  type PhysicsTelemetryFrame,
+  type PhysicsTuningScales,
+} from '../presentation/physics/anatomy_constraints.ts';
+import {
   type BufferDebugView,
   DualBufferCompositor,
   FLOOR_Y,
@@ -39,6 +45,10 @@ import {
   drawTestStageBackdrop,
   seedInitialAmbientMotes,
 } from './dev_lab_stage.ts';
+import {
+  buildDevLabPhysicsDrawer,
+  renderDevLabPhysicsOverlay,
+} from './dev_lab_physics.ts';
 import { buildDevLabUi, nextDamageType, setButtonLabel } from './dev_lab_ui.ts';
 
 export type DevLabBenchMode = 'melee' | 'skeletons';
@@ -56,6 +66,8 @@ export interface DevLabSnapshot {
   readonly lanePreset: LanePreset;
   readonly railHidden: boolean;
   readonly showGizmos: boolean;
+  readonly physicsHudEnabled: boolean;
+  readonly physicsTelemetry: Readonly<PhysicsTelemetryFrame>;
   readonly simTimeMs: number;
   readonly timeScale: number;
   readonly paused: boolean;
@@ -80,13 +92,18 @@ export interface DevLabController {
   setLanePreset(preset: LanePreset): void;
   setRailHidden(hidden: boolean): void;
   setGizmos(enabled: boolean): void;
+  setPhysicsHud(enabled: boolean): void;
+  setPhysicsTuning(patch: Partial<PhysicsTuningScales>): void;
+  resetPhysicsTuning(): void;
+  triggerViolationTest(): void;
+  clearViolationTest(): void;
   setBiomeIndex(index: number): void;
   setBufferView(view: BufferDebugView): void;
   setPaused(paused: boolean): void;
   setTimeScale(scale: number): void;
   playStrike(): void;
   playVictoryFlourish(): void;
-  swapEquip(targetWeaponId?: MeleeWeaponId): void;
+  swapEquip(targetWeaponId?: MeleeWeaponId, mode?: GlowSwapMode): void;
   resetBench(): void;
   stepManualMs(deltaMs: number): void;
   scrubActionMs(targetActionMs: number): void;
@@ -120,6 +137,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   let lanePreset: LanePreset = 'desktop';
   let railHidden = false;
   let showGizmos = false;
+  let physicsHudEnabled = false;
+  let violationTestActive = false;
   let biomeIndex = 0;
   let ambientAccumulatorMs = 0;
   let manualNowMs = 1000;
@@ -170,6 +189,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onTogglePortrait: () => setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'),
     onToggleRail: () => setRailHidden(!railHidden),
     onToggleGizmos: () => setGizmos(!showGizmos),
+    onTogglePhysicsHud: () => setPhysicsHud(!physicsHudEnabled),
     onCycleBiome: () => setBiomeIndex((biomeIndex + 1) % BIOMES.length),
     onCycleBufferView: () => {
       const curr = compositor.getDebugView();
@@ -178,6 +198,12 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onToggleBenchMode: () => setBenchMode(mode === 'melee' ? 'skeletons' : 'melee'),
   });
 
+  const physDrawer = buildDevLabPhysicsDrawer({
+    onChangeScales: (patch) => setPhysicsTuning(patch),
+    onResetScales: () => resetPhysicsTuning(),
+    onToggleViolationTest: () => (violationTestActive ? clearViolationTest() : triggerViolationTest()),
+  });
+  ui.rail.append(physDrawer.root);
   root.replaceChildren(ui.shell);
 
   function resolvePairedWeapon(active: MeleeWeaponId): MeleeWeaponId {
@@ -226,6 +252,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     ui.shell.classList.toggle('is-rail-hidden', railHidden);
     ui.btnHideRail.classList.toggle('is-active', railHidden);
     ui.btnGizmos.classList.toggle('is-active', showGizmos);
+    ui.btnPhysicsHud.classList.toggle('is-active', physicsHudEnabled);
+    physDrawer.sync(physicsHudEnabled, choreographer.getPhysicsTuningScales(), choreographer.getPhysicsTelemetry(), violationTestActive);
 
     const biome = BIOMES[biomeIndex] ?? BIOMES[0];
     if (biome) setButtonLabel(ui.btnBiome, biome.name.split(' ')[0]?.toUpperCase() ?? 'PRISON');
@@ -288,6 +316,9 @@ export function mountDevLab(root: HTMLElement): DevLabController {
         showGizmos,
         drawBackdrop: drawTestStageBackdrop,
       });
+      if (physicsHudEnabled) {
+        renderDevLabPhysicsOverlay(compositor, battleSnap, choreographer.getPhysicsTelemetry(), clock.getSimTimeMs());
+      }
     } else {
       const ox = prepLayout.viewOriginOffsetX;
       drawTestStageBackdrop(compositor, biome, showGizmos, createNeutralCameraSnapshot(ox));
@@ -347,6 +378,15 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function setLanePreset(preset: LanePreset): void { lanePreset = preset; choreographer.setLanePreset(preset); syncUiState(); renderFrame(); }
   function setRailHidden(hidden: boolean): void { railHidden = hidden; syncUiState(); renderFrame(); }
   function setGizmos(enabled: boolean): void { showGizmos = enabled; syncUiState(); renderFrame(); }
+  function setPhysicsHud(enabled: boolean): void {
+    physicsHudEnabled = enabled; choreographer.setPhysicsTelemetryEnabled(enabled); syncUiState();
+    if (enabled) ui.rail.scrollTop = ui.rail.scrollHeight;
+    renderFrame();
+  }
+  function setPhysicsTuning(patch: Partial<PhysicsTuningScales>): void { choreographer.setPhysicsTuningScales(patch); syncUiState(); renderFrame(); }
+  function resetPhysicsTuning(): void { violationTestActive = false; choreographer.clearInjectedViolations(); choreographer.setPhysicsTuningScales(DEFAULT_PHYSICS_TUNING_SCALES); syncUiState(); renderFrame(); }
+  function triggerViolationTest(): void { violationTestActive = true; choreographer.injectAnatomyViolationTest(); syncUiState(); renderFrame(); }
+  function clearViolationTest(): void { violationTestActive = false; choreographer.clearInjectedViolations(); syncUiState(); renderFrame(); }
   function setBiomeIndex(index: number): void {
     biomeIndex = ((index % BIOMES.length) + BIOMES.length) % BIOMES.length;
     const biome = BIOMES[biomeIndex];
@@ -362,47 +402,21 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function setTimeScale(scale: number): void { clock.setTimeScale(scale); syncUiState(); renderFrame(); }
 
   function playStrike(): void {
-    mode = 'melee';
-    pools.combatFxPool.clear();
-    pools.floaterPool.clear();
+    mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear();
     choreographer.setHolsterWeapon(resolveHolsterWeapon(weaponId));
-    choreographer.playMeleeAction({
-      weaponId,
-      verdict,
-      damageType,
-      forceDodge,
-      forceLethal,
-      targetHp: forceLethal ? 45 : 180,
-      targetMaxHp: 180,
-    });
-    syncUiState();
-    renderFrame();
+    choreographer.playMeleeAction({ weaponId, verdict, damageType, forceDodge, forceLethal, targetHp: forceLethal ? 45 : 180, targetMaxHp: 180 });
+    syncUiState(); renderFrame();
   }
 
-  function playVictoryFlourish(): void {
+  function playVictoryFlourish(): void { mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear(); choreographer.playVictoryFlourish(); syncUiState(); renderFrame(); }
+
+  function swapEquip(targetWeaponId?: MeleeWeaponId, swapMode: GlowSwapMode = 'standard'): void {
     mode = 'melee';
-    pools.combatFxPool.clear();
-    pools.floaterPool.clear();
-    choreographer.playVictoryFlourish();
-    syncUiState();
-    renderFrame();
+    choreographer.playEquipSwap(targetWeaponId ?? resolvePairedWeapon(choreographer.getAttackerWeapon()), showHolster, swapMode);
+    syncUiState(); renderFrame();
   }
 
-  function swapEquip(targetWeaponId?: MeleeWeaponId): void {
-    mode = 'melee';
-    const next = targetWeaponId ?? resolvePairedWeapon(choreographer.getAttackerWeapon());
-    choreographer.playEquipSwap(next, showHolster);
-    syncUiState();
-    renderFrame();
-  }
-
-  function resetBench(): void {
-    pools.combatFxPool.clear();
-    pools.floaterPool.clear();
-    choreographer.resetCombatState();
-    syncUiState();
-    renderFrame();
-  }
+  function resetBench(): void { pools.combatFxPool.clear(); pools.floaterPool.clear(); choreographer.resetCombatState(); syncUiState(); renderFrame(); }
 
   function stepManualMs(deltaMs: number): void {
     const safeDelta = Math.max(0, deltaMs);
@@ -496,6 +510,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'KeyS') { toggleSlowMo(); return; }
     if (code === 'Period') { setPaused(true); stepManualMs(16); return; }
     if (code === 'KeyP') { setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'); return; }
+    if (code === 'KeyY') { setPhysicsHud(!physicsHudEnabled); return; }
     if (code === 'KeyF') { setRailHidden(!railHidden); }
   };
 
@@ -540,6 +555,11 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     setLanePreset,
     setRailHidden,
     setGizmos,
+    setPhysicsHud,
+    setPhysicsTuning,
+    resetPhysicsTuning,
+    triggerViolationTest,
+    clearViolationTest,
     setBiomeIndex,
     setBufferView,
     setPaused,
@@ -566,6 +586,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
         lanePreset,
         railHidden,
         showGizmos,
+        physicsHudEnabled,
+        physicsTelemetry: choreographer.getPhysicsTelemetry(),
         simTimeMs: clock.getSimTimeMs(),
         timeScale: clock.getTimeScale(),
         paused: clock.isPaused(),

@@ -2,16 +2,21 @@ import type { DamageType } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
+import {
+  type GlowSwapMode,
+  getGlowSwapDurationMs,
+  sampleGlowSwapState,
+} from '../physics/anatomy_constraints.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
 import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
 import {
   type DefenderReactionKind,
-  type MeleePosePhase,
   type MeleeWeaponId,
   evaluateDefenderReactionPose,
+  evaluateMeleeStancePose,
 } from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
-import type { SkeletonRig } from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/skeletons.ts';
 import {
   type ActiveSlashArc,
   type SlashArcStyle,
@@ -33,10 +38,8 @@ import type {
 } from './battle_types.ts';
 import type { BattleCameraSnapshot } from './camera.ts';
 import {
-  EQUIP_SWAP_DURATION_MS,
   type FlinchTracker,
   type VerticalLaunchTracker,
-  applyAttackerPose,
   getLaunchProfile,
   resolveSlashStyle,
   spawnBladeDissolveSparks,
@@ -63,10 +66,21 @@ export interface EquipSwapState {
   readonly fromWeapon: MeleeWeaponId;
   readonly toWeapon: MeleeWeaponId;
   readonly keepHolster: boolean;
+  readonly mode: GlowSwapMode;
   elapsedMs: number;
   readonly durationMs: number;
   swappedAtMidpoint: boolean;
   glintSparksFired: boolean;
+}
+
+export interface EquipSwapVisualState {
+  readonly weaponOpacity: number;
+  readonly weaponGlowHex: string | null;
+  readonly weaponGlowMix: number;
+  readonly holsterOpacity: number;
+  readonly holsterGlowHex: string | null;
+  readonly holsterGlowMix: number;
+  readonly catchDipPx: number;
 }
 
 export interface EquipSwapStepResult {
@@ -76,19 +90,22 @@ export interface EquipSwapStepResult {
   readonly perspective: WeaponPerspectiveState;
   readonly customOrigin: { readonly x: number; readonly y: number } | null;
   readonly glint: EquipGlintState | null;
+  readonly visual: EquipSwapVisualState;
 }
 
 export function createEquipSwapState(
   fromWeapon: MeleeWeaponId,
   toWeapon: MeleeWeaponId,
   keepHolster: boolean,
+  mode: GlowSwapMode = 'standard',
 ): EquipSwapState {
   return {
     fromWeapon,
     toWeapon,
     keepHolster,
+    mode,
     elapsedMs: 0,
-    durationMs: EQUIP_SWAP_DURATION_MS,
+    durationMs: getGlowSwapDurationMs(mode),
     swappedAtMidpoint: false,
     glintSparksFired: false,
   };
@@ -103,70 +120,64 @@ export function stepEquipSwapState(
   simDt: number,
 ): EquipSwapStepResult {
   swap.elapsedMs += simDt;
-  const half = swap.durationMs * 0.5;
-  const sockets = rig.getSockets();
-
-  if (swap.elapsedMs < half) {
-    const u = swap.elapsedMs / half;
-    if (swap.fromWeapon === 'gauntlets') {
-      return {
-        done: false,
-        swappedWeapon: null,
-        swappedHolster: undefined,
-        perspective: 'fitted_gauntlet',
-        customOrigin: null,
-        glint: { x: sockets.hand_main.x, y: sockets.hand_main.y, progress: u, isGauntletBurst: false },
-      };
-    }
-    return {
-      done: false,
-      swappedWeapon: null,
-      swappedHolster: undefined,
-      perspective: 'profile',
-      customOrigin: {
-        x: sockets.hand_main.x + (sockets.back_holster.x - sockets.hand_main.x) * u,
-        y: sockets.hand_main.y + (sockets.back_holster.y - sockets.hand_main.y) * u,
-      },
-      glint: null,
-    };
-  }
+  const sample = sampleGlowSwapState(swap.elapsedMs, swap.mode, swap.fromWeapon, swap.toWeapon);
+  const archId = rig.getArchetypeId();
+  const spec = ARCHETYPE_SPECS[archId];
+  const fromPose = evaluateMeleeStancePose(archId, swap.fromWeapon, idleIdx);
+  const toPose = evaluateMeleeStancePose(archId, swap.toWeapon, idleIdx);
+  const blended = blendJointPoses(fromPose, toPose, sample.stanceBlendT, spec);
+  rig.setIKOverride(null);
+  rig.setCustomPose({ ...blended, pelvisDropPx: blended.pelvisDropPx + sample.catchDipPx }, 0);
 
   let swappedWeapon: MeleeWeaponId | null = null;
   let swappedHolster: MeleeWeaponId | null | undefined = undefined;
-  if (!swap.swappedAtMidpoint) {
+  if (!swap.swappedAtMidpoint && sample.progress >= 0.5) {
     swap.swappedAtMidpoint = true;
     swappedWeapon = swap.toWeapon;
     swappedHolster = swap.keepHolster && swap.fromWeapon !== 'gauntlets' ? swap.fromWeapon : null;
-    const drawPhase: MeleePosePhase = swap.toWeapon === 'gauntlets' ? 'gauntlet_equip' : 'equip_draw';
-    applyAttackerPose(rig, swap.toWeapon, drawPhase, false, 0, idleIdx, 0, 50);
   }
 
-  const drawU = Math.min(1, (swap.elapsedMs - half) / half);
-  const isGauntletLock = swap.toWeapon === 'gauntlets';
-  const perspective: WeaponPerspectiveState = isGauntletLock ? 'fitted_gauntlet' : 'profile';
-  let customOrigin: { readonly x: number; readonly y: number } | null = null;
-  let glint: EquipGlintState | null = null;
+  const sockets = rig.getSockets();
+  const isPostMid = sample.progress >= 0.5;
+  const activeWeapon = isPostMid ? swap.toWeapon : swap.fromWeapon;
+  const perspective: WeaponPerspectiveState = activeWeapon === 'gauntlets' ? 'fitted_gauntlet' : 'profile';
+  const glowHex = sample.isCrimsonLightning ? '#ff2a3c' : '#f2c14e';
+  const weaponOpacity = isPostMid ? sample.newWeaponAlpha : sample.oldWeaponAlpha;
+  const holsterOpacity = swap.keepHolster ? (isPostMid ? sample.holsterOldAlpha : sample.holsterNewAlpha) : 0;
 
-  if (isGauntletLock) {
-    const wristX = (sockets.hand_main.x + sockets.hand_off.x) * 0.5;
-    const wristY = (sockets.hand_main.y + sockets.hand_off.y) * 0.5;
-    glint = { x: wristX, y: wristY, progress: drawU, isGauntletBurst: true };
-    if (!swap.glintSparksFired && drawU >= 0.25) {
-      swap.glintSparksFired = true;
-      spawnBladeDissolveSparks(pools, rng, wristX, wristY, true);
-    }
-  } else {
-    customOrigin = {
-      x: sockets.back_holster.x + (sockets.hand_main.x - sockets.back_holster.x) * drawU,
-      y: sockets.back_holster.y + (sockets.hand_main.y - sockets.back_holster.y) * drawU,
-    };
-    glint = { x: sockets.back_holster.x + 2, y: sockets.back_holster.y - 2, progress: drawU, isGauntletBurst: false };
+  if (!swap.glintSparksFired && sample.progress >= 0.5) {
+    swap.glintSparksFired = true;
+    spawnBladeDissolveSparks(pools, rng, sockets.hand_main.x, sockets.hand_main.y, sample.isCrimsonLightning || swap.toWeapon === 'gauntlets');
   }
 
-  if (swap.elapsedMs >= swap.durationMs) {
-    return { done: true, swappedWeapon, swappedHolster, perspective, customOrigin: null, glint: null };
-  }
-  return { done: false, swappedWeapon, swappedHolster, perspective, customOrigin, glint };
+  const done = sample.phase === 'done';
+  const glint: EquipGlintState | null = !done && sample.glowIntensity > 0.08
+    ? {
+        x: sockets.hand_main.x,
+        y: sockets.hand_main.y,
+        progress: sample.progress,
+        isGauntletBurst: swap.toWeapon === 'gauntlets' && isPostMid,
+        isCrimsonLightning: sample.isCrimsonLightning,
+      }
+    : null;
+
+  return {
+    done,
+    swappedWeapon,
+    swappedHolster,
+    perspective,
+    customOrigin: null,
+    glint,
+    visual: {
+      weaponOpacity: done ? 1 : weaponOpacity,
+      weaponGlowHex: done || sample.glowIntensity <= 0.05 ? null : glowHex,
+      weaponGlowMix: done ? 0 : sample.glowIntensity * 0.72,
+      holsterOpacity: done ? 1 : holsterOpacity,
+      holsterGlowHex: done || !swap.keepHolster || sample.glowIntensity <= 0.05 ? null : glowHex,
+      holsterGlowMix: done || !swap.keepHolster ? 0 : sample.glowIntensity * 0.55,
+      catchDipPx: sample.catchDipPx,
+    },
+  };
 }
 
 export function resolveStrikePerspective(
@@ -507,6 +518,8 @@ export interface SnapshotBuildParams {
   readonly attackerSwingAngleRad: number;
   readonly attackerAimRad: number;
   readonly attackerHitFlashHex: string | null;
+  readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
+  readonly attackerHolsterSwayPx?: number | undefined;
   readonly defenderHitFlashHex: string | null;
   readonly defenderFallen: boolean;
   readonly defenderLaunched: boolean;
@@ -597,7 +610,16 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
       weaponId: p.attackerWeapon, holsterWeaponId: p.holsterWeapon === 'gauntlets' ? null : p.holsterWeapon,
       perspectiveState: p.attackerPerspective, customWeaponOrigin: p.attackerCustomOrigin,
       swingAngleOffsetRad: p.attackerSwingAngleRad, aimElevationRad: p.attackerAimRad,
-      hitFlashHex: p.attackerHitFlashHex, droppedWeapon: null, dodgeGhosts: [],
+      hitFlashHex: p.attackerHitFlashHex,
+      weaponOpacity: p.attackerSwapVisual?.weaponOpacity,
+      weaponGlowHex: p.attackerSwapVisual?.weaponGlowHex,
+      weaponGlowMix: p.attackerSwapVisual?.weaponGlowMix,
+      holsterOpacity: p.attackerSwapVisual?.holsterOpacity,
+      holsterGlowHex: p.attackerSwapVisual?.holsterGlowHex,
+      holsterGlowMix: p.attackerSwapVisual?.holsterGlowMix,
+      holsterSwayPx: p.attackerHolsterSwayPx,
+      catchDipPx: p.attackerSwapVisual?.catchDipPx,
+      droppedWeapon: null, dodgeGhosts: [],
     },
     defender: {
       role: 'defender', archetypeId: p.defenderRig.getArchetypeId(), facing: p.defenderRig.getFacing(),

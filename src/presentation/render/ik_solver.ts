@@ -1,3 +1,13 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
+import {
+  type AnatomyViolation,
+  getEffectiveMinElbowFlexRad,
+  wrapAngleRad,
+} from '../physics/anatomy_constraints.ts';
+import {
+  type AnatomyProfile,
+  WEAPON_PHYSICS_PROFILES,
+} from '../physics/physics_types.ts';
 import { FLOOR_Y } from './compositor.ts';
 import type {
   ArchetypeProportions,
@@ -29,6 +39,9 @@ export interface TwoBoneIKOptions {
   readonly maxShoulderRad?: number | undefined;
   readonly minElbowFlexRad?: number | undefined;
   readonly maxElbowFlexRad?: number | undefined;
+  readonly anatomyProfile?: AnatomyProfile | undefined;
+  readonly weaponId?: WeaponId | undefined;
+  readonly outViolations?: AnatomyViolation[] | undefined;
 }
 
 export interface TwoBoneIKInput {
@@ -48,6 +61,7 @@ export interface TwoBoneIKResult {
   readonly reachable: boolean;
   readonly targetErrorPx: number;
   readonly clamped: boolean;
+  readonly violations: readonly AnatomyViolation[];
 }
 
 export interface FloorClampResult {
@@ -64,6 +78,7 @@ export interface WeaponGripIKInput {
   readonly gripMainDist: number;
   readonly gripOffDist: number | null;
   readonly handSlide?: number | undefined;
+  readonly maxHandSlidePx?: number | undefined;
   readonly facing: FacingDirection;
   readonly rootX: number;
   readonly floorY: number;
@@ -73,6 +88,10 @@ export interface WeaponGripIKInput {
   readonly bladeLengthPx?: number | undefined;
   readonly maxFloorY?: number | undefined;
   readonly allowFloorContact?: boolean | undefined;
+  readonly anatomyProfile?: AnatomyProfile | undefined;
+  readonly weaponId?: WeaponId | undefined;
+  readonly enforceWristLock?: boolean | undefined;
+  readonly outViolations?: AnatomyViolation[] | undefined;
   readonly ikOptions?: TwoBoneIKOptions | undefined;
 }
 
@@ -81,11 +100,13 @@ export interface WeaponGripIKResult {
   readonly weaponAngleRad: number;
   readonly tipWorld: Point2D;
   readonly clampedToFloor: boolean;
+  readonly clampedHandSlide: number;
   readonly mainTargetWorld: Point2D;
   readonly offTargetWorld: Point2D | null;
   readonly frontArm: TwoBoneIKResult;
   readonly backArm: TwoBoneIKResult | null;
   readonly maxHandErrorPx: number;
+  readonly violations: readonly AnatomyViolation[];
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -104,20 +125,23 @@ function resolveShoulderBounds(
 ): readonly [number, number] {
   const isBack = options?.isBackArm === true;
   const overhead = options?.allowOverheadReach === true;
+  const profile = options?.anatomyProfile;
   const defaultMin = overhead
     ? (isBack ? BACK_SHOULDER_COMBAT_MIN : FRONT_SHOULDER_COMBAT_MIN)
     : (isBack ? 0.2 : -0.82);
   const defaultMax = overhead
     ? (isBack ? BACK_SHOULDER_COMBAT_MAX : FRONT_SHOULDER_COMBAT_MAX)
     : (isBack ? 2.12 : 1.98);
-  const hardMin = -1.25;
-  const hardMax = 2.95;
+  const anatMin = profile ? -profile.shoulderRangeRad[1] : -1.25;
+  const anatMax = profile ? -profile.shoulderRangeRad[0] : 2.95;
+  const hardMin = profile ? anatMin : -1.25;
+  const hardMax = profile ? anatMax : 2.95;
   const minS = clamp(options?.minShoulderRad ?? defaultMin, hardMin, hardMax);
   const maxS = clamp(options?.maxShoulderRad ?? defaultMax, minS, hardMax);
   return [minS, maxS];
 }
 
-// Analytical 2-bone arm IK in skeleton (sin, cos) angle convention with strict human anatomical caps
+// Analytical 2-bone arm IK in skeleton (sin, cos) angle convention with AnatomyProfile caps
 export function solveTwoBoneIK(input: TwoBoneIKInput): TwoBoneIKResult {
   const sx = Number.isFinite(input.shoulderX) ? input.shoulderX : 0;
   const sy = Number.isFinite(input.shoulderY) ? input.shoulderY : 0;
@@ -127,12 +151,16 @@ export function solveTwoBoneIK(input: TwoBoneIKInput): TwoBoneIKResult {
   const l2 = Math.max(1, Number.isFinite(input.foreLen) ? input.foreLen : 8);
 
   const opts = input.options;
+  const profile = opts?.anatomyProfile;
   const [minShoulder, maxShoulder] = resolveShoulderBounds(opts);
+  const profileMinFlex = profile
+    ? getEffectiveMinElbowFlexRad(profile.archetypeId, opts?.weaponId)
+    : COMBAT_MIN_ELBOW_FLEX_RAD;
   const defaultMinFlex = opts?.allowFullExtension
-    ? COMBAT_MIN_ELBOW_FLEX_RAD
-    : IDLE_MIN_ELBOW_FLEX_RAD;
+    ? profileMinFlex
+    : Math.max(profileMinFlex, IDLE_MIN_ELBOW_FLEX_RAD);
   const minFlex = Math.max(
-    COMBAT_MIN_ELBOW_FLEX_RAD,
+    profileMinFlex,
     opts?.minElbowFlexRad ?? defaultMinFlex,
   );
   const maxFlex = Math.min(
@@ -156,6 +184,43 @@ export function solveTwoBoneIK(input: TwoBoneIKInput): TwoBoneIKResult {
   const phi = Math.atan2(l2 * Math.sin(elbowFlexRad), l1 + l2 * Math.cos(elbowFlexRad));
   const rawShoulder = normalizeNear(targetAngle - phi, (minShoulder + maxShoulder) * 0.5);
   const shoulderRad = clamp(rawShoulder, minShoulder, maxShoulder);
+
+  const violations: AnatomyViolation[] = [];
+  if (profile) {
+    const [anatShMin, anatShMax] = profile.shoulderRangeRad;
+    const rawAnatSh = -rawShoulder;
+    if (rawAnatSh < anatShMin - 1e-5 || rawAnatSh > anatShMax + 1e-5) {
+      const clampedAnatSh = clamp(rawAnatSh, anatShMin, anatShMax);
+      const v: AnatomyViolation = {
+        joint: 'shoulder',
+        rawRad: rawAnatSh,
+        clampedRad: clampedAnatSh,
+        excessRad: Math.abs(rawAnatSh - clampedAnatSh),
+      };
+      violations.push(v);
+      opts?.outViolations?.push(v);
+    }
+    if (rawFlex < profileMinFlex - 1e-5 || rawFlex > maxFlex + 1e-5) {
+      const v: AnatomyViolation = {
+        joint: 'elbow',
+        rawRad: rawFlex,
+        clampedRad: elbowFlexRad,
+        excessRad: Math.abs(rawFlex - elbowFlexRad),
+      };
+      violations.push(v);
+      opts?.outViolations?.push(v);
+    }
+    if (rawDist > maxReach + 0.5) {
+      const v: AnatomyViolation = {
+        joint: 'gripReach',
+        rawRad: rawDist,
+        clampedRad: maxReach,
+        excessRad: rawDist - maxReach,
+      };
+      violations.push(v);
+      opts?.outViolations?.push(v);
+    }
+  }
 
   const elbowX = sx + Math.sin(shoulderRad) * l1;
   const elbowY = sy + Math.cos(shoulderRad) * l1;
@@ -185,6 +250,7 @@ export function solveTwoBoneIK(input: TwoBoneIKInput): TwoBoneIKResult {
     reachable: targetErrorPx <= 0.5,
     targetErrorPx,
     clamped,
+    violations,
   };
 }
 
@@ -242,11 +308,29 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
     input.allowFloorContact === true,
   );
 
+  const violations: AnatomyViolation[] = [];
+  const rawSlide = Number.isFinite(input.handSlide) ? (input.handSlide as number) : 0;
+  const maxSlide =
+    input.maxHandSlidePx !== undefined && Number.isFinite(input.maxHandSlidePx)
+      ? Math.max(0, input.maxHandSlidePx)
+      : Math.max(6, (input.spec.upperArmLengthPx + input.spec.foreArmLengthPx) * 0.55);
+  const clampedHandSlide = clamp(rawSlide, -maxSlide, maxSlide);
+  if (Math.abs(clampedHandSlide - rawSlide) > 1e-5) {
+    const v: AnatomyViolation = {
+      joint: 'gripReach',
+      rawRad: rawSlide,
+      clampedRad: clampedHandSlide,
+      excessRad: Math.abs(rawSlide - clampedHandSlide),
+    };
+    violations.push(v);
+    input.outViolations?.push(v);
+  }
+
   const pivot = floorCheck.pivot;
-  const angle = floorCheck.angleRad;
+  let angle = floorCheck.angleRad;
   const dirX = Math.cos(angle) * input.facing;
   const dirY = Math.sin(angle);
-  const mainDist = input.gripMainDist + (input.handSlide ?? 0);
+  const mainDist = input.gripMainDist + clampedHandSlide;
 
   const mainTargetWorld: Point2D = {
     x: pivot.x + dirX * mainDist,
@@ -263,6 +347,9 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
   const mainLocalX = (mainTargetWorld.x - input.rootX) * input.facing;
   const mainLocalY = mainTargetWorld.y - input.floorY;
 
+  const anatomyProfile = input.anatomyProfile ?? input.ikOptions?.anatomyProfile;
+  const weaponId = input.weaponId ?? input.ikOptions?.weaponId;
+
   const frontArm = solveTwoBoneIK({
     shoulderX: input.frontShoulderLocal.x,
     shoulderY: input.frontShoulderLocal.y,
@@ -278,8 +365,15 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
       maxShoulderRad: input.ikOptions?.maxShoulderRad,
       minElbowFlexRad: input.ikOptions?.minElbowFlexRad,
       maxElbowFlexRad: input.ikOptions?.maxElbowFlexRad,
+      anatomyProfile,
+      weaponId,
+      outViolations: input.outViolations,
     },
   });
+  for (let i = 0; i < frontArm.violations.length; i += 1) {
+    const v = frontArm.violations[i];
+    if (v) violations.push(v);
+  }
 
   let backArm: TwoBoneIKResult | null = null;
   if (offTargetWorld !== null) {
@@ -300,8 +394,37 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
         maxShoulderRad: input.ikOptions?.maxShoulderRad,
         minElbowFlexRad: input.ikOptions?.minElbowFlexRad,
         maxElbowFlexRad: input.ikOptions?.maxElbowFlexRad,
+        anatomyProfile,
+        weaponId,
+        outViolations: input.outViolations,
       },
     });
+    for (let i = 0; i < backArm.violations.length; i += 1) {
+      const v = backArm.violations[i];
+      if (v) violations.push(v);
+    }
+  }
+
+  if (input.enforceWristLock === true && weaponId !== undefined) {
+    const foreAxis = Math.atan2(
+      frontArm.limb.handY - frontArm.limb.elbowY,
+      frontArm.limb.handX - frontArm.limb.elbowX,
+    );
+    const delta = wrapAngleRad(angle - foreAxis);
+    const cap = WEAPON_PHYSICS_PROFILES[weaponId].wristLockCapRad;
+    if (Math.abs(delta) > cap + 1e-6) {
+      const clampedDelta = clamp(delta, -cap, cap);
+      const clampedAngle = foreAxis + clampedDelta;
+      const v: AnatomyViolation = {
+        joint: 'wrist',
+        rawRad: angle,
+        clampedRad: clampedAngle,
+        excessRad: Math.abs(delta) - cap,
+      };
+      violations.push(v);
+      input.outViolations?.push(v);
+      angle = clampedAngle;
+    }
   }
 
   const maxHandErrorPx = backArm
@@ -313,10 +436,12 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
     weaponAngleRad: angle,
     tipWorld: { x: floorCheck.tipX, y: floorCheck.tipY },
     clampedToFloor: floorCheck.clamped,
+    clampedHandSlide,
     mainTargetWorld,
     offTargetWorld,
     frontArm,
     backArm,
     maxHandErrorPx,
+    violations,
   };
 }

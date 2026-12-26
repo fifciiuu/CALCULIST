@@ -68,6 +68,7 @@ export interface EquipGlintState {
   readonly y: number;
   readonly progress: number;
   readonly isGauntletBurst: boolean;
+  readonly isCrimsonLightning?: boolean | undefined;
 }
 
 export interface FighterRenderState {
@@ -87,6 +88,14 @@ export interface FighterRenderState {
   readonly swingAngleOffsetRad: number;
   readonly aimElevationRad: number;
   readonly hitFlashHex: string | null;
+  readonly weaponOpacity?: number | undefined;
+  readonly weaponGlowHex?: string | null | undefined;
+  readonly weaponGlowMix?: number | undefined;
+  readonly holsterOpacity?: number | undefined;
+  readonly holsterGlowHex?: string | null | undefined;
+  readonly holsterGlowMix?: number | undefined;
+  readonly holsterSwayPx?: number | undefined;
+  readonly catchDipPx?: number | undefined;
   readonly droppedWeapon: DroppedWeaponState | null;
   readonly dodgeGhosts: readonly DodgeGhostState[];
 }

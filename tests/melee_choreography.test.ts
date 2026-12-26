@@ -339,9 +339,9 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
     expect(finalSnap.defender.droppedWeapon?.bounceCount).toBe(1);
   });
 
-  it('executes ~280ms Melee & Gauntlets equip/unequip swaps and enforces Hybrids-only 0.75x holster hiding inactive Gauntlets', () => {
-    expect(EQUIP_SWAP_DURATION_MS).toBe(280);
-    expect(BACK_HOLSTER_SCALE).toBe(0.75);
+  it('executes ~200ms Melee & Gauntlets glow-materialize swaps and enforces Hybrids-only 0.68x holster hiding inactive Gauntlets', () => {
+    expect(EQUIP_SWAP_DURATION_MS).toBe(200);
+    expect(BACK_HOLSTER_SCALE).toBe(0.68);
     expect(BACK_HOLSTER_BRIGHTNESS).toBeGreaterThanOrEqual(0.75);
     expect(BACK_HOLSTER_BRIGHTNESS).toBeLessThanOrEqual(0.8);
 

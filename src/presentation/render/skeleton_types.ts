@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { DualBufferCompositor } from './compositor.ts';
 
 export const SKELETON_ARCHETYPE_IDS = [
@@ -205,6 +206,7 @@ export interface ArmIKTarget {
 export interface SkeletonIKOverride {
   readonly handMain?: ArmIKTarget | null | undefined;
   readonly handOff?: ArmIKTarget | null | undefined;
+  readonly weaponId?: WeaponId | undefined;
 }
 
 export interface SolvedSkeletonFrame {

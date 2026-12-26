@@ -70,24 +70,32 @@ export function renderEquipGlint(
   isGauntletBurst: boolean,
   offsetX = 0,
   offsetY = 0,
+  isCrimsonLightning = false,
 ): void {
   const p = progress < 0 ? 0 : progress > 1 ? 1 : progress;
   const env = Math.sin(p * Math.PI);
   if (env <= 0.05) return;
   const cx = x + offsetX;
   const cy = y + offsetY;
-  const arm = Math.max(2, snapPx(2 + env * (isGauntletBurst ? 8 : 5)));
-  const steel = hexToAbgr('#e6edf7');
-  const cyan = hexToAbgr('#9fd3eb');
+  const arm = Math.max(2, snapPx(2 + env * (isGauntletBurst || isCrimsonLightning ? 8 : 5)));
+  const steel = hexToAbgr(isCrimsonLightning ? '#ff2a3c' : '#f2c14e');
+  const accent = hexToAbgr(isCrimsonLightning ? '#ff8f99' : '#9fd3eb');
   compositor.drawLine(cx - arm, cy, cx + arm, cy, steel);
   compositor.drawLine(cx, cy - arm, cx, cy + arm, steel);
-  if (isGauntletBurst) {
+  if (isGauntletBurst || isCrimsonLightning) {
     const d = Math.max(1, snapPx(arm * 0.6));
-    compositor.drawLine(cx - d, cy - d, cx + d, cy + d, cyan);
-    compositor.drawLine(cx - d, cy + d, cx + d, cy - d, cyan);
+    compositor.drawLine(cx - d, cy - d, cx + d, cy + d, accent);
+    compositor.drawLine(cx - d, cy + d, cx + d, cy - d, accent);
   }
   compositor.putPixel(cx, cy, hexToAbgr('#ffffff'));
-  compositor.drawQuantizedGlow(cx, cy, isGauntletBurst ? 11 : 6, '#c6d4e1', 0.45 * env, 2);
+  compositor.drawQuantizedGlow(
+    cx,
+    cy,
+    isGauntletBurst || isCrimsonLightning ? 12 : 8,
+    isCrimsonLightning ? '#ff2a3c' : '#f2c14e',
+    0.5 * env,
+    2,
+  );
 }
 
 function drawSpearNeedleCone(

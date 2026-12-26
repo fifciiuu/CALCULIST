@@ -1,3 +1,4 @@
+import { SKELETON_ANATOMY_PROFILES } from '../physics/physics_types.ts';
 import { FLOOR_Y } from './compositor.ts';
 import { solveTwoBoneIK } from './ik_solver.ts';
 import { ARCHETYPE_SPECS } from './skeleton_specs.ts';
@@ -381,6 +382,7 @@ export function solveSkeletonFrame(
   let backArmLocal = solveArmChain(backShoulderX, backShoulderY, spec.upperArmLengthPx, spec.foreArmLengthPx, backSh, backEl);
 
   if (ikOverride && collapse < 0.01) {
+    const anatomyProfile = SKELETON_ANATOMY_PROFILES[archetypeId];
     if (ikOverride.handMain) {
       frontArmLocal = solveTwoBoneIK({
         shoulderX: frontShoulderX,
@@ -393,6 +395,8 @@ export function solveSkeletonFrame(
           allowOverheadReach: ikOverride.handMain.allowOverheadReach ?? true,
           allowFullExtension: ikOverride.handMain.allowFullExtension ?? true,
           isBackArm: false,
+          anatomyProfile,
+          weaponId: ikOverride.weaponId,
         },
       }).limb;
     }
@@ -408,6 +412,8 @@ export function solveSkeletonFrame(
           allowOverheadReach: ikOverride.handOff.allowOverheadReach ?? true,
           allowFullExtension: ikOverride.handOff.allowFullExtension ?? true,
           isBackArm: true,
+          anatomyProfile,
+          weaponId: ikOverride.weaponId,
         },
       }).limb;
     }

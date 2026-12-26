@@ -1,6 +1,12 @@
 import type { WeaponId } from '../../../core/combat/combat_types.ts';
 import { getWeaponById } from '../../../data/weapons.ts';
 import {
+  type AnatomyViolation,
+  computeFollowThroughOvershootRad,
+  computeWhipLagSampleMs,
+} from '../../physics/anatomy_constraints.ts';
+import { SKELETON_ANATOMY_PROFILES } from '../../physics/physics_types.ts';
+import {
   type SampledWeaponAnimClip,
   type WeaponAnimClip,
   sampleAnimClip,
@@ -39,6 +45,9 @@ export interface ClipPlaybackResult {
   readonly weaponAngleRad: number;
   readonly trailActive: boolean;
   readonly clampedToFloor: boolean;
+  readonly violations?: readonly AnatomyViolation[] | undefined;
+  readonly activeWhipLagMs?: number | undefined;
+  readonly activeOvershootRad?: number | undefined;
 }
 
 export interface VictoryClipPlaybackResult extends ClipPlaybackResult {
@@ -132,9 +141,13 @@ export function applySampledClipToRig(
   idleIdx: number,
   blendMs: number,
   aimElevationRad = 0,
+  extraPelvisSagPx = 0,
+  overshootRad = 0,
+  outViolations?: AnatomyViolation[],
 ): ClipPlaybackResult {
   const archId = rig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[archId];
+  const anatomyProfile = SKELETON_ANATOMY_PROFILES[archId];
   const basePose = evaluateMeleeStancePose(archId, weaponId, idleIdx);
   const offHandPose =
     weaponId === 'sword' && sample.gripOffDist === null
@@ -149,7 +162,7 @@ export function applySampledClipToRig(
       ...basePose,
       ...offHandPose,
       rootOffsetX: sample.rootOffsetX,
-      pelvisDropPx: sample.pelvisDropPx,
+      pelvisDropPx: sample.pelvisDropPx + extraPelvisSagPx,
       torsoLeanRad: sample.torsoLeanRad,
       headNodRad: sample.headNodRad,
       clothSwayBias: sample.clothSwayBias,
@@ -165,10 +178,10 @@ export function applySampledClipToRig(
   const aimLiftY = weaponId === 'sword' && aimElevationRad < 0 ? aimElevationRad * 8 : 0;
   const weaponPivot = {
     x: rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing,
-    y: floorY - rig.getAirborneLiftPx() + sample.weaponPivotLocalY * scaleY + aimLiftY,
+    y: floorY - rig.getAirborneLiftPx() + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + aimLiftY,
   };
   const targetBladeAngle =
-    weaponId === 'sword' ? sample.weaponAngleRad + aimElevationRad : sample.weaponAngleRad;
+    (weaponId === 'sword' ? sample.weaponAngleRad + aimElevationRad : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx = weaponId === 'sword' ? 28 : getWeaponById(weaponId).reachPx;
 
   const grip = solveWeaponGripHands({
@@ -186,6 +199,9 @@ export function applySampledClipToRig(
     bladeLengthPx,
     maxFloorY: floorY - 2,
     allowFloorContact: sample.allowFloorContact,
+    anatomyProfile,
+    weaponId,
+    outViolations,
     ikOptions: {
       allowOverheadReach: sample.allowOverheadReach,
       allowFullExtension: sample.allowFullExtension,
@@ -193,6 +209,7 @@ export function applySampledClipToRig(
   });
 
   rig.setIKOverride({
+    weaponId,
     handMain: {
       worldX: grip.mainTargetWorld.x,
       worldY: grip.mainTargetWorld.y,
@@ -223,6 +240,8 @@ export function applySampledClipToRig(
     weaponAngleRad: resolvedAngleRad,
     trailActive: sample.trailActive,
     clampedToFloor: grip.clampedToFloor,
+    violations: grip.violations,
+    activeOvershootRad: overshootRad,
   };
 }
 
@@ -260,6 +279,9 @@ export function applyWeaponActionClipPlayback(
   blendMs: number,
   registry: WeaponClipRegistry = DEFAULT_WEAPON_CLIP_REGISTRY,
   aimElevationRad = 0,
+  whipLagScale = 1,
+  overshootScale = 1,
+  outViolations?: AnatomyViolation[],
 ): ClipPlaybackResult {
   const clip = slot !== null ? registry.getClip(weaponId, slot) : null;
   if (!clip) {
@@ -272,7 +294,35 @@ export function applyWeaponActionClipPlayback(
       clampedToFloor: false,
     };
   }
-  return applySampledClipToRig(rig, weaponId, sampleAnimClip(clip, elapsedMs), idleIdx, blendMs, aimElevationRad);
+  const baseSample = sampleAnimClip(clip, elapsedMs);
+  const phaseWeight = baseSample.phase === 'swingArc' ? 0.35 : 0;
+  const laggedMs = computeWhipLagSampleMs(elapsedMs, weaponId, phaseWeight, whipLagScale);
+  const activeWhipLagMs = Math.max(0, elapsedMs - laggedMs);
+  const finalSample =
+    activeWhipLagMs > 0.01
+      ? { ...baseSample, weaponAngleRad: sampleAnimClip(clip, laggedMs).weaponAngleRad }
+      : baseSample;
+  const postPeakMs =
+    baseSample.phase === 'followThrough' ? baseSample.segmentProgress * 120 : 0;
+  const swingSign: 1 | -1 = baseSample.weaponAngleRad < 0 ? -1 : 1;
+  const overshootRad = computeFollowThroughOvershootRad(
+    postPeakMs,
+    weaponId,
+    swingSign,
+    overshootScale,
+  );
+  const res = applySampledClipToRig(
+    rig,
+    weaponId,
+    finalSample,
+    idleIdx,
+    blendMs,
+    aimElevationRad,
+    0,
+    overshootRad,
+    outViolations,
+  );
+  return { ...res, activeWhipLagMs, activeOvershootRad: overshootRad };
 }
 
 export function applyVictoryFlourishPlayback(
@@ -381,6 +431,9 @@ export interface AttackerPhaseDispatchInput {
   readonly phaseProgress?: number | undefined;
   readonly lastPoseKey: string;
   readonly registry?: WeaponClipRegistry | undefined;
+  readonly whipLagScale?: number | undefined;
+  readonly overshootScale?: number | undefined;
+  readonly outViolations?: AnatomyViolation[] | undefined;
 }
 
 export interface AttackerPhaseDispatchOutput extends ClipPlaybackResult {
@@ -402,6 +455,9 @@ export function dispatchAttackerPhasePlayback(
       0,
       reg,
       input.aimRad,
+      input.whipLagScale ?? 1,
+      input.overshootScale ?? 1,
+      input.outViolations,
     );
     return { ...res, nextPoseKey: key };
   }

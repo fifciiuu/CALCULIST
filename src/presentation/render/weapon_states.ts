@@ -10,7 +10,7 @@ import type { MeleeWeaponId } from './melee_poses.ts';
 import type { FacingDirection, SocketPoint } from './skeleton_types.ts';
 
 export const BACK_HOLSTER_BRIGHTNESS = 0.78;
-export const BACK_HOLSTER_SCALE = 0.75;
+export const BACK_HOLSTER_SCALE = 0.68;
 
 export const WEAPON_PERSPECTIVE_STATES = [
   'profile',
@@ -124,12 +124,20 @@ export function flushWeaponBuffer(
   ghostTintHex: string | null,
   ghostAlpha: number,
   clipFloorY: number | null = null,
+  opacity = 1,
+  glowMixHex: string | null = null,
+  glowMixAmount = 0,
 ): void {
-  if (wbufTouchedCount === 0) return;
+  if (wbufTouchedCount === 0 || opacity <= 0.02) {
+    resetWeaponBuffer();
+    return;
+  }
   const inkAbgr = hexToAbgr(INK_CONTOUR_HEX);
   const rimAbgr = hexToAbgr(biomeRimHex);
   const flashAbgr = hitFlashHex ? hexToAbgr(hitFlashHex) : 0;
   const ghostAbgr = ghostTintHex ? hexToAbgr(ghostTintHex) : 0;
+  const glowAbgr = glowMixHex && glowMixAmount > 0.01 ? hexToAbgr(glowMixHex) : 0;
+  const isDissolving = opacity < 0.99;
 
   for (let i = 0; i < wbufTouchedCount; i += 1) {
     const idx = wbufTouched[i] ?? 0;
@@ -151,8 +159,16 @@ export function flushWeaponBuffer(
     if (flashAbgr === 0 && upEmpty && (wbufRimEligible[idx] ?? 0) === 1 && brightness >= 0.95) {
       col = mixAbgr(col, rimAbgr, 0.42);
     }
+    if (glowAbgr !== 0) {
+      col = mixAbgr(col, glowAbgr, Math.min(1, glowMixAmount));
+    }
 
-    compositor.putPixel(wx, wy, flashAbgr !== 0 ? flashAbgr : col);
+    const finalCol = flashAbgr !== 0 ? flashAbgr : col;
+    if (isDissolving) {
+      compositor.ditherPixel(wx, wy, finalCol, opacity);
+      continue;
+    }
+    compositor.putPixel(wx, wy, finalCol);
 
     const nbs: readonly (readonly [number, number, number])[] = [
       [idx - 1, lx - 1, ly],

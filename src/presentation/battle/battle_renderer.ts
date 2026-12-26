@@ -365,7 +365,15 @@ export function renderBattleScene(
       offsetX: worldX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
+      opacity: attacker.holsterOpacity,
+      glowMixHex: attacker.holsterGlowHex,
+      glowMixAmount: attacker.holsterGlowMix,
+      holsterSwayPx: attacker.holsterSwayPx,
     });
+    if ((attacker.holsterGlowMix ?? 0) > 0.08 && attacker.holsterGlowHex) {
+      const bh = attacker.frame.sockets.back_holster;
+      compositor.drawQuantizedGlow(bh.x + worldX, bh.y + worldY, 10, attacker.holsterGlowHex, (attacker.holsterGlowMix ?? 0) * 0.65, 2);
+    }
   }
   onLayerDrawn?.('backHolster');
 
@@ -406,7 +414,14 @@ export function renderBattleScene(
       offsetX: worldX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
+      opacity: attacker.weaponOpacity,
+      glowMixHex: attacker.weaponGlowHex,
+      glowMixAmount: attacker.weaponGlowMix,
     });
+    if ((attacker.weaponGlowMix ?? 0) > 0.08 && attacker.weaponGlowHex) {
+      const hm = attacker.frame.sockets.hand_main;
+      compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
+    }
   }
   if (snapshot.activeGlint) {
     if (snapshot.victoryFlourishRunning && attacker.weaponId === 'sword') {
@@ -416,7 +431,16 @@ export function renderBattleScene(
     }
   }
   if (snapshot.equipGlint) {
-    renderEquipGlint(compositor, snapshot.equipGlint.x, snapshot.equipGlint.y, snapshot.equipGlint.progress, snapshot.equipGlint.isGauntletBurst, worldX, worldY);
+    renderEquipGlint(
+      compositor,
+      snapshot.equipGlint.x,
+      snapshot.equipGlint.y,
+      snapshot.equipGlint.progress,
+      snapshot.equipGlint.isGauntletBurst,
+      worldX,
+      worldY,
+      snapshot.equipGlint.isCrimsonLightning === true,
+    );
   }
   onLayerDrawn?.('mainWeapon');
 

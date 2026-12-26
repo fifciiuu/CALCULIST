@@ -68,8 +68,8 @@
       "router": "src/main.ts",
       "queryFlag": "?lab=1",
       "hash": "#devlab",
-      "status": "implemented_pass_2b_0c",
-      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules (Pass 2B-0c adaptive-wide 480–640x270 cosmetic overscan with locked 480-centered combat anchors, zero backdrop strobe, 15-state VICTORY_FLOURISH FSM precedent & WeaponClipRegistry seam)."
+      "status": "implemented_pass_2b_phys_2",
+      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules (Pass 2B-0c adaptive-wide 480–640x270 cosmetic overscan, locked 480-centered anchors, zero backdrop strobe, WeaponClipRegistry seam, and Pass 2B-PHYS-2 [Y] Physics Telemetry HUD, red joint-cap violation markers & ephemeral global sliders)."
     }
   },
   "queryFlags": {
@@ -235,6 +235,7 @@
         "src/presentation/render/weapon_renderer.ts",
         "src/presentation/render/pools.ts",
         "src/dev/dev_lab_stage.ts",
+        "src/dev/dev_lab_physics.ts",
         "src/dev/dev_lab_ui.ts",
         "src/dev/dev_lab.ts"
       ],
@@ -257,7 +258,8 @@
       "entry": "src/presentation/physics/kinematics_solver.ts",
       "modules": [
         "src/presentation/physics/physics_types.ts",
-        "src/presentation/physics/kinematics_solver.ts"
+        "src/presentation/physics/kinematics_solver.ts",
+        "src/presentation/physics/anatomy_constraints.ts"
       ],
       "plannedModules": [
         "src/presentation/physics/contact_solver.ts",
@@ -265,10 +267,11 @@
         "src/presentation/physics/env_field.ts"
       ],
       "tests": [
-        "tests/physics.test.ts"
+        "tests/physics.test.ts",
+        "tests/physics_anatomy.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_1",
-      "description": "Parametric Tier 1 physics foundation: 5-skeleton anatomy and mass tables, 10-weapon inertial profiles, 8-biome surface friction/restitution tables, downstream contracts, and closed-form frame-rate-invariant airborne, runway-clamped Coulomb skid, and pull-breakaway kinematics solvers."
+      "status": "implemented_pass_2b_phys_2",
+      "description": "Parametric Tier 1 physics foundation + Pass 2B-PHYS-2 5-skeleton AnatomyProfile joint caps, tiered wrist-lock, scrub-safe whip-lag & damped follow-through overshoot, idle carry sag, holster strap sway, two-tier glow-materialize swap with mass-scaled catch-impulse dip, zero-allocation PhysicsTelemetryFrame, and #devlab [Y] telemetry overlay."
     },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",
