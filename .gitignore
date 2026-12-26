@@ -13,6 +13,17 @@ dist-ssr
 *.local
 .qa-tmp/
 
+# Secrets & Local Config
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+.impeccable/config.local.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
