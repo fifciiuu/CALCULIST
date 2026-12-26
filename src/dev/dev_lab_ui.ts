@@ -113,7 +113,7 @@ function makeSection(title: string, gridClass = 'devlab-grid-2'): {
 export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const shell = makeEl('div', 'devlab-shell');
   const topBar = makeEl('header', 'devlab-topbar');
-  const brand = makeEl('div', 'devlab-brand', 'MATHINIK DEVLAB 2B-0B');
+  const brand = makeEl('div', 'devlab-brand', 'CALCULIST DEVLAB 2B-0B');
   const telemetry = makeEl('div', 'devlab-telemetry numeric');
 
   const pillClock = makeEl('span', 'devlab-pill', 'T 0MS 1.00X');
@@ -140,7 +140,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const weaponBtns = new Map<MeleeWeaponId, HTMLButtonElement>();
   const weaponSpecs: readonly (readonly [MeleeWeaponId, string, string])[] = [
     ['sword', '1', 'SWORD'],
-    ['axe_2h', '2', '2H AXE'],
+    ['axe', '2', 'AXE'],
     ['greatsword', '3', 'GREATSWORD'],
     ['spear', '4', 'SPEAR'],
     ['gauntlets', '5', 'GAUNTLETS'],

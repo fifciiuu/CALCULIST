@@ -307,7 +307,7 @@ export function emitHitFeedbackFx(
         : verdict === 'Crit' && isFinalHit
           ? '#f2c14e'
           : '#dce6f5';
-  const risingBias = (weaponId === 'axe_2h' || weaponId === 'greatsword') && verdict === 'Crit' && hitIndex === 0;
+  const risingBias = (weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Crit' && hitIndex === 0;
   spawnImpactSparksFx(
     pools,
     rng,
@@ -339,7 +339,7 @@ export function emitHitFeedbackFx(
   }
   if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
     spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, isFinalHit && verdict === 'Crit' ? 16 : 9, '#c6d4e1');
-  } else if (weaponId === 'axe_2h' && verdict === 'Crit' && isFinalHit) {
+  } else if (weaponId === 'axe' && verdict === 'Crit' && isFinalHit) {
     spawnGroundDustFx(pools, rng, defenderHomeX - 8, FLOOR_Y, 12, '#c6d4e1');
   }
   spawnDamageFloater(pools, defSockets.hurtbox.centerX, defSockets.head.y - 12, damage, verdict, hitIndex, totalHits, triggerLethalNow);
@@ -434,7 +434,7 @@ export function resolveFinisherGlintAnchor(
   const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
   return {
     x: anchor.x + (weaponId === 'gauntlets' ? 2 : weaponId === 'greatsword' ? 0 : 8),
-    y: anchor.y + (weaponId === 'greatsword' || weaponId === 'axe_2h' ? -12 : -2),
+    y: anchor.y + (weaponId === 'greatsword' || weaponId === 'axe' ? -12 : -2),
   };
 }
 
@@ -558,7 +558,7 @@ export function recordAttackerWeaponTip(
   const sockets = attackerRig.getSockets();
   const hand = sockets.hand_main;
   let angleRad = hand.angleRad + aimRad + swingAngleRad;
-  if (weaponId === 'greatsword' || weaponId === 'axe_2h') {
+  if (weaponId === 'greatsword' || weaponId === 'axe') {
     angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, attackerRig.getFacing()).angleRad;
   } else if (weaponId === 'spear') {
     angleRad = -0.04 + aimRad;

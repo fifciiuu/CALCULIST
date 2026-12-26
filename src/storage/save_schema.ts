@@ -1,15 +1,15 @@
+import { DB_NAME } from '../config/brand.ts';
 import {
   ALL_STATUS_IDS,
-  BASE_CLASS_IDS,
+  BASE_HERO_IDS,
   type CombatantRole,
   type DifficultyId,
   type RealmId,
   type StatusId,
 } from '../core/types.ts';
 
-export { BASE_CLASS_IDS, type DifficultyId, type RealmId };
+export { BASE_HERO_IDS, DB_NAME, type DifficultyId, type RealmId };
 
-export const DB_NAME = 'mathinik_v2_db';
 export const SCHEMA_VERSION = 1 as const;
 export const PROFILE_STORE = 'profile' as const;
 export const ACTIVE_RUN_STORE = 'activeRun' as const;
@@ -22,7 +22,7 @@ export type RunCheckpointKind =
   | 'TURN_BOUNDARY';
 
 export interface LoadoutSnapshot {
-  classId: string;
+  heroId: string;
   realm: RealmId;
   difficulty: DifficultyId;
   edictIds: string[];
@@ -64,7 +64,7 @@ export interface ProfileRecord {
   schemaVersion: typeof SCHEMA_VERSION;
   username: string;
   runicGold: number;
-  unlockedClassIds: string[];
+  unlockedHeroIds: string[];
   seenIntroOverworld: boolean;
   seenIntroNethercore: boolean;
   seenBossIntros: Record<string, boolean>;
@@ -149,7 +149,7 @@ export interface ActiveRunRecord {
   savedAtMs: number;
   realm: RealmId;
   difficulty: DifficultyId;
-  classId: string;
+  heroId: string;
   edictIds: string[];
   wave: number;
   isEndless: boolean;
@@ -210,14 +210,14 @@ export function createDefaultProfile(): ProfileRecord {
     schemaVersion: SCHEMA_VERSION,
     username: 'Heretic',
     runicGold: 0,
-    unlockedClassIds: [...BASE_CLASS_IDS],
+    unlockedHeroIds: [...BASE_HERO_IDS],
     seenIntroOverworld: false,
     seenIntroNethercore: false,
     seenBossIntros: {},
     encounteredEnemies: [],
     vanquishedEnemies: [],
     lastLoadout: {
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       realm: 'OVERWORLD',
       difficulty: 'MEDIUM',
       edictIds: [],
@@ -337,7 +337,7 @@ export function isValidProfileRecord(v: unknown): v is ProfileRecord {
   if (v['schemaVersion'] !== SCHEMA_VERSION) return false;
   if (typeof v['username'] !== 'string' || v['username'].trim().length === 0) return false;
   if (!isNonNegativeInt(v['runicGold'])) return false;
-  if (!isStringArray(v['unlockedClassIds'])) return false;
+  if (!isStringArray(v['unlockedHeroIds'])) return false;
   if (typeof v['seenIntroOverworld'] !== 'boolean') return false;
   if (typeof v['seenIntroNethercore'] !== 'boolean') return false;
   if (!isBooleanRecord(v['seenBossIntros'])) return false;
@@ -346,7 +346,7 @@ export function isValidProfileRecord(v: unknown): v is ProfileRecord {
 
   const loadout = v['lastLoadout'];
   if (!isPlainObject(loadout)) return false;
-  if (typeof loadout['classId'] !== 'string' || loadout['classId'].length === 0) return false;
+  if (typeof loadout['heroId'] !== 'string' || loadout['heroId'].length === 0) return false;
   if (typeof loadout['realm'] !== 'string' || !VALID_REALMS.has(loadout['realm'])) return false;
   if (
     typeof loadout['difficulty'] !== 'string' ||
@@ -478,7 +478,7 @@ export function isValidActiveRunRecord(v: unknown): v is ActiveRunRecord {
   if (typeof v['difficulty'] !== 'string' || !VALID_DIFFICULTIES.has(v['difficulty'])) {
     return false;
   }
-  if (typeof v['classId'] !== 'string' || v['classId'].length === 0) return false;
+  if (typeof v['heroId'] !== 'string' || v['heroId'].length === 0) return false;
   if (!isStringArray(v['edictIds'])) return false;
   if (!isNonNegativeInt(v['wave']) || v['wave'] < 1) return false;
   if (typeof v['isEndless'] !== 'boolean' || !isNonNegativeInt(v['turnNumber'])) return false;

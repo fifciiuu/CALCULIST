@@ -330,7 +330,7 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
           if (snap.triggeredGates.length === 1 && !Number.isFinite(tipDistAtImpact)) {
             const socks = snap.attacker.frame.sockets;
             let angleRad = socks.hand_main.angleRad + snap.attacker.aimElevationRad + snap.attacker.swingAngleOffsetRad;
-            if (weaponId === 'greatsword' || weaponId === 'axe_2h') {
+            if (weaponId === 'greatsword' || weaponId === 'axe') {
               angleRad = computeTwoHandPommelAxis(socks.hand_main, socks.hand_off, 1).angleRad;
             } else if (weaponId === 'spear') {
               angleRad = -0.04 + snap.attacker.aimElevationRad;
@@ -447,8 +447,8 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
     expect(registry.hasClip('sword', 'normal')).toBe(false);
     expect(registry.getVictoryFlourishDurationMs('sword')).toBe(1750);
 
-    registry.register('axe_2h', { victory_flourish: { ...flourishClip, id: 'short_test', durationMs: 1100 } });
-    expect(registry.getVictoryFlourishDurationMs('axe_2h')).toBe(MIN_REGISTERED_VICTORY_FLOURISH_MS);
+    registry.register('axe', { victory_flourish: { ...flourishClip, id: 'short_test', durationMs: 1100 } });
+    expect(registry.getVictoryFlourishDurationMs('axe')).toBe(MIN_REGISTERED_VICTORY_FLOURISH_MS);
 
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const pools = createRenderPools();

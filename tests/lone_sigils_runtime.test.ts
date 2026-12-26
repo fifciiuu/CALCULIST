@@ -41,9 +41,9 @@ function makeFoe(overrides?: Partial<Parameters<typeof createCombatant>[0]>): Co
 
 describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Execution', () => {
   it('wires all 10 Common [LONE] Sigils including Vigor Draught healOnPickup in core pickup logic', () => {
-    const base = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const base = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     const loaded = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {
         iron_edge: 2,
         stoneplate: 2,
@@ -98,9 +98,9 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
   });
 
   it('wires all 9 Uncommon and 7 Rare [LONE] Sigils (Silver Reflex, Phantom Stride, 4 solve debuffs, Fate Weaver, 6 Crit Boons, Lullaby of Iron)', () => {
-    const base = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const base = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     const statsHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {
         twin_temper: 2,
         wardens_oath: 2,
@@ -151,7 +151,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     expect(dSt.player.tempo).toBeCloseTo(70 - getBaseTempoInterval(dodgeHero) * 0.24, 5);
 
     const statusHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {
         hexed_ink: 3,
         chilling_sigil: 3,
@@ -183,7 +183,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
 
   it('wires all 4 Epic [LONE] Sigils (Last Rites 1/2, Bloodrush, Cinder Vessel, Breakers Maul)', () => {
     const bloodHero = buildHeroFromLoadout({
-      classId: 'sanguine_scribe',
+      heroId: 'sanguine_scribe',
       ownedSigils: { bloodrush: 1 },
       relicIds: [],
       edictIds: [],
@@ -200,7 +200,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     expect(lowDmg).toBe(Math.round(fullDmg * 1.4));
 
     const cinderHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { cinder_vessel: 1 },
       relicIds: [],
       edictIds: [],
@@ -231,12 +231,12 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     );
 
     const maul2 = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { breakers_maul: 2 },
       relicIds: [],
       edictIds: [],
     }).combatant;
-    const noMaul = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const noMaul = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
 
     let regMaul = createBattleState({ phase: 'WEAPON_SWAP', player: maul2, enemy: foe, rngSeed: 21 });
     regMaul = dispatch({ ...regMaul, activeActorId: maul2.id }, { type: 'RESOLVE_WEAPON_SWAP' }).nextState;
@@ -256,7 +256,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
 
   it('wires Axiom Sight, Forbidden Proof, Crimson Rupture, Chain Shatter, Iron Scrutiny, Omni-Grimoire, Cataclysmic Seal, Ascendant Heresy, Masters Cadence, Aegis of the Martyr, and Sanctum of Gold', () => {
     const sightHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { axiom_sight: 1 },
       relicIds: [],
       edictIds: [],
@@ -272,7 +272,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     expect(sightEval.verdict).toBe('CRIT');
 
     const proofHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { forbidden_proof: 1 },
       relicIds: [],
       edictIds: [],
@@ -286,7 +286,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     expect(archCount).toBeGreaterThan(0);
 
     const dotHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { crimson_rupture: 1, cataclysmic_seal: 1 },
       relicIds: [],
       edictIds: [],
@@ -319,7 +319,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     expect(sawDotCrit).toBe(true);
 
     const shatterHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { chain_shatter: 1 },
       relicIds: [],
       edictIds: [],
@@ -329,14 +329,14 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     stStag = dispatch({ ...stStag, activeActorId: shatterHero.id }, { type: 'RESOLVE_WEAPON_SWAP' }).nextState;
     const stagDmg = dispatch(stStag, { type: 'SUBMIT_SOLVE', rawInput: stStag.activeProblem!.expectedRaw, elapsedSec: 5.0 }).nextState.pendingResolution!.resolution.preMitDamage;
 
-    const plainHero = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const plainHero = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     let stPlain = createBattleState({ phase: 'WEAPON_SWAP', player: plainHero, enemy: staggeredBoss, rngSeed: 8 });
     stPlain = dispatch({ ...stPlain, activeActorId: plainHero.id }, { type: 'RESOLVE_WEAPON_SWAP' }).nextState;
     const plainStagDmg = dispatch(stPlain, { type: 'SUBMIT_SOLVE', rawInput: stPlain.activeProblem!.expectedRaw, elapsedSec: 5.0 }).nextState.pendingResolution!.resolution.preMitDamage;
     expect(stagDmg).toBe(Math.round(plainStagDmg * 1.2));
 
     const scrutiny = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { iron_scrutiny: 1, masters_cadence: 1, ascendant_heresy: 1 },
       relicIds: [],
       edictIds: [],
@@ -383,7 +383,7 @@ describe('All 42 [LONE] Sigils (30 Non-Legendary + 12 Legendary) Runtime Executi
     );
 
     const wardHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { aegis_of_the_martyr: 1, sanctum_of_gold: 1 },
       relicIds: [],
       edictIds: [],

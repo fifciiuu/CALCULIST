@@ -12,7 +12,7 @@ import {
   type WeaponPerspectiveState,
   computeTwoHandPommelAxis,
   flushWeaponBuffer,
-  rasterizeAxe2HState,
+  rasterizeAxeState,
   rasterizeFittedGauntlet,
   rasterizeGreatswordState,
   rasterizeSpearState,
@@ -127,7 +127,7 @@ export function computeMeleeAimAngle(
 function getBaseWeaponAngle(weaponId: MeleeWeaponId, hand: SocketPoint, facing: FacingDirection): number {
   const localHandAngle = facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   if (weaponId === 'sword') return localHandAngle - 0.55;
-  if (weaponId === 'axe_2h') return localHandAngle - 0.92;
+  if (weaponId === 'axe') return localHandAngle - 0.92;
   if (weaponId === 'greatsword') return localHandAngle - 1.12;
   if (weaponId === 'spear') return -0.04;
   return localHandAngle;
@@ -165,7 +165,7 @@ export function renderMeleeWeapon(
     const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + oy;
     resetWeaponBuffer();
     if (options.weaponId === 'sword') rasterizeSwordState(localAng, 'holstered', BACK_HOLSTER_SCALE);
-    else if (options.weaponId === 'axe_2h') rasterizeAxe2HState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
+    else if (options.weaponId === 'axe') rasterizeAxeState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
     else if (options.weaponId === 'greatsword') rasterizeGreatswordState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
     else rasterizeSpearState(localAng, 'holstered', BACK_HOLSTER_SCALE);
     flushWeaponBuffer(
@@ -207,13 +207,13 @@ export function renderMeleeWeapon(
 
   const state: WeaponPerspectiveState = options.perspectiveState ?? 'profile';
 
-  if ((options.weaponId === 'greatsword' || options.weaponId === 'axe_2h') && options.customOriginX === undefined) {
+  if ((options.weaponId === 'greatsword' || options.weaponId === 'axe') && options.customOriginX === undefined) {
     const axis = computeTwoHandPommelAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
     resetWeaponBuffer();
     if (options.weaponId === 'greatsword') {
       rasterizeGreatswordState(axis.angleRad, state, axis.gripLenPx, 1.0);
     } else {
-      rasterizeAxe2HState(axis.angleRad, state, axis.gripLenPx, 1.0);
+      rasterizeAxeState(axis.angleRad, state, axis.gripLenPx, 1.0);
     }
     flushWeaponBuffer(
       compositor,
@@ -241,7 +241,7 @@ export function renderMeleeWeapon(
 
   resetWeaponBuffer();
   if (options.weaponId === 'sword') rasterizeSwordState(angleRad, state, 1.0);
-  else if (options.weaponId === 'axe_2h') rasterizeAxe2HState(angleRad, state, 10, 1.0);
+  else if (options.weaponId === 'axe') rasterizeAxeState(angleRad, state, 10, 1.0);
   else if (options.weaponId === 'greatsword') rasterizeGreatswordState(angleRad, state, 10, 1.0);
   else rasterizeSpearState(angleRad, state, 1.0);
 
@@ -271,7 +271,7 @@ export function renderDroppedMeleeWeapon(
 ): void {
   resetWeaponBuffer();
   if (weaponId === 'sword') rasterizeSwordState(angleRad, 'profile', 1.0);
-  else if (weaponId === 'axe_2h') rasterizeAxe2HState(angleRad, 'profile', 10, 1.0);
+  else if (weaponId === 'axe') rasterizeAxeState(angleRad, 'profile', 10, 1.0);
   else if (weaponId === 'greatsword') rasterizeGreatswordState(angleRad, 'profile', 10, 1.0);
   else if (weaponId === 'spear') rasterizeSpearState(angleRad, 'profile', 1.0);
   else rasterizeFittedGauntlet(angleRad, false, 1.0);

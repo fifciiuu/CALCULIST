@@ -12,8 +12,8 @@ import { generateProblem, isTrivialOverworldInt } from '../src/core/math/math_en
 import { buildHeroFromLoadout } from '../src/core/progression/sigil_draft.ts';
 import { SeededRng } from '../src/core/rng.ts';
 import type { ActionScript } from '../src/core/timing/action_schema.ts';
-import { ALL_CLASS_IDS, type DifficultyId, type EdictId } from '../src/core/types.ts';
-import { CLASSES_BY_ID, buildClassWeaponSlots } from '../src/data/classes.ts';
+import { ALL_HERO_IDS, type DifficultyId, type EdictId } from '../src/core/types.ts';
+import { HEROES_BY_ID, buildHeroWeaponSlots } from '../src/data/heroes.ts';
 import { ALL_SIGILS, type SigilStatDelta } from '../src/data/sigils.ts';
 import { WEAPONS, WEAPON_ACTION_REGISTRY } from '../src/data/weapons.ts';
 
@@ -83,7 +83,7 @@ function advanceToPlayerTurn(
 describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
   it('P0-1: converts timeout to TIMEOUT_AUTO_GRAZE strictly when rawInput is empty, resolving non-empty wrong input as BACKLASH without burning Skip', () => {
     const hero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {},
       relicIds: [],
       edictIds: [],
@@ -131,7 +131,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
       id: 'h',
       name: 'Hero',
       role: 'HERO',
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       maxHp: 120,
       atk: 22,
       def: 10,
@@ -192,7 +192,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
 
   it('P0-4: evaluates Gallows Marksman target.shield > 0 +25% DMG bonus BEFORE stripping 8 Shield on hit', () => {
     const marksman = buildHeroFromLoadout({
-      classId: 'gallows_marksman',
+      heroId: 'gallows_marksman',
       ownedSigils: {},
       relicIds: [],
       edictIds: [],
@@ -221,7 +221,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
 
   it('P0-5: preserves and re-applies battleStartShield (cut -35% by Fleet Footwork), battleStartAgility, Aegis of the Martyr, and Leech 2 wave-clear heal on Wave 2+', () => {
     const snap = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {
         tattered_buckler: 1,
         covenant_lantern_1: 1,
@@ -257,7 +257,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
     expect(wave2.player.goldenWardHits).toBe(1);
 
     const snapNoFleet = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { tattered_buckler: 1, spurred_step: 2, aegis_of_the_martyr: 1, covenant_leech_2: 1 },
       relicIds: [],
       edictIds: [],
@@ -280,19 +280,19 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
     expect(wave2NoFleet.player.goldenWardHits).toBe(1);
   });
 
-  it('P0-6: emits strictly registered WEAPON_ACTION_REGISTRY scripts for CRIT, NORMAL, GRAZE (0ms hitstop), WHIFF, and BACKLASH across all 15 classes and 10 weapons', () => {
+  it('P0-6: emits strictly registered WEAPON_ACTION_REGISTRY scripts for CRIT, NORMAL, GRAZE (0ms hitstop), WHIFF, and BACKLASH across all 15 heroes and 10 weapons', () => {
     const enemy = makeDummyEnemy();
-    for (const classId of ALL_CLASS_IDS) {
-      const cls = CLASSES_BY_ID[classId];
-      const slots = buildClassWeaponSlots(cls);
+    for (const heroId of ALL_HERO_IDS) {
+      const cls = HEROES_BY_ID[heroId];
+      const slots = buildHeroWeaponSlots(cls);
       for (let slotIdx = 0; slotIdx < slots.length; slotIdx += 1) {
         const slot = slots[slotIdx]!;
         const weapon = WEAPONS.find((w) => w.id === slot.weaponId)!;
         const hero = createCombatant({
-          id: `h_${classId}_${slotIdx}`,
+          id: `h_${heroId}_${slotIdx}`,
           name: cls.name,
           role: 'HERO',
-          classId,
+          heroId,
           maxHp: 120,
           atk: 24,
           def: 10,
@@ -340,7 +340,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
 
   it('P0-7: folds bonusTrueDamage & Guard-break bursts into hits[last], commits Guard/Staggered/Shield/Heal/Reflect on Impact Gates, and emits LAST_RITES_TRIGGERED on bonus & reflect revives', () => {
     const hero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { chain_shatter: 1, covenant_leech_1: 1 },
       relicIds: ['voltaic_censer'],
       edictIds: ['soul_bleed', 'edict_of_titans'],
@@ -402,7 +402,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
       id: 'vj',
       name: 'Justiciar',
       role: 'HERO',
-      classId: 'vengeful_justiciar',
+      heroId: 'vengeful_justiciar',
       maxHp: 200,
       hp: 200,
       atk: 24,
@@ -440,7 +440,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
 
   it('Lock 1A, Lock 2A, Lock 3A, Lock 6A, P2-3, and zero-unread SigilStatDelta verification', () => {
     const warden: Combatant = {
-      ...createCombatant({ id: 'bw', name: 'Warden', role: 'HERO', classId: 'bastion_warden', maxHp: 135, hp: 100, atk: 25, def: 0, res: 0, spd: 90 }),
+      ...createCombatant({ id: 'bw', name: 'Warden', role: 'HERO', heroId: 'bastion_warden', maxHp: 135, hp: 100, atk: 25, def: 0, res: 0, spd: 90 }),
       bulwarkPrimed: true,
     };
     const enemy20 = createCombatant({
@@ -464,7 +464,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
     expect(bw1St.player.shield).toBe(1);
     expect(bw1St.player.bulwarkPrimed).toBe(false);
 
-    const runefist = createCombatant({ id: 'rf', name: 'Runefist', role: 'HERO', classId: 'runefist_ascetic', maxHp: 110, atk: 21, def: 0, res: 0, spd: 110, shield: 1 });
+    const runefist = createCombatant({ id: 'rf', name: 'Runefist', role: 'HERO', heroId: 'runefist_ascetic', maxHp: 110, atk: 21, def: 0, res: 0, spd: 110, shield: 1 });
     const pinnacleMove: EnemyMove = { id: 'pinn_ult', name: 'Singularity', damageType: 'TRUE', powerMult: 1.0, isUltimate: true, actionScript: TEN_HIT_ULT_SCRIPT };
     const ultStrike = computeStrikeDamage({
       attacker: enemy20, defender: runefist, damageType: 'TRUE', hitCount: 10, isUltimate: true,
@@ -478,7 +478,7 @@ describe('Pass 1E-1 P0 & Lock Hardening Suite', () => {
     });
     expect(nonUlt3Hit.totalDamage).toBe(45);
 
-    const astrologer = buildHeroFromLoadout({ classId: 'blight_astrologer', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const astrologer = buildHeroFromLoadout({ heroId: 'blight_astrologer', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     let hugeBoss = makeDummyEnemy({ rank: 'PINNACLE', maxHp: 4400, hp: 4400, res: 0 });
     hugeBoss = applyStatus(hugeBoss, 'blight', { stacks: 3, durationTurns: 2, sourceAtk: astrologer.atk, sourceRole: 'HERO' }).unit;
     const astroSt = advanceToPlayerTurn(astrologer, hugeBoss);

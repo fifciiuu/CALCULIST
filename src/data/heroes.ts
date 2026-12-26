@@ -1,23 +1,23 @@
 import type {
-  BaseClassId,
-  ClassId,
+  BaseHeroId,
   DamageType,
-  HybridClassId,
+  HeroId,
+  HybridHeroId,
   WeaponId,
   WeaponSlotConfig,
 } from '../core/combat/combat_types.ts';
 import { getWeaponById } from './weapons.ts';
 
-export type ClassTier = 'BASE' | 'HYBRID';
+export type HeroTier = 'BASE' | 'HYBRID';
 
-export interface ClassWeaponSpec {
+export interface HeroWeaponSpec {
   readonly weaponId: WeaponId;
   readonly damageType: DamageType;
   readonly critConvertsToTrue?: boolean | undefined;
   readonly thirdSolveConvertsToTrue?: boolean | undefined;
 }
 
-export interface ClassStats {
+export interface HeroStats {
   readonly hp: number;
   readonly atk: number;
   readonly spd: number;
@@ -26,22 +26,22 @@ export interface ClassStats {
   readonly pen: number;
 }
 
-export interface ClassDefinition {
-  readonly id: ClassId;
+export interface HeroDefinition {
+  readonly id: HeroId;
   readonly name: string;
-  readonly tier: ClassTier;
+  readonly tier: HeroTier;
   readonly costRg: number;
-  readonly weapons: readonly ClassWeaponSpec[];
+  readonly weapons: readonly HeroWeaponSpec[];
   readonly damageTypes: readonly DamageType[];
-  readonly stats: ClassStats;
+  readonly stats: HeroStats;
   readonly passiveName: string;
   readonly passiveDescription: string;
   readonly reflectRatio: number;
   readonly extraCritWindow: number;
 }
 
-export const BASE_CLASSES: readonly (ClassDefinition & {
-  readonly id: BaseClassId;
+export const BASE_HEROES: readonly (HeroDefinition & {
+  readonly id: BaseHeroId;
   readonly tier: 'BASE';
 })[] = [
   {
@@ -63,7 +63,7 @@ export const BASE_CLASSES: readonly (ClassDefinition & {
     name: 'Flagellant Reaver',
     tier: 'BASE',
     costRg: 0,
-    weapons: [{ weaponId: 'axe_2h', damageType: 'PHYSICAL' }],
+    weapons: [{ weaponId: 'axe', damageType: 'PHYSICAL' }],
     damageTypes: ['PHYSICAL'],
     stats: { hp: 118, atk: 26, spd: 96, def: 12, res: 8, pen: 12 },
     passiveName: 'Bloodied Ferocity',
@@ -186,8 +186,8 @@ export const BASE_CLASSES: readonly (ClassDefinition & {
   },
 ];
 
-export const HYBRID_CLASSES: readonly (ClassDefinition & {
-  readonly id: HybridClassId;
+export const HYBRID_HEROES: readonly (HeroDefinition & {
+  readonly id: HybridHeroId;
   readonly tier: 'HYBRID';
 })[] = [
   {
@@ -230,7 +230,7 @@ export const HYBRID_CLASSES: readonly (ClassDefinition & {
     tier: 'HYBRID',
     costRg: 900,
     weapons: [
-      { weaponId: 'axe_2h', damageType: 'PHYSICAL', critConvertsToTrue: true },
+      { weaponId: 'axe', damageType: 'PHYSICAL', critConvertsToTrue: true },
       { weaponId: 'gauntlets', damageType: 'PHYSICAL', critConvertsToTrue: true },
     ],
     damageTypes: ['PHYSICAL', 'TRUE'],
@@ -277,26 +277,26 @@ export const HYBRID_CLASSES: readonly (ClassDefinition & {
   },
 ];
 
-export const ALL_CLASSES: readonly ClassDefinition[] = [
-  ...BASE_CLASSES,
-  ...HYBRID_CLASSES,
+export const ALL_HEROES: readonly HeroDefinition[] = [
+  ...BASE_HEROES,
+  ...HYBRID_HEROES,
 ];
 
-export const CLASSES_BY_ID: Readonly<Record<ClassId, ClassDefinition>> =
-  ALL_CLASSES.reduce<Record<ClassId, ClassDefinition>>(
-    (acc, cls) => {
-      acc[cls.id] = cls;
+export const HEROES_BY_ID: Readonly<Record<HeroId, HeroDefinition>> =
+  ALL_HEROES.reduce<Record<HeroId, HeroDefinition>>(
+    (acc, heroDef) => {
+      acc[heroDef.id] = heroDef;
       return acc;
     },
-    {} as Record<ClassId, ClassDefinition>,
+    {} as Record<HeroId, HeroDefinition>,
   );
 
-export function getClassById(id: ClassId): ClassDefinition {
-  return CLASSES_BY_ID[id];
+export function getHeroById(id: HeroId): HeroDefinition {
+  return HEROES_BY_ID[id];
 }
 
-export function buildClassWeaponSlots(classDef: ClassDefinition): readonly WeaponSlotConfig[] {
-  return classDef.weapons.map((spec) => {
+export function buildHeroWeaponSlots(heroDef: HeroDefinition): readonly WeaponSlotConfig[] {
+  return heroDef.weapons.map((spec) => {
     const weapon = getWeaponById(spec.weaponId);
     return {
       weaponId: spec.weaponId,

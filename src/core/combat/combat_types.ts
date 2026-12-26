@@ -39,7 +39,7 @@ export type CombatantRank =
   | 'CHAMPION'
   | 'PINNACLE';
 
-export const BASE_CLASS_IDS = [
+export const BASE_HERO_IDS = [
   'vagrant_bladesman',
   'flagellant_reaver',
   'bastion_warden',
@@ -52,7 +52,7 @@ export const BASE_CLASS_IDS = [
   'blight_astrologer',
 ] as const;
 
-const HYBRID_CLASS_IDS = [
+export const HYBRID_HERO_IDS = [
   'spellblade_heretic',
   'gilded_cutthroat',
   'bloodforged_ravager',
@@ -60,14 +60,14 @@ const HYBRID_CLASS_IDS = [
   'void_architect',
 ] as const;
 
-export const ALL_CLASS_IDS = [...BASE_CLASS_IDS, ...HYBRID_CLASS_IDS] as const;
-export type BaseClassId = (typeof BASE_CLASS_IDS)[number];
-export type HybridClassId = (typeof HYBRID_CLASS_IDS)[number];
-export type ClassId = (typeof ALL_CLASS_IDS)[number];
+export const ALL_HERO_IDS = [...BASE_HERO_IDS, ...HYBRID_HERO_IDS] as const;
+export type BaseHeroId = (typeof BASE_HERO_IDS)[number];
+export type HybridHeroId = (typeof HYBRID_HERO_IDS)[number];
+export type HeroId = (typeof ALL_HERO_IDS)[number];
 
 export const WEAPON_IDS = [
   'sword',
-  'axe_2h',
+  'axe',
   'greatsword',
   'spear',
   'gauntlets',
@@ -180,7 +180,7 @@ export interface Combatant {
   readonly name: string;
   readonly role: CombatantRole;
   readonly rank: CombatantRank;
-  readonly classId: ClassId | null;
+  readonly heroId: HeroId | null;
   readonly hp: number;
   readonly maxHp: number;
   readonly atk: number;

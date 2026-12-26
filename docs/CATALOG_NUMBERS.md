@@ -1,4 +1,4 @@
-# MATHINIK v2 — Frozen Numeric Catalog & Balance Tables (v2.6)
+# CALCULIST — Frozen Numeric Catalog & Balance Tables (v2.6)
 
 Single numeric source of truth for Pass 1A, Pass 1C, Pass 1D, and Pass 3D. Every stat, passive, status, Sigil, Covenant, Edict, Relic, and scaling curve here is locked; tune only the Enemy Curve multipliers if `npm run sim:balance` falls outside target turn windows (`>= 5` Regular, `20–50` Milestone).
 
@@ -30,14 +30,14 @@ Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats a
 
 ---
 
-## 2. All 15 Playable Classes (Pass 1D)
+## 2. All 15 Playable Heroes (Pass 1D)
 
-### 10 Base Classes (Free Starters — 1 Weapon, 1 Damage Type, Higher PEN)
+### 10 Base Heroes (Free Starters — 1 Weapon, 1 Damage Type, Higher PEN)
 
 | # | ID & Name | Weapon | Dmg | HP / ATK / SPD | DEF / RES / PEN | Signature Passive |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | `vagrant_bladesman` — **Vagrant Bladesman** | Sword | PHYS | 105 / 22 / 108 | 10 / 8 / 12 | **Momentum Edge:** Clean solves grant +1 Momentum (max 5: +2 ATK, +3 SPD/stack; persists all battle, drops 2 stacks on Whiff/Backlash). Crits delay enemy +15 Tempo. |
-| 2 | `flagellant_reaver` — **Flagellant Reaver** | 2H Axe | PHYS | 118 / 26 / 96 | 12 / 8 / 12 | **Bloodied Ferocity:** +30% additive DMG while `<= 35%` HP. Crits shred 10 enemy Shield before damage lands. |
+| 2 | `flagellant_reaver` — **Flagellant Reaver** | Axe | PHYS | 118 / 26 / 96 | 12 / 8 / 12 | **Bloodied Ferocity:** +30% additive DMG while `<= 35%` HP. Crits shred 10 enemy Shield before damage lands. |
 | 3 | `bastion_warden` — **Bastion Warden** | Greatsword | PHYS | 135 / 25 / 90 | 18 / 12 / 10 | **Iron Bulwark:** Clean solves grant +5 Shield. Crits prime *Bulwark*, halving the next incoming hit and awarding 50% of its post-mitigation damage (minimum +1, consumed even on 1-damage hits) as Shield *after* the triggering hit resolves. |
 | 4 | `aether_lancer` — **Aether Lancer** | Spear | MAGIC | 104 / 22 / 106 | 8 / 12 / 12 | **Runic Intercept:** +25% additive DMG vs enemies acting next on the Timeline or charging an Ultimate. Crits inflict `Weak` (3 turns). |
 | 5 | `runefist_ascetic` — **Runefist Ascetic** | **Gauntlets** | MAGIC | 110 / 21 / 110 | 12 / 12 / 10 | **Pressure Points:** Clean solves inflict `Vulnerable` (3 turns). While Shielded, take -5 flat damage per hit (capped at -5 total across Champion/Pinnacle multi-hit Ultimates). |
@@ -53,7 +53,7 @@ Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats a
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 11 | `spellblade_heretic` — **Spellblade Heretic** | 350 RG | Sword + Tome | PHYS + MAGIC | 106 / 22 / 106 | 10 / 10 / 8 | **Stance Synthesis:** Switching weapons grants +15% additive DMG on that strike plus +4 Shield (Sword -> Tome) or +4 HP heal (Tome -> Sword). |
 | 12 | `gilded_cutthroat` — **Gilded Cutthroat** | 600 RG | Throwing Daggers + Wand | PHYS + MAGIC | 96 / 24 / 112 | 8 / 10 / 8 | **Equilibrium Flow:** Switching weapons grants +10% Tempo advance; Crits apply 1 `Bleed` (Daggers) or 1 `Blaze` (Wand). |
-| 13 | `bloodforged_ravager` — **Bloodforged Ravager** | 900 RG | 2H Axe + **Gauntlets** | PHYS + TRUE (Crit) | 122 / 25 / 98 | 14 / 12 / 6 | **Tempered Marrow:** Clean solves grant +2 DEF & +2 RES for the battle (cap +24). Crits convert 100% of strike damage to `TRUE` (0 PEN) and inflict `Slow` (3 turns). |
+| 13 | `bloodforged_ravager` — **Bloodforged Ravager** | 900 RG | Axe + **Gauntlets** | PHYS + TRUE (Crit) | 122 / 25 / 98 | 14 / 12 / 6 | **Tempered Marrow:** Clean solves grant +2 DEF & +2 RES for the battle (cap +24). Crits convert 100% of strike damage to `TRUE` (0 PEN) and inflict `Slow` (3 turns). |
 | 14 | `vengeful_justiciar` — **Vengeful Justiciar** | 1,200 RG | Greatsword + Bow | PHYS + TRUE (Reflect/Crit) | 128 / 24 / 100 | 14 / 12 / 6 | **Blood Retribution:** Surviving any enemy hit reflects 30% of post-mitigation damage taken as `TRUE` (never on lethal or Player Backlash). Crits convert 100% of strike damage to `TRUE` (0 PEN). |
 | 15 | `void_architect` — **Void Architect** | 1,500 RG | Spear + Astral Orb | MAGIC + TRUE (3rd solve) | 102 / 23 / 106 | 10 / 12 / 6 | **Axiom Collapse:** Clean solves charge 1 orbiting brass triangle (max 3; persists through Whiff, resets on Backlash). 3rd clean solve snaps all triangles, converting 100% of that strike to `TRUE` (0 PEN) and inflicting `Sunder` (3 turns). Crits refund +15% Tempo. |
 

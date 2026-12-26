@@ -208,7 +208,7 @@ export function serializeBattleStateToActiveRun(input: SerializeActiveRunInput):
     savedAtMs: input.savedAtMs,
     realm: state.realm,
     difficulty: state.difficulty,
-    classId: state.player.classId ?? 'vagrant_bladesman',
+    heroId: state.player.heroId ?? 'vagrant_bladesman',
     edictIds: [...state.edictIds],
     wave: state.wave,
     isEndless: state.isEndless,

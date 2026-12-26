@@ -315,7 +315,7 @@ export function computeSurviveToReflectDamage(
     return 0;
   }
   const ratio =
-    defenderAfterHits.classId === 'vengeful_justiciar'
+    defenderAfterHits.heroId === 'vengeful_justiciar'
       ? Math.max(0.3, defenderAfterHits.reflectRatio)
       : defenderAfterHits.reflectRatio;
   return ratio > 0 ? Math.max(1, Math.round(nonLethalPostMitTaken * ratio)) : 0;

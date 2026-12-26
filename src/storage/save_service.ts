@@ -1,8 +1,8 @@
+import { DB_NAME } from '../config/brand.ts';
 import {
   ACTIVE_RUN_STORE,
-  BASE_CLASS_IDS,
+  BASE_HERO_IDS,
   CURRENT_RECORD_KEY,
-  DB_NAME,
   PROFILE_STORE,
   SCHEMA_VERSION,
   createDefaultProfile,
@@ -37,7 +37,7 @@ import {
 
 export {
   ACTIVE_RUN_STORE,
-  BASE_CLASS_IDS,
+  BASE_HERO_IDS,
   CURRENT_RECORD_KEY,
   DB_NAME,
   PROFILE_STORE,

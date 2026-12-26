@@ -188,7 +188,7 @@ export function applyHealingOrSiphon(
 }
 
 export function getEffectiveAtk(unit: Combatant): number {
-  const momentumBonus = unit.classId === 'vagrant_bladesman' ? unit.momentumStacks * 2 : 0;
+  const momentumBonus = unit.heroId === 'vagrant_bladesman' ? unit.momentumStacks * 2 : 0;
   return Math.max(0, unit.atk + momentumBonus);
 }
 
@@ -355,7 +355,7 @@ export function computeStrikeDamage(input: FullStrikeDamageInput): FullStrikeDam
       : 1.0;
 
   let mitigated = Math.max(1, Math.round(preMitDamage * mitigationMult * aegisMult * crucibleMult));
-  if (input.defender.classId === 'runefist_ascetic' && input.defender.shield > 0) {
+  if (input.defender.heroId === 'runefist_ascetic' && input.defender.shield > 0) {
     const reductionHits = input.isUltimate === true ? 1 : Math.max(1, input.hitCount);
     mitigated = Math.max(1, mitigated - RUNEFIST_SHIELDED_FLAT_REDUCTION * reductionHits);
   }

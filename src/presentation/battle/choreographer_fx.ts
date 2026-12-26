@@ -174,7 +174,7 @@ export function getScriptForVerdict(weaponId: MeleeWeaponId, verdict: MeleeVerdi
 
 export function getFinisherGlintDurationMs(weaponId: MeleeWeaponId): number {
   if (weaponId === 'greatsword') return 410;
-  if (weaponId === 'axe_2h') return 400;
+  if (weaponId === 'axe') return 400;
   if (weaponId === 'gauntlets') return 390;
   return 380;
 }
@@ -234,7 +234,7 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
     if (verdict === 'Crit' && hitIndex >= 2) return 'sword_deep_cleave';
     return 'sword_horiz';
   }
-  if (weaponId === 'axe_2h') return verdict === 'Crit' ? (hitIndex === 0 ? 'axe_low_rip' : 'axe_cleave') : 'axe_chop';
+  if (weaponId === 'axe') return verdict === 'Crit' ? (hitIndex === 0 ? 'axe_low_rip' : 'axe_cleave') : 'axe_chop';
   if (weaponId === 'greatsword') {
     if (verdict === 'Crit') return hitIndex === 0 ? 'greatsword_rising' : 'greatsword_overhead';
     return 'greatsword_sweep';
@@ -244,7 +244,7 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
 }
 
 export function resolveStrikeSwingAngle(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
-  if (weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe_2h') return 0;
+  if (weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe') return 0;
   if (weaponId === 'gauntlets') return verdict === 'Crit' && hitIndex === 3 ? -0.9 : 0;
   if (weaponId === 'sword' && verdict === 'Crit' && hitIndex === 1) return -0.35;
   return 0.62;

@@ -7,13 +7,13 @@ import {
   type SigilDefinition,
   type SigilRarity,
 } from '../../data/sigils.ts';
-import { buildClassWeaponSlots, getClassById } from '../../data/classes.ts';
+import { buildHeroWeaponSlots, getHeroById } from '../../data/heroes.ts';
 import { getEnemyRankForWave, getSubRound } from '../../data/enemies/scaling_curves.ts';
 import { applyHeroWaveStartHooks, createCombatant } from '../combat/combat_factory.ts';
 import type {
   ActiveVerbsState,
-  ClassId,
   Combatant,
+  HeroId,
   RelicId,
 } from '../combat/combat_types.ts';
 import { applyHealingOrSiphon, clampShield } from '../combat/damage.ts';
@@ -396,15 +396,15 @@ export function syncHeroWithOwnedSigils(
   let baseSpd: number;
   let baseCritWindow: number;
 
-  if (hero.classId !== null) {
-    const cls = getClassById(hero.classId);
-    baseHp = cls.stats.hp;
-    baseAtk = cls.stats.atk;
-    baseDef = cls.stats.def;
-    baseRes = cls.stats.res;
-    basePen = cls.stats.pen;
-    baseSpd = cls.stats.spd;
-    baseCritWindow = cls.extraCritWindow;
+  if (hero.heroId !== null) {
+    const heroDef = getHeroById(hero.heroId);
+    baseHp = heroDef.stats.hp;
+    baseAtk = heroDef.stats.atk;
+    baseDef = heroDef.stats.def;
+    baseRes = heroDef.stats.res;
+    basePen = heroDef.stats.pen;
+    baseSpd = heroDef.stats.spd;
+    baseCritWindow = heroDef.extraCritWindow;
   } else {
     const prevAgg = aggregateOwnedSigilDeltas(hero.ownedSigils);
     const prevDenom = Math.max(0.01, (1 + prevAgg.maxHpPct) * bloodTitheMult);
@@ -520,17 +520,17 @@ export interface HeroBuildSnapshot {
 }
 
 export function buildHeroFromLoadout(input: {
-  readonly classId: ClassId;
+  readonly heroId: HeroId;
   readonly ownedSigils: OwnedSigilMap;
   readonly relicIds: readonly RelicId[];
   readonly edictIds: readonly EdictId[];
   readonly currentHp?: number | undefined;
   readonly lastRitesSpent?: boolean | undefined;
 }): HeroBuildSnapshot {
-  const cls = getClassById(input.classId);
+  const heroDef = getHeroById(input.heroId);
   const agg = aggregateOwnedSigilDeltas(input.ownedSigils);
 
-  const flatHp = cls.stats.hp + agg.maxHp;
+  const flatHp = heroDef.stats.hp + agg.maxHp;
   const bloodTitheMult = input.edictIds.includes('blood_tithe') ? 0.8 : 1.0;
   const maxHp = Math.max(1, Math.round(flatHp * (1 + agg.maxHpPct) * bloodTitheMult));
   const hp =
@@ -545,25 +545,25 @@ export function buildHeroFromLoadout(input: {
   const lastRitesRatio = getLastRitesReviveRatio(input.ownedSigils);
   const lastRitesCharges =
     lastRitesRatio > 0 && input.lastRitesSpent !== true ? 1 : 0;
-  const extraCritWindow = cls.extraCritWindow + agg.extraCritWindow;
+  const extraCritWindow = heroDef.extraCritWindow + agg.extraCritWindow;
 
   const rawCombatant = createCombatant({
-    id: `hero_${cls.id}`,
-    name: cls.name,
+    id: `hero_${heroDef.id}`,
+    name: heroDef.name,
     role: 'HERO',
     rank: 'HERO',
-    classId: cls.id,
+    heroId: heroDef.id,
     maxHp,
     hp,
-    atk: cls.stats.atk + agg.atk,
-    def: cls.stats.def + agg.def,
-    res: cls.stats.res + agg.res,
-    pen: cls.stats.pen + agg.pen,
-    spd: cls.stats.spd + agg.spd,
+    atk: heroDef.stats.atk + agg.atk,
+    def: heroDef.stats.def + agg.def,
+    res: heroDef.stats.res + agg.res,
+    pen: heroDef.stats.pen + agg.pen,
+    spd: heroDef.stats.spd + agg.spd,
     shield: 0,
     agility: 0,
     extraDodgeChance: 0,
-    weapons: buildClassWeaponSlots(cls),
+    weapons: buildHeroWeaponSlots(heroDef),
     ownedCritBuffs: agg.ownedCritBuffs,
     relicIds: input.relicIds,
     ownedSigils: input.ownedSigils,
@@ -580,7 +580,7 @@ export function buildHeroFromLoadout(input: {
     bonusAdditiveDmg: agg.additiveDmg,
     bonusCritAdditiveDmg: agg.critAdditiveDmg,
     lifestealRatio: agg.lifestealRatio,
-    reflectRatio: cls.reflectRatio,
+    reflectRatio: heroDef.reflectRatio,
     lastRitesCharges,
     lastRitesSpent: input.lastRitesSpent === true,
     lastRitesHealRatio: lastRitesRatio > 0 ? lastRitesRatio : LAST_RITES_STACK1_HP_RATIO,

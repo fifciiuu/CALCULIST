@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "project": "Mathinik v2",
+  "project": "CALCULIST",
   "specVersion": "v2.6",
   "specFile": "CALCULIST_SPEC.md",
   "decisionLog": "docs/DECISION_LOG.md",
@@ -19,7 +19,7 @@
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3a",
-      "description": "3-step zero-prose Briefing with filterable Class roster, locked Shop Hybrid preview, animated 32-bit Realm thumbnails, and vertically stacked double-arrowhead Edicts."
+      "description": "3-step zero-prose Briefing with filterable Hero roster, locked Shop Hybrid preview, animated 32-bit Realm thumbnails, and vertically stacked double-arrowhead Edicts."
     },
     "battle": {
       "entry": "src/ui/pages/battle_page.ts",
@@ -40,14 +40,14 @@
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3c",
-      "description": "Hybrid Class Pedestal unlocking the 5 Shop Hybrids with Runic Gold and alternating weapon pokes."
+      "description": "Hybrid Hero Pedestal unlocking the 5 Shop Hybrids with Runic Gold and alternating weapon pokes."
     },
     "codex": {
       "entry": "src/ui/pages/codex_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3c",
-      "description": "5-tab lazy Codex covering Classes, Pursuers, Reliquary, Afflictions, and Formula Grimoire."
+      "description": "5-tab lazy Codex covering Heroes, Pursuers, Reliquary, Afflictions, and Formula Grimoire."
     },
     "devlab": {
       "entry": "src/dev/dev_lab.ts",
@@ -80,6 +80,7 @@
     "storage": {
       "entry": "src/storage/save_service.ts",
       "modules": [
+        "src/config/brand.ts",
         "src/storage/save_service.ts",
         "src/storage/save_schema.ts",
         "src/storage/save_serializer.ts"
@@ -88,8 +89,8 @@
         "tests/save.test.ts",
         "tests/save_resume.test.ts"
       ],
-      "status": "implemented_pass_1e_2",
-      "description": "Versioned IndexedDB mathinik_v2_db with lossless ActiveRunRecord, lockedProblemSeed resume, corruption backup, and memory fallback."
+      "status": "implemented_pass_0_rename",
+      "description": "Versioned IndexedDB calculist_db with lossless ActiveRunRecord, lockedProblemSeed resume, corruption backup, and memory fallback."
     },
     "math": {
       "entry": "src/core/math/math_engine.ts",
@@ -160,7 +161,7 @@
       ],
       "catalogs": [
         "docs/CATALOG_NUMBERS.md",
-        "src/data/classes.ts",
+        "src/data/heroes.ts",
         "src/data/weapons.ts",
         "src/data/sigils.ts",
         "src/data/edicts.ts",
@@ -268,7 +269,7 @@
     "newEscape": {
       "steps": ["home", "briefing", "battle", "debrief"],
       "persistence": "src/storage/save_service.ts",
-      "description": "Select Class, Realm, Difficulty, and Edicts; fight Waves R1-R30 (or Endless R31+); conclude at Debrief."
+      "description": "Select Hero, Realm, Difficulty, and Edicts; fight Waves R1-R30 (or Endless R31+); conclude at Debrief."
     },
     "saveAndResume": {
       "steps": ["battle", "modals:pause:saveAndQuit", "home:resumeRun", "battle"],
@@ -288,7 +289,7 @@
     "codexStudy": {
       "steps": ["home", "codex"],
       "persistence": "src/storage/save_service.ts",
-      "description": "Inspect Classes, encountered/vanquished Pursuers, Reliquary, Afflictions, and Formula Grimoire."
+      "description": "Inspect Heroes, encountered/vanquished Pursuers, Reliquary, Afflictions, and Formula Grimoire."
     }
   },
   "cli": {

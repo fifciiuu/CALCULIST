@@ -143,11 +143,11 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
     cleanSolveCount: actorBefore.cleanSolveCount + 1,
     cleanSolveStreak: actorBefore.cleanSolveStreak + 1,
     momentumStacks:
-      actorBefore.classId === 'vagrant_bladesman'
+      actorBefore.heroId === 'vagrant_bladesman'
         ? Math.min(5, actorBefore.momentumStacks + 1)
         : actorBefore.momentumStacks,
     temperedMarrowBonus:
-      actorBefore.classId === 'bloodforged_ravager'
+      actorBefore.heroId === 'bloodforged_ravager'
         ? Math.min(24, actorBefore.temperedMarrowBonus + 2)
         : actorBefore.temperedMarrowBonus,
   };
@@ -162,7 +162,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
   }
 
   let snappedAxiomCollapse = false;
-  if (workingActor.classId === 'void_architect') {
+  if (workingActor.heroId === 'void_architect') {
     const nextTri = workingActor.axiomTriangles + 1;
     snappedAxiomCollapse = nextTri >= 3;
     workingActor = { ...workingActor, axiomTriangles: snappedAxiomCollapse ? 0 : nextTri };
@@ -186,12 +186,12 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
     }
   }
 
-  if (workingActor.classId === 'bastion_warden') {
+  if (workingActor.heroId === 'bastion_warden') {
     const sh = applyShieldGain(workingActor, 5, edictIds);
     workingActor = isCrit ? { ...sh.unit, bulwarkPrimed: true } : sh.unit;
     actorShieldGain += sh.gained;
   }
-  if (workingActor.classId === 'sanguine_scribe') {
+  if (workingActor.heroId === 'sanguine_scribe') {
     const h = applyHealingOrSiphon(workingActor, isCrit ? 12 : 6, { edictIds });
     workingActor = isCrit ? cleanseDebuffs(h.unit, 1).unit : h.unit;
     actorHeal += h.healed;
@@ -201,10 +201,10 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
   let tempoAdvanceRatio = isCrit
     ? Math.max(CRIT_TEMPO_ADVANCE, evalResult.tempoAdvanceRatio)
     : evalResult.tempoAdvanceRatio;
-  if (isCrit && (workingActor.classId === 'nightblade_calculist' || workingActor.classId === 'void_architect')) {
+  if (isCrit && (workingActor.heroId === 'nightblade_calculist' || workingActor.heroId === 'void_architect')) {
     tempoAdvanceRatio += 0.15;
   }
-  if (workingActor.classId === 'gilded_cutthroat' && workingActor.switchedWeaponThisTurn) {
+  if (workingActor.heroId === 'gilded_cutthroat' && workingActor.switchedWeaponThisTurn) {
     tempoAdvanceRatio += 0.1;
   }
   if (problem.tags.isChained && edictIds.includes('trial_of_chains')) tempoAdvanceRatio += 0.12;
@@ -232,8 +232,8 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       : weaponScripts.normalScript;
   const convertToTrue =
     (isCrit &&
-      (workingActor.classId === 'bloodforged_ravager' ||
-        workingActor.classId === 'vengeful_justiciar')) ||
+      (workingActor.heroId === 'bloodforged_ravager' ||
+        workingActor.heroId === 'vengeful_justiciar')) ||
     snappedAxiomCollapse;
   const damageType: DamageType = convertToTrue ? 'TRUE' : weaponScripts.damageType;
 
@@ -274,12 +274,12 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       input.timelineCtx,
     );
 
-    if (isCrit && workingActor.classId === 'flagellant_reaver') {
+    if (isCrit && workingActor.heroId === 'flagellant_reaver') {
       const shred = Math.min(workingTarget.shield, 10);
       workingTarget = { ...workingTarget, shield: workingTarget.shield - shred };
       preHitShieldShred += shred;
     }
-    if (workingActor.classId === 'gallows_marksman') {
+    if (workingActor.heroId === 'gallows_marksman') {
       const shred = Math.min(workingTarget.shield, 8);
       workingTarget = { ...workingTarget, shield: workingTarget.shield - shred };
       preHitShieldShred += shred;
@@ -353,7 +353,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       if (workingActor.relicIds.includes('voltaic_censer') && workingActor.cleanSolveCount % 2 === 0) {
         preGuardBonusTrue += Math.round(18 + getEffectiveAtk(workingActor) * 0.4);
       }
-      if (isCrit && workingActor.classId === 'blight_astrologer') {
+      if (isCrit && workingActor.heroId === 'blight_astrologer') {
         const blightEntry = getStatusInstance(workingTarget, 'blight');
         if (blightEntry && blightEntry.stacks > 0) {
           const effAtk = getEffectiveAtk(workingActor);
@@ -422,21 +422,21 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       };
 
       let critTempoDelay = 0;
-      if (isCrit && workingActor.classId === 'vagrant_bladesman') critTempoDelay += 15;
+      if (isCrit && workingActor.heroId === 'vagrant_bladesman') critTempoDelay += 15;
       if (isCrit) critTempoDelay += computeSigilCritTempoDelay(workingActor);
       if (critTempoDelay > 0) {
         workingTarget = { ...workingTarget, tempo: Math.max(0, workingTarget.tempo + critTempoDelay) };
       }
 
-      if (isCrit && workingActor.classId === 'aether_lancer') applyTargetStatus('weak', 1);
-      if (workingActor.classId === 'runefist_ascetic') applyTargetStatus('vulnerable', 1);
-      if (workingActor.classId === 'cinder_apostate') applyTargetStatus('blaze', 1);
-      if (workingActor.classId === 'blight_astrologer') applyTargetStatus('blight', 1, 3);
-      if (isCrit && workingActor.classId === 'gilded_cutthroat') {
+      if (isCrit && workingActor.heroId === 'aether_lancer') applyTargetStatus('weak', 1);
+      if (workingActor.heroId === 'runefist_ascetic') applyTargetStatus('vulnerable', 1);
+      if (workingActor.heroId === 'cinder_apostate') applyTargetStatus('blaze', 1);
+      if (workingActor.heroId === 'blight_astrologer') applyTargetStatus('blight', 1, 3);
+      if (isCrit && workingActor.heroId === 'gilded_cutthroat') {
         if (weaponScripts.weaponId === 'throwing_daggers') applyTargetStatus('bleed', 1);
         else if (weaponScripts.weaponId === 'wand') applyTargetStatus('blaze', 1);
       }
-      if (isCrit && workingActor.classId === 'bloodforged_ravager') applyTargetStatus('slow', 1);
+      if (isCrit && workingActor.heroId === 'bloodforged_ravager') applyTargetStatus('slow', 1);
       if (snappedAxiomCollapse) applyTargetStatus('sunder', 1);
 
       for (const spec of rollSigilStrikeStatuses(workingActor, isCrit, isHeresy, rng)) {

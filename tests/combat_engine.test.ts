@@ -15,10 +15,10 @@ import { canTransition } from '../src/core/combat/fsm.ts';
 import { applyStatus, hasStatus } from '../src/core/combat/statuses.ts';
 import type { ActionScript } from '../src/core/timing/action_schema.ts';
 import {
-  ALL_CLASS_IDS,
+  ALL_HERO_IDS,
   CRIT_BUFF_IDS,
   type BattleState,
-  type ClassId,
+  type HeroId,
   type EnemyMove,
   type WeaponSlotConfig,
 } from '../src/core/types.ts';
@@ -68,7 +68,7 @@ describe('Combat engine dispatch, Impact Gates, Stage 2 seams, and Last Rites', 
       id: 'hero',
       name: 'Vagrant',
       role: 'HERO',
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       maxHp: 120,
       atk: 30,
       def: 12,
@@ -367,7 +367,7 @@ describe('Combat engine dispatch, Impact Gates, Stage 2 seams, and Last Rites', 
       id: 'vj',
       name: 'Vengeful Justiciar',
       role: 'HERO',
-      classId: 'vengeful_justiciar',
+      heroId: 'vengeful_justiciar',
       maxHp: 100,
       hp: 40,
       atk: 24,
@@ -424,14 +424,14 @@ describe('fast-check combat fuzzing & 1,000-turn < 1ms median benchmark', () => 
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 0x7fffffff }),
-        fc.constantFrom<ClassId>(...ALL_CLASS_IDS),
+        fc.constantFrom<HeroId>(...ALL_HERO_IDS),
         fc.array(fc.integer({ min: 0, max: 4 }), { minLength: 8, maxLength: 24 }),
-        (seed, classId, choices) => {
+        (seed, heroId, choices) => {
           const hero = createCombatant({
             id: 'hero',
             name: 'Heretic',
             role: 'HERO',
-            classId,
+            heroId,
             maxHp: 130,
             atk: 26,
             def: 12,
@@ -529,7 +529,7 @@ describe('fast-check combat fuzzing & 1,000-turn < 1ms median benchmark', () => 
       id: 'bench_hero',
       name: 'Ravager',
       role: 'HERO',
-      classId: 'spellblade_heretic',
+      heroId: 'spellblade_heretic',
       maxHp: 50000,
       atk: 24,
       def: 14,

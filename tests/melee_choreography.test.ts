@@ -347,7 +347,7 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
 
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const pools = createRenderPools();
-    const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'axe_2h', holsterWeapon: 'sword' });
+    const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'axe', holsterWeapon: 'sword' });
 
     choreo.playEquipSwap('gauntlets', true);
     let sawGauntletBurst = false;
@@ -357,12 +357,12 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
 
     expect(sawGauntletBurst).toBe(true);
     expect(choreo.getAttackerWeapon()).toBe('gauntlets');
-    expect(choreo.getHolsterWeapon()).toBe('axe_2h');
+    expect(choreo.getHolsterWeapon()).toBe('axe');
     expect(choreo.isEquipSwapRunning()).toBe(false);
 
-    choreo.playEquipSwap('axe_2h', true);
+    choreo.playEquipSwap('axe', true);
     stepChoreographer(clock, choreo, 340, 10, { now: 2000 });
-    expect(choreo.getAttackerWeapon()).toBe('axe_2h');
+    expect(choreo.getAttackerWeapon()).toBe('axe');
     expect(choreo.getHolsterWeapon()).toBeNull();
   });
 

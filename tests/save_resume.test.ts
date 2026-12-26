@@ -56,7 +56,7 @@ describe('Lossless Save & Quit round-trip and lockedProblemSeed anti-exploit res
     expect(deserializeOwnedSigils('invalid')).toEqual({});
 
     const built = buildHeroFromLoadout({
-      classId: 'void_architect',
+      heroId: 'void_architect',
       ownedSigils,
       relicIds: ['oracles_halting_seal', 'crown_of_stolen_hours'],
       edictIds: ['trial_of_chains', 'fractured_scales'],
@@ -225,7 +225,7 @@ describe('Lossless Save & Quit round-trip and lockedProblemSeed anti-exploit res
 
   it('prevents Save & Quit save-scumming across repeated reloads, Reroll, and Halting Seal while giving a fresh solve clock', async () => {
     const built = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_grimoire_1: 1 },
       relicIds: ['oracles_halting_seal'],
       edictIds: [],
@@ -314,7 +314,7 @@ describe('Lossless Save & Quit round-trip and lockedProblemSeed anti-exploit res
 
   it('serializes maxGuardStacks losslessly (incl. Edict of Titans) and cross-checks sigilIds vs ownedSigils cardinality in isValidActiveRunRecord', async () => {
     const built = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { iron_edge: 2, whetstone: 1 },
       relicIds: [],
       edictIds: ['edict_of_titans'],

@@ -325,7 +325,7 @@ export function resolveLegacyPhaseStyle(
   hitIndex: number,
   phaseProgress = 1,
 ): LegacyPhaseStyle {
-  const isTwoHandLocked = weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe_2h';
+  const isTwoHandLocked = weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe';
   if (phase === 'windup') {
     return { perspectiveState: defaultPerspectiveFor(weaponId), weaponAngleRad: isTwoHandLocked ? 0 : -0.78 * phaseProgress };
   }
@@ -337,7 +337,7 @@ export function resolveLegacyPhaseStyle(
     return { perspectiveState: persp, weaponAngleRad: 0.65 };
   }
   if (phase === 'glint') {
-    const persp: WeaponPerspectiveState = weaponId === 'greatsword' || weaponId === 'axe_2h' ? 'overhead_hoist' : defaultPerspectiveFor(weaponId);
+    const persp: WeaponPerspectiveState = weaponId === 'greatsword' || weaponId === 'axe' ? 'overhead_hoist' : defaultPerspectiveFor(weaponId);
     return { perspectiveState: persp, weaponAngleRad: weaponId === 'sword' ? -0.82 : 0 };
   }
   if (phase === 'backlash') {

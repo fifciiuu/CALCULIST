@@ -1,5 +1,5 @@
 ---
-name: Mathinik v2
+name: CALCULIST
 description: 32-bit dark-fantasy medieval pixel RPG where solving math is forbidden magic and combat.
 colors:
   obsidian-void: "#0b0a10"
@@ -108,13 +108,13 @@ components:
     height: "48px"
 ---
 
-# Design System: Mathinik v2
+# Design System: CALCULIST
 
 ## Overview
 
 **Creative North Star: "The Heretic's Reliquary"**
 
-Mathinik v2 inhabits a high-contrast 32-bit dark-fantasy medieval world shaped by the crisp silhouette clarity of *Dead Cells* and the austere liturgical ironwork of *Blasphemous*. Every pixel, panel bevel, and combat flash reads like wrought iron, blackened stone, tarnished brass, and forbidden candlelight rather than modern web chrome. The interface serves combat tension: equations cut through the dark with razor-sharp monospace contrast while the `480x270` integer-scaled arena remains the uncontested stage.
+CALCULIST inhabits a high-contrast 32-bit dark-fantasy medieval world shaped by the crisp silhouette clarity of *Dead Cells* and the austere liturgical ironwork of *Blasphemous*. Every pixel, panel bevel, and combat flash reads like wrought iron, blackened stone, tarnished brass, and forbidden candlelight rather than modern web chrome. The interface serves combat tension: equations cut through the dark with razor-sharp monospace contrast while the `480x270` integer-scaled arena remains the uncontested stage.
 
 All rounded SaaS conventions are explicitly rejected: no soft border-radii on structural cards or buttons, no glassmorphic blur cards, no pastel gradients, no floating hover tooltip bubbles, and no raw Unicode emojis. Visual polish comes from pixel-exact geometry, stepped iron bevels, crisp `1px` dark-ink contours, quantized light blooms, and weighted mechanical transitions.
 
@@ -172,7 +172,7 @@ A dark catacomb stone foundation punctuated by liturgical gold, fresh crimson, a
 ### Hierarchy
 - **Display** (`Silkscreen` 700, `2rem`, line-height `1.15`, tracking `0.04em`): Title screen, Boss nameplates, and Debrief outcomes.
 - **Headline** (`Silkscreen` 700, `1.25rem`, line-height `1.2`, tracking `0.03em`): Page headers, modal titles, and Codex section banners.
-- **Title** (`Pixelify Sans` 700, `1.125rem`, line-height `1.25`, tracking `0.02em`): Class names, Sigil titles, and Pursuer entries.
+- **Title** (`Pixelify Sans` 700, `1.125rem`, line-height `1.25`, tracking `0.02em`): Hero names, Sigil titles, and Pursuer entries.
 - **Body** (`Pixelify Sans` 400, `0.9375rem`, line-height `1.4`, tracking `0.01em`): Passive rules, lore passages, and modal descriptions.
 - **Label** (`Silkscreen` 400, `0.75rem`, line-height `1.2`, tracking `0.04em`): Buttons, status pills, realm tags, and bit-width badges (`4-BIT`, `8-BIT`, `HEX`).
 - **Numeric** (`JetBrains Mono` 700, `1.5rem`, line-height `1.1`, tracking `0.02em`, slashed `0`): Active combat equation, countdown fuse, damage readouts, and input deck.
@@ -186,13 +186,13 @@ A dark catacomb stone foundation punctuated by liturgical gold, fresh crimson, a
   - **Calibrated Landscape Mobile (`844x390`):** Strict 2-column combat cockpit—left `62%` houses the fixed-aspect `480x270` arena canvas, slim HUD, and equation strip; right `38%` houses the full-height adaptive numpad with `Skip` and `Reroll` pinned at opposite ends (`>= 48x48px` targets).
 - **Spacing Rhythm:** `4px` pixel-grid base (`xs: 4px`, `sm: 8px`, `md: 12px`, `lg: 16px`, `xl: 24px`).
 - **Pre-Run Briefing (3-Step Zero-Prose Wizard):**
-  - *Step 1 — Class:* Filter tabs (`ALL`, `MELEE`, `RANGED`, `HYBRID`) over slim compact rows (`40x40` portrait, name, weapon icon, damage pip) paired with a live `480x270` torchlit pedestal (`150ms`-cooldown clickable poke, alternating Weapon A/B on Hybrids), Signature Passive rule, and `2x3` stat bars. Unowned Shop Hybrids render as dimmed locked rows (`UNLOCK IN SHOP` badge, previewable on the pedestal with poke disabled and without overriding the equipped owned class).
+  - *Step 1 — Hero:* Filter tabs (`ALL`, `MELEE`, `RANGED`, `HYBRID`) over slim compact rows (`40x40` portrait, name, weapon icon, damage pip) paired with a live `480x270` torchlit pedestal (`150ms`-cooldown clickable poke, alternating Weapon A/B on Hybrids), Signature Passive rule, and `2x3` stat bars. Unowned Shop Hybrids render as dimmed locked rows (`UNLOCK IN SHOP` badge, previewable on the pedestal with poke disabled and without overriding the equipped owned hero).
   - *Step 2 — Realm & Difficulty:* Side-by-side `OVERWORLD` and `NETHERCORE` cards featuring full animated 32-bit pixelated thumbnails driven by `biome_renderer.ts` via `MasterClock` (animating on hover and while selected, honoring `Particles` and `prefers-reduced-motion`), plus four Difficulty cards and one static `Enemy Stats 1.0x` note — zero prose descriptions and zero equation preview box.
   - *Step 3 — Edicts & Launch:* Scoped tabs (`ALL`, `GENERAL`, active realm) showing strictly General + active-realm Edicts as wax-seal toggles with `+10% RG` badge, green `Edict Upside` (`#5cd68d`) **vertically stacked double arrowheads** (two stacked upward arrowheads as inline pixel SVG) for the upside line, and red `Ember Crimson` (`#d93b48`) **vertically stacked double arrowheads** (two stacked downward arrowheads as inline pixel SVG) for the challenge line. `BEGIN ESCAPE` sits strictly on Step 3.
 
 ## Elevation & Depth
 
-Mathinik v2 uses **stepped pixel bevels and flat tonal stone layering** rather than blurred CSS drop shadows. Depth is communicated through crisp `2px` pixel border steps: light steel highlight (`#47405c`) on top/left inner edges, dark obsidian ink (`#08070d`) on outer edges and bottom/right ledges, and hard `0 4px 0 #08070d` mechanical press offsets.
+CALCULIST uses **stepped pixel bevels and flat tonal stone layering** rather than blurred CSS drop shadows. Depth is communicated through crisp `2px` pixel border steps: light steel highlight (`#47405c`) on top/left inner edges, dark obsidian ink (`#08070d`) on outer edges and bottom/right ledges, and hard `0 4px 0 #08070d` mechanical press offsets.
 
 ### Shadow Vocabulary
 - **Stepped Bevel Frame** (`inset 2px 2px 0 #47405c, inset -2px -2px 0 #08070d, 0 0 0 2px #08070d`): Standard stone/iron panel, card, and modal container.

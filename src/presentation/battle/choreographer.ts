@@ -156,7 +156,7 @@ export class BattleChoreographer {
   setFloorY(floorY: number): void { this.attackerRig.setFloorY(floorY); this.defenderRig.setFloorY(floorY); }
   setDefenderArchetype(archetypeId: SkeletonArchetypeId): void {
     this.defenderRig.setArchetypeId(archetypeId);
-    this.defenderWeapon = archetypeId === 'Humanoid' ? 'sword' : archetypeId === 'HeavyBrute' ? 'axe_2h' : null;
+    this.defenderWeapon = archetypeId === 'Humanoid' ? 'sword' : archetypeId === 'HeavyBrute' ? 'axe' : null;
     this.resetCombatState();
   }
   setLanePreset(preset: LanePreset): void {

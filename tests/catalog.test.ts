@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALL_CLASS_IDS,
+  ALL_HERO_IDS,
   ALL_STATUS_IDS,
   RELIC_IDS,
   WEAPON_IDS,
@@ -17,12 +17,12 @@ import {
   getStairVectorForRealm,
 } from '../src/data/biomes.ts';
 import {
-  ALL_CLASSES,
-  BASE_CLASSES,
-  CLASSES_BY_ID,
-  HYBRID_CLASSES,
-  buildClassWeaponSlots,
-} from '../src/data/classes.ts';
+  ALL_HEROES,
+  BASE_HEROES,
+  HEROES_BY_ID,
+  HYBRID_HEROES,
+  buildHeroWeaponSlots,
+} from '../src/data/heroes.ts';
 import { EDICTS, EDICTS_BY_ID } from '../src/data/edicts.ts';
 import {
   ALL_MOVE_PRIMITIVES,
@@ -52,11 +52,11 @@ import {
 } from '../src/data/weapons.ts';
 
 describe('catalog numeric parity against docs/CATALOG_NUMBERS.md', () => {
-  it('matches all 15 playable classes (10 Base + 5 Shop Hybrids) 1:1', () => {
-    expect(BASE_CLASSES).toHaveLength(10);
-    expect(HYBRID_CLASSES).toHaveLength(5);
-    expect(ALL_CLASSES).toHaveLength(15);
-    expect(ALL_CLASSES.map((c) => c.id)).toEqual([...ALL_CLASS_IDS]);
+  it('matches all 15 playable heroes (10 Base + 5 Shop Hybrids) 1:1', () => {
+    expect(BASE_HEROES).toHaveLength(10);
+    expect(HYBRID_HEROES).toHaveLength(5);
+    expect(ALL_HEROES).toHaveLength(15);
+    expect(ALL_HEROES.map((c) => c.id)).toEqual([...ALL_HERO_IDS]);
 
     const expectedStats: Record<
       string,
@@ -79,23 +79,23 @@ describe('catalog numeric parity against docs/CATALOG_NUMBERS.md', () => {
       void_architect: [1500, 102, 23, 106, 10, 12, 6],
     };
 
-    for (const cls of ALL_CLASSES) {
-      const exp = expectedStats[cls.id]!;
+    for (const heroDef of ALL_HEROES) {
+      const exp = expectedStats[heroDef.id]!;
       expect([
-        cls.costRg,
-        cls.stats.hp,
-        cls.stats.atk,
-        cls.stats.spd,
-        cls.stats.def,
-        cls.stats.res,
-        cls.stats.pen,
+        heroDef.costRg,
+        heroDef.stats.hp,
+        heroDef.stats.atk,
+        heroDef.stats.spd,
+        heroDef.stats.def,
+        heroDef.stats.res,
+        heroDef.stats.pen,
       ]).toEqual([...exp]);
-      expect(cls.weapons).toHaveLength(cls.tier === 'BASE' ? 1 : 2);
-      expect(buildClassWeaponSlots(cls)).toHaveLength(cls.weapons.length);
+      expect(heroDef.weapons).toHaveLength(heroDef.tier === 'BASE' ? 1 : 2);
+      expect(buildHeroWeaponSlots(heroDef)).toHaveLength(heroDef.weapons.length);
     }
 
-    expect(CLASSES_BY_ID.runefist_ascetic.weapons[0]?.weaponId).toBe('gauntlets');
-    expect(CLASSES_BY_ID.bloodforged_ravager.weapons[1]?.weaponId).toBe('gauntlets');
+    expect(HEROES_BY_ID.runefist_ascetic.weapons[0]?.weaponId).toBe('gauntlets');
+    expect(HEROES_BY_ID.bloodforged_ravager.weapons[1]?.weaponId).toBe('gauntlets');
   });
 
   it('validates all 10 weapons (5 Melee incl. Gauntlets + 5 Ranged) and every .act ActionScript registry', () => {

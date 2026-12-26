@@ -241,7 +241,7 @@ export function rasterizeSwordState(
 }
 
 // Bearded executioner's axe head reduced ~38% vs bulky club-axe with crescent edge & rear spike
-export function rasterizeAxe2HState(
+export function rasterizeAxeState(
   angleRad: number,
   state: WeaponPerspectiveState,
   gripLenPx = 11,
@@ -360,7 +360,7 @@ export function getWeaponTipWorld(
       ? state === 'thrust_lunge' ? 50 : 45
       : weaponId === 'greatsword'
         ? state === 'horizontal_forehand' ? 36 : 41
-        : weaponId === 'axe_2h'
+        : weaponId === 'axe'
           ? 25
           : weaponId === 'sword'
             ? state === 'horizontal_forehand' || state === 'horizontal_backhand'

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import {
   ACTIVE_RUN_STORE,
-  BASE_CLASS_IDS,
+  BASE_HERO_IDS,
   CURRENT_RECORD_KEY,
   DB_NAME,
   PROFILE_STORE,
@@ -178,7 +178,7 @@ function createSampleActiveRun(
     savedAtMs: 1_700_000_000_000,
     realm: 'OVERWORLD',
     difficulty: 'MEDIUM',
-    classId: 'vagrant_bladesman',
+    heroId: 'vagrant_bladesman',
     edictIds: ['trial_of_chains'],
     wave: 5,
     isEndless: false,
@@ -327,7 +327,7 @@ function createSampleActiveRun(
 }
 
 describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback', () => {
-  it('initializes mathinik_v2_db v1 with sibling profile and activeRun stores and exact defaults', async () => {
+  it('initializes calculist_db v1 with sibling profile and activeRun stores and exact defaults', async () => {
     const { factory, databases } = createMockIdbFactory();
     const service = new SaveService({ idbFactory: factory });
 
@@ -349,15 +349,15 @@ describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback'
     expect(profile.schemaVersion).toBe(1);
     expect(profile.username).toBe('Heretic');
     expect(profile.runicGold).toBe(0);
-    expect(profile.unlockedClassIds).toEqual([...BASE_CLASS_IDS]);
-    expect(profile.unlockedClassIds).toHaveLength(10);
+    expect(profile.unlockedHeroIds).toEqual([...BASE_HERO_IDS]);
+    expect(profile.unlockedHeroIds).toHaveLength(10);
     expect(profile.seenIntroOverworld).toBe(false);
     expect(profile.seenIntroNethercore).toBe(false);
     expect(profile.seenBossIntros).toEqual({});
     expect(profile.encounteredEnemies).toEqual([]);
     expect(profile.vanquishedEnemies).toEqual([]);
     expect(profile.lastLoadout).toEqual({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       realm: 'OVERWORLD',
       difficulty: 'MEDIUM',
       edictIds: [],
@@ -375,7 +375,7 @@ describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback'
 
     const profile = await serviceA.loadProfile();
     profile.runicGold = 640;
-    profile.unlockedClassIds.push('spellblade_heretic');
+    profile.unlockedHeroIds.push('spellblade_heretic');
     profile.seenIntroOverworld = true;
     profile.seenBossIntros['warden_malakor'] = true;
     profile.encounteredEnemies.push('warden_malakor');
@@ -399,7 +399,7 @@ describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback'
     const reloadedRun = await serviceB.loadActiveRun();
 
     expect(reloadedProfile.runicGold).toBe(640);
-    expect(reloadedProfile.unlockedClassIds).toContain('spellblade_heretic');
+    expect(reloadedProfile.unlockedHeroIds).toContain('spellblade_heretic');
     expect(reloadedProfile.settings.screenShake).toBe(false);
     expect(reloadedRun).toEqual(waveDraftRun);
 
@@ -500,7 +500,7 @@ describe('SaveService — IndexedDB Schema, Corruption Backup & Memory Fallback'
     expect(status.fallbackReason).toContain('Private browsing blocked IndexedDB');
 
     const p = await blockedService.loadProfile();
-    expect(p.unlockedClassIds).toHaveLength(10);
+    expect(p.unlockedHeroIds).toHaveLength(10);
   });
 
   it('rejects invalid profile and activeRun mutations via schema validators (fast-check fuzz)', () => {

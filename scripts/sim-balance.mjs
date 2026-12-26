@@ -16,14 +16,14 @@ import {
   redrawSigilDraft,
   rollSigilDraft,
 } from '../src/core/progression/sigil_draft.ts';
-import { ALL_CLASSES } from '../src/data/classes.ts';
+import { ALL_HEROES } from '../src/data/heroes.ts';
 import {
   createWaveEnemyStub,
   getEnemyRankForWave,
 } from '../src/data/enemies/scaling_curves.ts';
 import { COVENANT_SETS_BY_ID } from '../src/data/sigils.ts';
 
-const DEFAULT_RUNS_PER_CLASS = 30;
+const DEFAULT_RUNS_PER_HERO = 30;
 const MAX_TURNS_PER_WAVE = 160;
 const REALM = 'OVERWORLD';
 const DIFFICULTY = 'MEDIUM';
@@ -34,9 +34,9 @@ const SOLVE_LOGIT_SIGMA = 1.8264;
 
 function parseRunsArg() {
   const arg = process.argv.find((a) => a.startsWith('--runs='));
-  if (!arg) return DEFAULT_RUNS_PER_CLASS;
+  if (!arg) return DEFAULT_RUNS_PER_HERO;
   const parsed = Number.parseInt(arg.slice('--runs='.length), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_RUNS_PER_CLASS;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_RUNS_PER_HERO;
 }
 
 function sampleStandardNormal(rng) {
@@ -220,14 +220,14 @@ function getStageBucket(wave) {
   return 's3';
 }
 
-function simulateRunForClass(classDef, seed, telemetry) {
+function simulateRunForHero(heroDef, seed, telemetry) {
   const runRng = new SeededRng(seed);
   let ownedSigils = {};
   let remainingRedraws = BASE_REDRAWS_PER_RUN;
   let verbs = createInitialRunVerbs();
 
   const initialHero = buildHeroFromLoadout({
-    classId: classDef.id,
+    heroId: heroDef.id,
     ownedSigils: {},
     relicIds: [],
     edictIds: [],
@@ -472,7 +472,7 @@ function pad(str, width, right = false) {
 }
 
 function main() {
-  const runsPerClass = parseRunsArg();
+  const runsPerHero = parseRunsArg();
   const rows = [];
   const allRegular = [];
   const allS1Tot = [];
@@ -490,8 +490,8 @@ function main() {
     verdicts: { CRIT: 0, NORMAL: 0, GRAZE: 0, WHIFF: 0, BACKLASH: 0 },
   };
 
-  for (let cIdx = 0; cIdx < ALL_CLASSES.length; cIdx += 1) {
-    const cls = ALL_CLASSES[cIdx];
+  for (let hIdx = 0; hIdx < ALL_HEROES.length; hIdx += 1) {
+    const heroDef = ALL_HEROES[hIdx];
     let wins = 0;
     const waves = [];
     const reg = [];
@@ -505,9 +505,9 @@ function main() {
     const cha = [];
     const pin = [];
 
-    for (let r = 0; r < runsPerClass; r += 1) {
-      const seed = (0x20260001 + cIdx * 9973 + r * 7919) >>> 0;
-      const result = simulateRunForClass(cls, seed, telemetry);
+    for (let r = 0; r < runsPerHero; r += 1) {
+      const seed = (0x20260001 + hIdx * 9973 + r * 7919) >>> 0;
+      const result = simulateRunForHero(heroDef, seed, telemetry);
       if (result.wonRun) wins += 1;
       waves.push(result.highestWaveCleared);
       reg.push(...result.turnsByRank.REGULAR);
@@ -535,9 +535,9 @@ function main() {
 
     const milestoneTurns = [...tit, ...cha, ...pin];
     rows.push({
-      name: cls.name,
-      tier: cls.tier,
-      winRate: (wins / runsPerClass) * 100,
+      name: heroDef.name,
+      tier: heroDef.tier,
+      winRate: (wins / runsPerHero) * 100,
       avgWave: mean(waves),
       s1Pair: fmtPair(s1Tot, s1Ply),
       s2Pair: fmtPair(s2Tot, s2Ply),
@@ -562,11 +562,11 @@ function main() {
   const sep =
     '----------------------------------------------------------------------------------------------------------------------------------';
   console.log(
-    `\n[sim:balance] Honest Continuous Medium Bot (obs ${fmt(accPct, 1)}% acc: ${fmt(critShare, 1)}% Crit / ${fmt(normShare, 1)}% Normal / ${fmt(grazeShare, 1)}% Graze) | ${runsPerClass} runs/class | 15 classes | Rerolls: ${telemetry.rerollsUsed}, Skips: ${telemetry.skipsUsed}`,
+    `\n[sim:balance] Honest Continuous Medium Bot (obs ${fmt(accPct, 1)}% acc: ${fmt(critShare, 1)}% Crit / ${fmt(normShare, 1)}% Normal / ${fmt(grazeShare, 1)}% Graze) | ${runsPerHero} runs/hero | 15 heroes | Rerolls: ${telemetry.rerollsUsed}, Skips: ${telemetry.skipsUsed}`,
   );
   console.log(sep);
   console.log(
-    `${pad('Class', 22)} | ${pad('Tier', 6)} | ${pad('Win%', 6, true)} | ${pad('Wave', 5, true)} | ${pad('S1(T/P)', 9, true)} | ${pad('S2(T/P)', 9, true)} | ${pad('S3(T/P)', 9, true)} | ${pad('Reg', 5, true)} | ${pad('Titan', 6, true)} | ${pad('Champ', 6, true)} | ${pad('Pinn', 6, true)} | ${pad('Mile', 6, true)}`,
+    `${pad('Hero', 22)} | ${pad('Tier', 6)} | ${pad('Win%', 6, true)} | ${pad('Wave', 5, true)} | ${pad('S1(T/P)', 9, true)} | ${pad('S2(T/P)', 9, true)} | ${pad('S3(T/P)', 9, true)} | ${pad('Reg', 5, true)} | ${pad('Titan', 6, true)} | ${pad('Champ', 6, true)} | ${pad('Pinn', 6, true)} | ${pad('Mile', 6, true)}`,
   );
   console.log(sep);
 

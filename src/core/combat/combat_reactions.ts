@@ -224,7 +224,7 @@ export function resolveHybridWeaponSwap(
     switchedWeaponThisTurn: switched,
   };
 
-  if (switched && updated.classId === 'spellblade_heretic') {
+  if (switched && updated.heroId === 'spellblade_heretic') {
     updated =
       fromSlot === 0 && toSlot === 1
         ? applyShieldGain(updated, 4, edictIds).unit
@@ -416,20 +416,20 @@ export function computeHeroAdditiveBonus(
   if (problem.tags.isMod && edictIds.includes('deep_congruence')) sum += 0.25;
   if (elapsedSec <= 4.0 && edictIds.includes('fading_ink')) sum += 0.25;
 
-  if (actor.classId === 'flagellant_reaver' && actor.hp <= actor.maxHp * 0.35) sum += 0.3;
-  if (actor.classId === 'aether_lancer') {
+  if (actor.heroId === 'flagellant_reaver' && actor.hp <= actor.maxHp * 0.35) sum += 0.3;
+  if (actor.heroId === 'aether_lancer') {
     if (willUnitActNextAfterCurrentTurn(timelineCtx, actor.id, target.id) || target.chargingUltimate) {
       sum += 0.25;
     }
   }
-  if (actor.classId === 'cinder_apostate' && isCrit && hasStatus(target, 'blaze')) sum += 0.25;
+  if (actor.heroId === 'cinder_apostate' && isCrit && hasStatus(target, 'blaze')) sum += 0.25;
   if (
-    actor.classId === 'gallows_marksman' &&
+    actor.heroId === 'gallows_marksman' &&
     ((target.rank !== 'REGULAR' && target.rank !== 'HERO') || target.shield > 0)
   ) {
     sum += 0.25;
   }
-  if (actor.classId === 'spellblade_heretic' && actor.switchedWeaponThisTurn) sum += 0.15;
+  if (actor.heroId === 'spellblade_heretic' && actor.switchedWeaponThisTurn) sum += 0.15;
 
   return (
     sum +
@@ -461,7 +461,7 @@ export function resolvePlayerFailureTurn(
       quicksilverNextSolveBonus: false,
       rerolledThisTurn: false,
       momentumStacks:
-        actorBefore.classId === 'vagrant_bladesman'
+        actorBefore.heroId === 'vagrant_bladesman'
           ? Math.max(0, actorBefore.momentumStacks - 2)
           : actorBefore.momentumStacks,
     });
@@ -496,11 +496,11 @@ export function resolvePlayerFailureTurn(
     quicksilverNextSolveBonus: false,
     rerolledThisTurn: false,
     momentumStacks:
-      actorBefore.classId === 'vagrant_bladesman'
+      actorBefore.heroId === 'vagrant_bladesman'
         ? Math.max(0, actorBefore.momentumStacks - 2)
         : actorBefore.momentumStacks,
     axiomTriangles:
-      actorBefore.classId === 'void_architect' ? 0 : actorBefore.axiomTriangles,
+      actorBefore.heroId === 'void_architect' ? 0 : actorBefore.axiomTriangles,
   };
 
   const backlash = resolvePlayerBacklash(workingActor, edictIds);

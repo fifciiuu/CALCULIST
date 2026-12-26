@@ -66,7 +66,7 @@ function solveTurn(
 describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Execution', () => {
   it('wires Lantern (1, 2, 3, 3pc): +10 start Shield, +6 Crit Shield, +15% all Shield gains, +15% DMG ONLY while Shielded, cleanse 1 debuff on full-hit Shield absorb', () => {
     const p1 = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_lantern_1: 1 },
       relicIds: [],
       edictIds: [],
@@ -74,7 +74,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(p1.shield).toBe(10);
 
     const p13 = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_lantern_1: 1, covenant_lantern_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -83,7 +83,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(applyShieldGain(p13, 20).gained).toBe(23);
 
     const fullLantern = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_lantern_1: 1, covenant_lantern_2: 1, covenant_lantern_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -116,9 +116,9 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
   });
 
   it('wires Quicksilver (1, 2, 3, 3pc): +8 SPD, +1 Crit Agility, +5% Dodge cap (0.55->0.60, zero flat dodge) & +10 Tempo delay, 3pc Dodge +15% Tempo advance + next solve +25% DMG', () => {
-    const base = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const base = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     const fullQs = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_quicksilver_1: 1, covenant_quicksilver_2: 1, covenant_quicksilver_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -158,9 +158,9 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
   });
 
   it('wires Leech (1, 2, 3, 3pc): +5% clean lifesteal, +12 Max HP & +6 wave-clear heal, +8% Crit lifesteal, 3pc 100% overheal -> Shield up to cap', () => {
-    const base = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] });
+    const base = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] });
     const fullLeech = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_leech_1: 1, covenant_leech_2: 1, covenant_leech_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -193,9 +193,9 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
   });
 
   it('wires Axiom (1, 2, 3, 3pc) and Crucible (1, 2, 3, 3pc) with exact streak & HP thresholds', () => {
-    const base = buildHeroFromLoadout({ classId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
+    const base = buildHeroFromLoadout({ heroId: 'vagrant_bladesman', ownedSigils: {}, relicIds: [], edictIds: [] }).combatant;
     const fullAxiom = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_axiom_1: 1, covenant_axiom_2: 1, covenant_axiom_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -217,7 +217,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(afterWhiff.player.cleanSolveStreak).toBe(0);
 
     const fullCrucible = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_crucible_1: 1, covenant_crucible_2: 1, covenant_crucible_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -259,7 +259,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
 
   it('wires Eclipse (1, 2, 3, 3pc) and Grimoire (1, 2, 3, 3pc) completely', () => {
     const fullEclipse = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_eclipse_1: 1, covenant_eclipse_2: 1, covenant_eclipse_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -300,7 +300,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(refilled.skips).toBe(1);
 
     const grimoireHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: owned,
       relicIds: [],
       edictIds: [],
@@ -334,7 +334,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
 
   it('wires separate per-DoT Covenant masteries (Inferno, Flayer, Apothecary, Plaguebearer) without leaking stack caps across DoTs', () => {
     const infernoHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_inferno_1: 1, covenant_inferno_2: 1, covenant_inferno_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -358,13 +358,13 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(hasStatus(critInf.enemy, 'blaze')).toBe(true);
 
     const flayerPhys = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_flayer_1: 1, covenant_flayer_2: 1, covenant_flayer_3: 1 },
       relicIds: [],
       edictIds: [],
     }).combatant;
     const flayerMagic = buildHeroFromLoadout({
-      classId: 'aether_lancer',
+      heroId: 'aether_lancer',
       ownedSigils: { covenant_flayer_1: 1, covenant_flayer_2: 1, covenant_flayer_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -379,7 +379,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     );
 
     const apothHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_apothecary_1: 1, covenant_apothecary_2: 1, covenant_apothecary_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -390,7 +390,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
     expect(apothTick.unit.statuses.find((s) => s.id === 'weak')?.remainingTurns).toBe(2);
 
     const plagueHero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { covenant_plaguebearer_1: 1, covenant_plaguebearer_2: 1, covenant_plaguebearer_3: 1 },
       relicIds: [],
       edictIds: [],
@@ -406,7 +406,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
 
   it('wires Hourglass (1, 2, 3, 3pc): 30% Crit Slow, +10 Crit Tempo delay, 25% Heresy Stun, +20% DMG vs Slow, +25% Tempo advance on Guard Break or Torpor', () => {
     const hgHero = buildHeroFromLoadout({
-      classId: 'sanguine_scribe',
+      heroId: 'sanguine_scribe',
       ownedSigils: {
         covenant_hourglass_1: 1,
         covenant_hourglass_2: 1,
@@ -464,7 +464,7 @@ describe('All 12 Covenants (36 Pieces & 12 3-Piece Set Bonuses) Runtime Executio
 
   it('persists cleanSolveStreak across waves (Axiom 3pc & Sanctum of Gold), breaks on WHIFF, and clears invulnerableTurns & stale resolutions on wave transition', () => {
     const hero = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: {
         covenant_axiom_1: 1,
         covenant_axiom_2: 1,

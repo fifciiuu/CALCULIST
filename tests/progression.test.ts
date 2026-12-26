@@ -15,7 +15,7 @@ import {
   computeEndlessSawtoothScaling,
   computeRoundClearHeal,
   computeWaveRunicGoldPayout,
-  purchaseHybridClass,
+  purchaseHybridHero,
   resolveMilestoneRelicDrop,
 } from '../src/core/progression/economy.ts';
 import {
@@ -181,7 +181,7 @@ describe('sigil_draft progression rules', () => {
     expect(isSigilEligible(lastRites, { last_rites: 2 }, false)).toBe(false);
 
     const heroStack2 = buildHeroFromLoadout({
-      classId: 'vagrant_bladesman',
+      heroId: 'vagrant_bladesman',
       ownedSigils: { last_rites: 2 },
       relicIds: [],
       edictIds: [],
@@ -209,7 +209,7 @@ describe('sigil_draft progression rules', () => {
   it('resyncs mid-run hero stats, Covenants, pickup heals, and Last Rites via canonical syncHeroWithOwnedSigils and applySigilPickupToCombatant', () => {
     const startHero = {
       ...buildHeroFromLoadout({
-        classId: 'vagrant_bladesman',
+        heroId: 'vagrant_bladesman',
         ownedSigils: {},
         relicIds: ['iron_pendulum'],
         edictIds: ['blood_tithe'],
@@ -386,35 +386,35 @@ describe('economy progression rules', () => {
   });
 
   it('handles Shop Hybrid purchases (350-1,500 RG) cleanly', () => {
-    const baseReject = purchaseHybridClass({
-      classId: 'vagrant_bladesman',
+    const baseReject = purchaseHybridHero({
+      heroId: 'vagrant_bladesman',
       currentGold: 2000,
-      unlockedClassIds: ['vagrant_bladesman'],
+      unlockedHeroIds: ['vagrant_bladesman'],
     });
     expect(baseReject.status).toBe('NOT_A_SHOP_HYBRID');
 
-    const poor = purchaseHybridClass({
-      classId: 'void_architect',
+    const poor = purchaseHybridHero({
+      heroId: 'void_architect',
       currentGold: 1499,
-      unlockedClassIds: ['vagrant_bladesman'],
+      unlockedHeroIds: ['vagrant_bladesman'],
     });
     expect(poor.status).toBe('INSUFFICIENT_GOLD');
     expect(poor.remainingGold).toBe(1499);
 
-    const bought = purchaseHybridClass({
-      classId: 'void_architect',
+    const bought = purchaseHybridHero({
+      heroId: 'void_architect',
       currentGold: 1500,
-      unlockedClassIds: ['vagrant_bladesman'],
+      unlockedHeroIds: ['vagrant_bladesman'],
     });
     expect(bought.status).toBe('PURCHASED');
     expect(bought.costRg).toBe(1500);
     expect(bought.remainingGold).toBe(0);
-    expect(bought.unlockedClassIds).toContain('void_architect');
+    expect(bought.unlockedHeroIds).toContain('void_architect');
 
-    const dup = purchaseHybridClass({
-      classId: 'void_architect',
+    const dup = purchaseHybridHero({
+      heroId: 'void_architect',
       currentGold: 2000,
-      unlockedClassIds: bought.unlockedClassIds,
+      unlockedHeroIds: bought.unlockedHeroIds,
     });
     expect(dup.status).toBe('ALREADY_UNLOCKED');
     expect(dup.remainingGold).toBe(2000);

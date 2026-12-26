@@ -17,7 +17,7 @@ const TEMPO_TIE_EPSILON = 1e-9;
 
 export function getEffectiveSpd(unit: Combatant): number {
   const momentumBonus =
-    unit.classId === 'vagrant_bladesman' ? unit.momentumStacks * 3 : 0;
+    unit.heroId === 'vagrant_bladesman' ? unit.momentumStacks * 3 : 0;
   const baseSpd = Math.max(1, unit.spd + momentumBonus);
   const hasteBonus = hasStatus(unit, 'haste') ? HASTE_SPD_BONUS : 0;
   const slowPenalty = SLOW_SPD_PER_STACK * getStatusStacks(unit, 'slow');

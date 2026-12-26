@@ -14,7 +14,7 @@ export {
 
 export const MELEE_WEAPON_IDS = [
   'sword',
-  'axe_2h',
+  'axe',
   'greatsword',
   'spear',
   'gauntlets',
@@ -57,7 +57,7 @@ const TAU = Math.PI * 2;
 export function isMeleeWeaponId(id: string): id is MeleeWeaponId {
   return (
     id === 'sword' ||
-    id === 'axe_2h' ||
+    id === 'axe' ||
     id === 'greatsword' ||
     id === 'spear' ||
     id === 'gauntlets'
@@ -88,7 +88,7 @@ export function evaluateMeleeStancePose(
     }, spec);
   }
 
-  if (weaponId === 'axe_2h') {
+  if (weaponId === 'axe') {
     return clampJointPose({
       ...base,
       pelvisDropPx: base.pelvisDropPx + (spec.isFloating ? 0 : 1.1),
@@ -187,7 +187,7 @@ export function evaluateMeleeActionPose(req: MeleePoseRequest): JointPose {
     if (req.weaponId === 'greatsword') {
       return p({ rootOffsetX: -3.8 * scale, pelvisDropPx: drop(3.2), torsoLeanRad: -0.14, headNodRad: 0.04, frontShoulderRad: 0.14, frontElbowFlexRad: 0.12, backShoulderRad: 0.2, backElbowFlexRad: 0.52, frontFootOffsetX: -spec.stanceSpreadPx - 2.8, backFootOffsetX: spec.stanceSpreadPx + 1.8, clothSwayBias: 1.85 });
     }
-    if (req.weaponId === 'axe_2h') {
+    if (req.weaponId === 'axe') {
       return p({ rootOffsetX: -3.6 * scale, pelvisDropPx: drop(3.0), torsoLeanRad: req.isCrit ? 0.18 : -0.26, frontShoulderRad: req.isCrit ? 0.18 : 1.88, frontElbowFlexRad: req.isCrit ? 0.42 : 0.72, backShoulderRad: req.isCrit ? 0.24 : 1.76, backElbowFlexRad: req.isCrit ? 0.65 : 1.82, clothSwayBias: 1.9 });
     }
     if (req.weaponId === 'spear') {
@@ -203,7 +203,7 @@ export function evaluateMeleeActionPose(req: MeleePoseRequest): JointPose {
     if (req.weaponId === 'greatsword') {
       return p({ rootOffsetX: -2.6 * scale, pelvisDropPx: drop(2.8), torsoLeanRad: -0.24, headNodRad: -0.1, frontShoulderRad: 1.98, frontElbowFlexRad: 0.85, backShoulderRad: 1.98, backElbowFlexRad: 1.85, frontFootOffsetX: -spec.stanceSpreadPx - 2.4, backFootOffsetX: spec.stanceSpreadPx + 2.2, clothSwayBias: 2.35 });
     }
-    if (req.weaponId === 'axe_2h') {
+    if (req.weaponId === 'axe') {
       return p({ rootOffsetX: -2.4 * scale, pelvisDropPx: drop(3.0), torsoLeanRad: -0.22, headNodRad: -0.08, frontShoulderRad: 1.98, frontElbowFlexRad: 0.56, backShoulderRad: 1.52, backElbowFlexRad: 2.3, clothSwayBias: 2.15 });
     }
     if (req.weaponId === 'gauntlets') {
@@ -222,7 +222,7 @@ export function evaluateMeleeActionPose(req: MeleePoseRequest): JointPose {
       const fin = req.isCrit && hitIdx >= 2;
       return p({ rootOffsetX: (fin ? 5.8 : backhand ? 4.0 : 4.6) * scale, pelvisDropPx: drop(fin ? 3.6 : 2.6), torsoLeanRad: backhand ? 0.14 : (fin ? 0.38 : 0.3), frontShoulderRad: (backhand ? (ft ? 0.56 : 0.68) : (ft ? 1.38 : 1.56)) - aimUp * 0.72, frontElbowFlexRad: backhand ? 0.72 : 0.08, backShoulderRad: backhand ? 0.22 : 0.24, backElbowFlexRad: backhand ? 0.36 : 0.78, clothSwayBias: -2.5 });
     }
-    if (req.weaponId === 'axe_2h') {
+    if (req.weaponId === 'axe') {
       if (req.isCrit && hitIdx === 0) {
         return p({ rootOffsetX: 4.6 * scale, pelvisDropPx: drop(2.0), torsoLeanRad: 0.14, frontShoulderRad: 1.84 - aimUp * 0.5, frontElbowFlexRad: 0.12, backShoulderRad: 0.86, backElbowFlexRad: 2.15, clothSwayBias: -2.2 });
       }
@@ -260,7 +260,7 @@ export function evaluateMeleeActionPose(req: MeleePoseRequest): JointPose {
     if (req.weaponId === 'greatsword') {
       return p({ rootOffsetX: 2.8 * scale, pelvisDropPx: drop(2.2), torsoLeanRad: 0.28, frontShoulderRad: 1.84 - aimUp * 0.15, frontElbowFlexRad: 0.08, backShoulderRad: 1.48, backElbowFlexRad: 2.38, clothSwayBias: -1.4 });
     }
-    if (req.weaponId === 'axe_2h') {
+    if (req.weaponId === 'axe') {
       return p({ rootOffsetX: 2.8 * scale, pelvisDropPx: drop(2.1), torsoLeanRad: 0.26, frontShoulderRad: 1.84 - aimUp * 0.15, frontElbowFlexRad: 0.08, backShoulderRad: 1.48, backElbowFlexRad: 2.38, clothSwayBias: -1.35 });
     }
     return p({ rootOffsetX: 2.8 * scale, pelvisDropPx: drop(2.0), torsoLeanRad: 0.22, frontShoulderRad: 1.24 - aimUp * 0.35, frontElbowFlexRad: 0.45, clothSwayBias: -1.35 });

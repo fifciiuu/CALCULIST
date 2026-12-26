@@ -1,4 +1,4 @@
-import { CLASSES_BY_ID } from '../../data/classes.ts';
+import { HEROES_BY_ID } from '../../data/heroes.ts';
 import {
   BLOOD_TITHE_EXTRA_RG_BONUS,
   EDICT_BASE_RG_BONUS,
@@ -13,7 +13,7 @@ import {
   type ScaledEnemyStats,
 } from '../../data/enemies/scaling_curves.ts';
 import { getRelicForMilestone, type RelicDefinition } from '../../data/relics.ts';
-import type { ClassId, RelicId } from '../combat/combat_types.ts';
+import type { HeroId, RelicId } from '../combat/combat_types.ts';
 import type { DifficultyId, EdictId, RealmId } from '../types.ts';
 
 export const DIFFICULTY_RG_MULTIPLIERS: Readonly<Record<DifficultyId, number>> = {
@@ -105,56 +105,56 @@ export type ShopPurchaseStatus =
 
 export interface ShopPurchaseResult {
   readonly status: ShopPurchaseStatus;
-  readonly classId: ClassId;
+  readonly heroId: HeroId;
   readonly costRg: number;
   readonly remainingGold: number;
-  readonly unlockedClassIds: readonly ClassId[];
+  readonly unlockedHeroIds: readonly HeroId[];
 }
 
-export function purchaseHybridClass(input: {
-  readonly classId: ClassId;
+export function purchaseHybridHero(input: {
+  readonly heroId: HeroId;
   readonly currentGold: number;
-  readonly unlockedClassIds: readonly ClassId[];
+  readonly unlockedHeroIds: readonly HeroId[];
 }): ShopPurchaseResult {
-  const classDef = CLASSES_BY_ID[input.classId];
+  const heroDef = HEROES_BY_ID[input.heroId];
   const safeGold = Math.max(0, Math.floor(input.currentGold));
 
-  if (classDef.tier !== 'HYBRID' || classDef.costRg <= 0) {
+  if (heroDef.tier !== 'HYBRID' || heroDef.costRg <= 0) {
     return {
       status: 'NOT_A_SHOP_HYBRID',
-      classId: input.classId,
+      heroId: input.heroId,
       costRg: 0,
       remainingGold: safeGold,
-      unlockedClassIds: [...input.unlockedClassIds],
+      unlockedHeroIds: [...input.unlockedHeroIds],
     };
   }
 
-  if (input.unlockedClassIds.includes(input.classId)) {
+  if (input.unlockedHeroIds.includes(input.heroId)) {
     return {
       status: 'ALREADY_UNLOCKED',
-      classId: input.classId,
-      costRg: classDef.costRg,
+      heroId: input.heroId,
+      costRg: heroDef.costRg,
       remainingGold: safeGold,
-      unlockedClassIds: [...input.unlockedClassIds],
+      unlockedHeroIds: [...input.unlockedHeroIds],
     };
   }
 
-  if (safeGold < classDef.costRg) {
+  if (safeGold < heroDef.costRg) {
     return {
       status: 'INSUFFICIENT_GOLD',
-      classId: input.classId,
-      costRg: classDef.costRg,
+      heroId: input.heroId,
+      costRg: heroDef.costRg,
       remainingGold: safeGold,
-      unlockedClassIds: [...input.unlockedClassIds],
+      unlockedHeroIds: [...input.unlockedHeroIds],
     };
   }
 
   return {
     status: 'PURCHASED',
-    classId: input.classId,
-    costRg: classDef.costRg,
-    remainingGold: safeGold - classDef.costRg,
-    unlockedClassIds: [...input.unlockedClassIds, input.classId],
+    heroId: input.heroId,
+    costRg: heroDef.costRg,
+    remainingGold: safeGold - heroDef.costRg,
+    unlockedHeroIds: [...input.unlockedHeroIds, input.heroId],
   };
 }
 

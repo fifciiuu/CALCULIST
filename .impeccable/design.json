@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-21T09:26:00.000Z",
-  "title": "Design System: Mathinik v2",
+  "title": "Design System: CALCULIST",
   "extensions": {
     "colorMeta": {
       "obsidian-void": {
@@ -128,7 +128,7 @@
     "typographyMeta": {
       "display": { "displayName": "Display", "purpose": "Title screen, Boss nameplates, and Debrief outcomes." },
       "headline": { "displayName": "Headline", "purpose": "Page headers, modal titles, and Codex section banners." },
-      "title": { "displayName": "Title", "purpose": "Class names, Sigil titles, and Pursuer entries." },
+      "title": { "displayName": "Title", "purpose": "Hero names, Sigil titles, and Pursuer entries." },
       "body": { "displayName": "Body", "purpose": "Passive rules, lore passages, and modal descriptions." },
       "label": { "displayName": "Label", "purpose": "Buttons, status pills, realm tags, and bit-width badges." },
       "numeric": { "displayName": "Numeric", "purpose": "Active combat equation, countdown fuse, damage readouts, and input deck with slashed 0." }
@@ -217,7 +217,7 @@
   ],
   "narrative": {
     "northStar": "The Heretic's Reliquary",
-    "overview": "Mathinik v2 inhabits a high-contrast 32-bit dark-fantasy medieval world shaped by the crisp silhouette clarity of Dead Cells and the austere liturgical ironwork of Blasphemous. Every pixel, panel bevel, and combat flash reads like wrought iron, blackened stone, tarnished brass, and forbidden candlelight rather than modern web chrome. The interface serves combat tension: equations cut through the dark with razor-sharp monospace contrast while the 480x270 integer-scaled arena remains the uncontested stage.\n\nAll rounded SaaS conventions are explicitly rejected: no soft border-radii on structural cards or buttons, no glassmorphic blur cards, no pastel gradients, no floating hover tooltip bubbles, and no raw Unicode emojis. Visual polish comes from pixel-exact geometry, stepped iron bevels, crisp 1px dark-ink contours, quantized light blooms, and weighted mechanical transitions.",
+    "overview": "CALCULIST inhabits a high-contrast 32-bit dark-fantasy medieval world shaped by the crisp silhouette clarity of Dead Cells and the austere liturgical ironwork of Blasphemous. Every pixel, panel bevel, and combat flash reads like wrought iron, blackened stone, tarnished brass, and forbidden candlelight rather than modern web chrome. The interface serves combat tension: equations cut through the dark with razor-sharp monospace contrast while the 480x270 integer-scaled arena remains the uncontested stage.\n\nAll rounded SaaS conventions are explicitly rejected: no soft border-radii on structural cards or buttons, no glassmorphic blur cards, no pastel gradients, no floating hover tooltip bubbles, and no raw Unicode emojis. Visual polish comes from pixel-exact geometry, stepped iron bevels, crisp 1px dark-ink contours, quantized light blooms, and weighted mechanical transitions.",
     "keyCharacteristics": [
       "Integer-Locked 32-Bit Pixel Craft: 480x270 offscreen colorBuf paired with a clamped additive lightBuf (globalAlpha <= 0.72) and strict snapPx() draw alignment.",
       "Wrought-Iron & Parchment Hierarchy: Deep obsidian surfaces (#0b0a10), hammered catacomb slate panels (#16141f), warm parchment ivory text (#e9e2d0), and restrained runic gold (#e2b144) or blood crimson (#d93b48) accents.",

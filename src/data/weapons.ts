@@ -110,8 +110,8 @@ const SWORD_WHIFF: ActionScript = {
   hits: [],
 };
 
-const AXE_2H_NORMAL: ActionScript = {
-  id: 'axe_2h_normal',
+const AXE_NORMAL: ActionScript = {
+  id: 'axe_normal',
   windupMs: 360,
   dashMs: 240,
   activeMs: 340,
@@ -130,8 +130,8 @@ const AXE_2H_NORMAL: ActionScript = {
   ],
 };
 
-const AXE_2H_CRIT: ActionScript = {
-  id: 'axe_2h_crit',
+const AXE_CRIT: ActionScript = {
+  id: 'axe_crit',
   windupMs: 340,
   dashMs: 250,
   activeMs: 1040,
@@ -159,8 +159,8 @@ const AXE_2H_CRIT: ActionScript = {
   ],
 };
 
-const AXE_2H_GRAZE: ActionScript = {
-  id: 'axe_2h_graze',
+const AXE_GRAZE: ActionScript = {
+  id: 'axe_graze',
   windupMs: 280,
   dashMs: 190,
   activeMs: 260,
@@ -179,8 +179,8 @@ const AXE_2H_GRAZE: ActionScript = {
   ],
 };
 
-const AXE_2H_WHIFF: ActionScript = {
-  id: 'axe_2h_whiff',
+const AXE_WHIFF: ActionScript = {
+  id: 'axe_whiff',
   windupMs: 260,
   dashMs: 170,
   activeMs: 270,
@@ -924,17 +924,17 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     backlashScript: SHARED_BACKLASH,
   },
   {
-    id: 'axe_2h',
-    name: '2H Axe',
+    id: 'axe',
+    name: 'Axe',
     category: 'MELEE',
     handedness: 'TWO_HAND',
     reachPx: 38,
     grazeTipOffsetPx: 37,
     hasCritOutline2px: false,
-    normalScript: AXE_2H_NORMAL,
-    critScript: AXE_2H_CRIT,
-    grazeScript: AXE_2H_GRAZE,
-    whiffScript: AXE_2H_WHIFF,
+    normalScript: AXE_NORMAL,
+    critScript: AXE_CRIT,
+    grazeScript: AXE_GRAZE,
+    whiffScript: AXE_WHIFF,
     backlashScript: SHARED_BACKLASH,
   },
   {

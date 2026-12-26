@@ -15,7 +15,7 @@ import type {
   ActiveVerbsState,
   BattlePhase,
   BattleState,
-  ClassId,
+  HeroId,
   Combatant,
   CombatantRank,
   CombatantRole,
@@ -41,7 +41,7 @@ export interface CreateCombatantOptions {
   readonly name: string;
   readonly role: CombatantRole;
   readonly rank?: CombatantRank | undefined;
-  readonly classId?: ClassId | null | undefined;
+  readonly heroId?: HeroId | null | undefined;
   readonly maxHp: number;
   readonly hp?: number | undefined;
   readonly atk: number;
@@ -127,14 +127,14 @@ export function createCombatant(opts: CreateCombatantOptions): Combatant {
 
   const ownedSigils = opts.ownedSigils ?? {};
   const sigilAgg = aggregateOwnedSigilDeltas(ownedSigils);
-  const classCritWindow = opts.classId === 'nightblade_calculist' ? 0.03 : 0;
+  const heroCritWindow = opts.heroId === 'nightblade_calculist' ? 0.03 : 0;
 
   const base: Combatant = {
     id: opts.id,
     name: opts.name,
     role: opts.role,
     rank,
-    classId: opts.classId ?? null,
+    heroId: opts.heroId ?? null,
     hp,
     maxHp,
     atk: Math.max(0, Math.round(opts.atk)),
@@ -171,7 +171,7 @@ export function createCombatant(opts: CreateCombatantOptions): Combatant {
     critLifestealRatio: Math.max(0, opts.critLifestealRatio ?? sigilAgg.critLifestealRatio),
     extraCritWindow: Math.max(
       0,
-      opts.extraCritWindow ?? classCritWindow + sigilAgg.extraCritWindow,
+      opts.extraCritWindow ?? heroCritWindow + sigilAgg.extraCritWindow,
     ),
     extraHeresyChance: Math.max(0, opts.extraHeresyChance ?? sigilAgg.extraHeresyChance),
     archHeresyChance: Math.max(0, opts.archHeresyChance ?? sigilAgg.archHeresyChance),

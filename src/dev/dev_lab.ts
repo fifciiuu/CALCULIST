@@ -98,7 +98,7 @@ export interface DevLabController {
 
 declare global {
   interface Window {
-    __MATHINIK_DEVLAB__?: DevLabController;
+    __CALCULIST_DEVLAB__?: DevLabController;
   }
 }
 
@@ -181,8 +181,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   root.replaceChildren(ui.shell);
 
   function resolvePairedWeapon(active: MeleeWeaponId): MeleeWeaponId {
-    if (active === 'axe_2h') return 'gauntlets';
-    if (active === 'gauntlets') return 'axe_2h';
+    if (active === 'axe') return 'gauntlets';
+    if (active === 'gauntlets') return 'axe';
     if (active === 'sword') return 'greatsword';
     if (active === 'greatsword') return 'sword';
     return 'sword';
@@ -478,7 +478,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
 
     const code = e.code;
     if (code === 'Digit1') { setWeapon('sword'); return; }
-    if (code === 'Digit2') { setWeapon('axe_2h'); return; }
+    if (code === 'Digit2') { setWeapon('axe'); return; }
     if (code === 'Digit3') { setWeapon('greatsword'); return; }
     if (code === 'Digit4') { setWeapon('spear'); return; }
     if (code === 'Digit5') { setWeapon('gauntlets'); return; }
@@ -586,6 +586,6 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     },
   };
 
-  window.__MATHINIK_DEVLAB__ = controller;
+  window.__CALCULIST_DEVLAB__ = controller;
   return controller;
 }
