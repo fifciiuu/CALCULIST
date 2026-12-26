@@ -111,6 +111,12 @@ function main() {
   const indexHtml = path.join(ROOT, 'index.html');
   if (fs.existsSync(indexHtml)) {
     checkTextSurface(indexHtml, 'index.html', report);
+    checkSecretPrefixes(indexHtml, 'index.html', report);
+  }
+
+  const viteConfig = path.join(ROOT, 'vite.config.ts');
+  if (fs.existsSync(viteConfig)) {
+    checkSecretPrefixes(viteConfig, 'vite.config.ts', report);
   }
 
   const allSrcFiles = collectFiles(SRC_DIR);
@@ -124,7 +130,7 @@ function main() {
     }
   }
 
-  for (const sub of ['scripts', 'public']) {
+  for (const sub of ['scripts', 'public', 'tests']) {
     for (const absFile of collectFiles(path.join(ROOT, sub))) {
       checkSecretPrefixes(absFile, toPosixRel(ROOT, absFile), report);
     }

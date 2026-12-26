@@ -1,7 +1,7 @@
 import { getWeaponById } from '../../data/weapons.ts';
 import type { SeededRng } from '../rng.ts';
 import type { ActionScript } from '../timing/action_schema.ts';
-import type { EdictId, EvalResult, MathProblem } from '../types.ts';
+import type { EdictId, EvalResult, HeresyTier, MathProblem } from '../types.ts';
 import type {
   Combatant,
   CritBuffRollResult,
@@ -323,6 +323,28 @@ export function applyMilestoneGuardDamage(
   };
 }
 
+export function computeEffectiveBulwarkShield(
+  bulwarkConsumed: boolean,
+  bulwarkShieldConverted: number,
+  strikeTotalDamage: number,
+  hits: readonly ResolvedHitGate[],
+  preShieldTaken: number,
+): number {
+  if (!bulwarkConsumed || bulwarkShieldConverted <= 0 || preShieldTaken <= 0) {
+    return 0;
+  }
+  const hadPartialWard = hits.some((g) => g.isImmune);
+  if (!hadPartialWard) {
+    return bulwarkShieldConverted;
+  }
+  return Math.max(
+    1,
+    Math.floor(
+      bulwarkShieldConverted * (preShieldTaken / Math.max(1, strikeTotalDamage)),
+    ),
+  );
+}
+
 export function buildTurnResolution(
   base: {
     readonly actorId: string;
@@ -335,7 +357,10 @@ export function buildTurnResolution(
 ): TurnResolution {
   return {
     moveId: null,
+    weaponId: null,
+    switchedWeaponThisTurn: false,
     verdict: null,
+    heresyTier: 'NONE',
     evalResult: null,
     damageType: 'PHYSICAL',
     isCrit: false,
@@ -349,6 +374,7 @@ export function buildTurnResolution(
     mitigationMult: 1,
     totalDamage: 0,
     bonusTrueDamage: 0,
+    titansBurstDamage: 0,
     preHitShieldShred: 0,
     critBuffRoll: EMPTY_CRIT_ROLL,
     hits: [],
@@ -448,6 +474,7 @@ export function resolvePlayerFailureTurn(
   actorBefore: Combatant,
   targetBefore: Combatant,
   evalResult: EvalResult,
+  heresyTier: HeresyTier,
   weaponScripts: ResolvedWeaponScripts,
   edictIds: readonly EdictId[],
   actorIsPlayerSlot: boolean,
@@ -476,8 +503,11 @@ export function resolvePlayerFailureTurn(
         targetId: targetBefore.id,
         kind: 'PLAYER_WHIFF',
         moveId: weaponScripts.weaponId,
+        weaponId: weaponScripts.weaponId,
+        switchedWeaponThisTurn: actorBefore.switchedWeaponThisTurn,
         actionScriptId: weaponScripts.whiffScript.id,
         verdict: 'WHIFF',
+        heresyTier,
         evalResult,
         damageType: weaponScripts.damageType,
         actorTempoAfter,
@@ -544,8 +574,11 @@ export function resolvePlayerFailureTurn(
       targetId: workingActor.id,
       kind: 'PLAYER_BACKLASH',
       moveId: weaponScripts.weaponId,
+      weaponId: weaponScripts.weaponId,
+      switchedWeaponThisTurn: actorBefore.switchedWeaponThisTurn,
       actionScriptId: backlashScript.id,
       verdict: 'BACKLASH',
+      heresyTier,
       evalResult,
       damageType: edictIds.includes('heretics_brand') ? 'TRUE' : 'PHYSICAL',
       preMitDamage: backlash.recoilDamage,

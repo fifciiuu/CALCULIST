@@ -3,6 +3,7 @@ import type {
   DifficultyId,
   EdictId,
   EvalResult,
+  HeresyTier,
   MathProblem,
   RealmId,
   SolveVerdict,
@@ -286,8 +287,11 @@ export interface TurnResolution {
   readonly targetId: string;
   readonly kind: TurnResolutionKind;
   readonly moveId: string | null;
+  readonly weaponId: WeaponId | null;
+  readonly switchedWeaponThisTurn: boolean;
   readonly actionScriptId: string;
   readonly verdict: SolveVerdict | null;
+  readonly heresyTier: HeresyTier;
   readonly evalResult: EvalResult | null;
   readonly damageType: DamageType;
   readonly isCrit: boolean;
@@ -301,6 +305,7 @@ export interface TurnResolution {
   readonly mitigationMult: number;
   readonly totalDamage: number;
   readonly bonusTrueDamage: number;
+  readonly titansBurstDamage: number;
   readonly preHitShieldShred: number;
   readonly critBuffRoll: CritBuffRollResult;
   readonly hits: readonly ResolvedHitGate[];

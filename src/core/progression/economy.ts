@@ -7,6 +7,7 @@ import {
 import {
   R30_REGULAR_EQUIVALENT,
   computeWaveCurveStats,
+  getDisplayEndlessCycle,
   getEndlessCycle,
   getEnemyRankForWave,
   getSubRound,
@@ -22,7 +23,7 @@ import {
 } from '../combat/combat_types.ts';
 import type { DifficultyId, EdictId, RealmId } from '../types.ts';
 
-export { RUN_OUTCOMES, type RunOutcome };
+export { RUN_OUTCOMES, getDisplayEndlessCycle, type RunOutcome };
 
 export const DIFFICULTY_RG_MULTIPLIERS: Readonly<Record<DifficultyId, number>> = {
   EASY: 0.75,
@@ -122,6 +123,8 @@ export function computeWaveRunicGoldPayout(input: {
 export function computeWaveBaseGoldPayout(
   round: number,
   lastPaidRound: number,
+  difficulty: DifficultyId = 'MEDIUM',
+  bonusRelicRg = 0,
   rankOverride?: EnemyRank,
 ): number {
   if (!Number.isFinite(round)) return 0;
@@ -129,7 +132,10 @@ export function computeWaveBaseGoldPayout(
   const safeLastPaid = Number.isFinite(lastPaidRound) ? Math.max(0, Math.floor(lastPaidRound)) : 0;
   if (safeRound <= 0 || safeRound <= safeLastPaid) return 0;
   const rank = rankOverride ?? getEnemyRankForWave(safeRound);
-  return getStageBaseRg(safeRound) + MILESTONE_BONUS_RG[rank];
+  const rawBase = getStageBaseRg(safeRound) + MILESTONE_BONUS_RG[rank];
+  const preBankMult = Math.min(1.0, DIFFICULTY_RG_MULTIPLIERS[difficulty]);
+  const safeBonus = Number.isFinite(bonusRelicRg) ? Math.max(0, Math.floor(bonusRelicRg)) : 0;
+  return Math.floor(rawBase * preBankMult) + safeBonus;
 }
 
 export type DebriefSealKind = 'DIFFICULTY' | 'EDICT';
@@ -147,6 +153,8 @@ export interface DebriefPayoutSealStep {
 
 export interface DebriefPayoutBreakdown {
   readonly baseGold: number;
+  readonly preBankedGold: number;
+  readonly debriefDeltaRg: number;
   readonly difficulty: DifficultyId;
   readonly difficultyMult: number;
   readonly edictMult: number;
@@ -159,6 +167,7 @@ export function computeDebriefPayoutBreakdown(
   baseGold: number,
   difficulty: DifficultyId,
   activeEdicts: readonly EdictId[],
+  preBankedGoldOverride?: number,
 ): DebriefPayoutBreakdown {
   const safeBase = Number.isFinite(baseGold) ? Math.max(0, Math.round(baseGold)) : 0;
   const difficultyMult = DIFFICULTY_RG_MULTIPLIERS[difficulty];
@@ -200,9 +209,17 @@ export function computeDebriefPayoutBreakdown(
   const edictMult = computeEdictRgMultiplier([...seen]);
   const combinedMult = difficultyMult * edictMult;
   const totalRg = Math.round(safeBase * difficultyMult * edictMult);
+  const defaultPreBanked = Math.floor(safeBase * Math.min(1.0, difficultyMult));
+  const preBankedGold =
+    preBankedGoldOverride !== undefined && Number.isFinite(preBankedGoldOverride)
+      ? Math.max(0, Math.floor(preBankedGoldOverride))
+      : defaultPreBanked;
+  const debriefDeltaRg = Math.max(0, totalRg - preBankedGold);
 
   return {
     baseGold: safeBase,
+    preBankedGold,
+    debriefDeltaRg,
     difficulty,
     difficultyMult,
     edictMult,

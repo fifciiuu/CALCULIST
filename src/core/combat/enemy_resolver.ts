@@ -11,6 +11,7 @@ import {
   checkCrucibleCovenant,
   clampAgilityPips,
   computeDodgeChance,
+  computeEffectiveBulwarkShield,
   resolveDodgeReactions,
   resolveHybridWeaponSwap,
   rollAgilityDodge,
@@ -63,6 +64,7 @@ export {
   checkCrucibleCovenant,
   clampAgilityPips,
   computeDodgeChance,
+  computeEffectiveBulwarkShield,
   resolveDodgeReactions,
   resolveHybridWeaponSwap,
   rollAgilityDodge,
@@ -256,8 +258,15 @@ export function precomputeEnemyTurn(input: EnemyTurnPrecomputeInput): PendingTur
         workingPlayer = recordCinderVesselIntake(workingPlayer, preShieldTaken);
       }
 
-      if (strike.bulwarkConsumed && strike.bulwarkShieldConverted > 0 && workingPlayer.hp > 0) {
-        workingPlayer = applyShieldGain(workingPlayer, strike.bulwarkShieldConverted, edictIds).unit;
+      const bulwarkShieldGain = computeEffectiveBulwarkShield(
+        strike.bulwarkConsumed,
+        strike.bulwarkShieldConverted,
+        strike.totalDamage,
+        hits,
+        preShieldTaken,
+      );
+      if (bulwarkShieldGain > 0 && workingPlayer.hp > 0) {
+        workingPlayer = applyShieldGain(workingPlayer, bulwarkShieldGain, edictIds).unit;
       }
 
       const totalSiphonRatio =

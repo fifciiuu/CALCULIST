@@ -281,18 +281,14 @@ export function applyHeroWaveStartHooks(
   return { ...hero, tempo: getBaseTempoInterval(hero) };
 }
 
-export function prepareCombatantsForWave(
-  rawHero: Combatant,
+export function applyEnemyWaveStartHooks(
   rawEnemy: Combatant,
   edictIds: readonly EdictId[],
-  options?: { readonly resetWaveShield?: boolean | undefined },
-): { readonly player: Combatant; readonly enemy: Combatant } {
-  const hero = applyHeroWaveStartHooks(rawHero, edictIds, options);
-
+): Combatant {
   let enemy = rawEnemy;
   const isMilestone =
     enemy.rank === 'TITAN' || enemy.rank === 'CHAMPION' || enemy.rank === 'PINNACLE';
-  if (isMilestone && edictIds.includes('edict_of_titans')) {
+  if (isMilestone && edictIds.includes('edict_of_titans') && !enemy.waveStartHooksApplied) {
     const boostedMaxHp = Math.round(enemy.maxHp * 1.25);
     const boostedStacks = enemy.maxGuardStacks + 2;
     enemy = {
@@ -304,8 +300,21 @@ export function prepareCombatantsForWave(
       guardStacks: boostedStacks,
     };
   }
-  enemy = { ...enemy, tempo: getBaseTempoInterval(enemy) };
+  return {
+    ...enemy,
+    waveStartHooksApplied: true,
+    tempo: getBaseTempoInterval(enemy),
+  };
+}
 
+export function prepareCombatantsForWave(
+  rawHero: Combatant,
+  rawEnemy: Combatant,
+  edictIds: readonly EdictId[],
+  options?: { readonly resetWaveShield?: boolean | undefined },
+): { readonly player: Combatant; readonly enemy: Combatant } {
+  const hero = applyHeroWaveStartHooks(rawHero, edictIds, options);
+  const enemy = applyEnemyWaveStartHooks(rawEnemy, edictIds);
   return { player: hero, enemy };
 }
 

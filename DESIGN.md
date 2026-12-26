@@ -180,14 +180,20 @@ A dark catacomb stone foundation punctuated by liturgical gold, fresh crimson, a
 ## Layout
 
 - **Viewport Frame:** Strict `100dvh` non-scrolling application shell (`box-sizing: border-box`) with safe-area padding for mobile shells.
-- **Arena Canvas:** `480x270` logical pixel resolution rendered with `image-rendering: pixelated` and `imageSmoothingEnabled = false`.
-  - **Desktop (`>= 1024px`):** Dynamic integer-scaled cover-fill on non-16:9 screens with zero black sidebars; compact HUD flanking top and bottom around the centered combat stage.
+- **Arena Canvas:** `480x270` logical pixel resolution rendered with `image-rendering: pixelated` and `imageSmoothingEnabled = false` at native `30–144+ Hz` refresh parity.
+  - **Desktop (`>= 1024px`):** `'fit-16x9'` desktop scaling preserving the `480x270` combat stage with crisp pixel rendering and compact HUD flanking top and bottom around the centered arena.
   - **Portrait Mobile (`390x844`):** Tight `320x210` integer crop of the combat arena anchored at top, with Timeline, Equation Deck, and full-width Adaptive Numpad stacked cleanly below above the `visualViewport` safe area.
   - **Calibrated Landscape Mobile (`844x390`):** Strict 2-column combat cockpit—left `62%` houses the fixed-aspect `480x270` arena canvas, slim HUD, and equation strip; right `38%` houses the full-height adaptive numpad with `Skip` and `Reroll` pinned at opposite ends (`>= 48x48px` targets).
+- **Hub Navigation (v2.6 Zero-Overlap Architecture):**
+  - *Home Rail:* Full-width `CONTINUE` and `START` above a `2x3` utility grid (`HEROES | SHOP`, `CODEX | ACHIEVEMENTS`, `SETTINGS | DUEL [SOON]`) and bottom `EXIT`.
+  - *`HEROES` Hub:* All 15 Heroes with live pedestal, `[COMBAT]` / `[ALMANAC]` / `[SKINS]` wardrobe, and `"SHOP"` CTA on locked Hybrids.
+  - *Buy-Only `SHOP`:* `HEROES` and `SKINS` tabs with instant post-purchase `EQUIP` / `CLAIM`.
+  - *5-Tab `CODEX`:* `PURSUERS`, `RELIQUARY`, `AFFLICTIONS`, `FORMULA GRIMOIRE`, and `CONTROLS` (zero Heroes tab).
+  - *`ACHIEVEMENTS` Hub:* 56 Bronze/Silver/Gold seals, category pills, tier toggles, and Dossier 3-slot crest pins.
 - **Spacing Rhythm:** `4px` pixel-grid base (`xs: 4px`, `sm: 8px`, `md: 12px`, `lg: 16px`, `xl: 24px`).
 - **Pre-Run Briefing (3-Step Zero-Prose Wizard):**
-  - *Step 1 — Hero:* Filter tabs (`ALL`, `MELEE`, `RANGED`, `HYBRID`) over slim compact rows (`40x40` portrait, name, weapon icon, damage pip) paired with a live `480x270` torchlit pedestal (`150ms`-cooldown clickable poke, alternating Weapon A/B on Hybrids), Signature Passive rule, and `2x3` stat bars. Unowned Shop Hybrids render as dimmed locked rows (`UNLOCK IN SHOP` badge, previewable on the pedestal with poke disabled and without overriding the equipped owned hero).
-  - *Step 2 — Realm & Difficulty:* Side-by-side `OVERWORLD` and `NETHERCORE` cards featuring full animated 32-bit pixelated thumbnails driven by `biome_renderer.ts` via `MasterClock` (animating on hover and while selected, honoring `Particles` and `prefers-reduced-motion`), plus four Difficulty cards and one static `Enemy Stats 1.0x` note — zero prose descriptions and zero equation preview box.
+  - *Step 1 — Hero:* Filter tabs (`ALL`, `MELEE`, `RANGED`, `HYBRID`) over slim compact rows (`40x40` portrait, name, weapon icon, damage pip) paired with a live `480x270` torchlit pedestal (`150ms`-cooldown clickable poke, alternating Weapon A/B on Hybrids), Signature Passive rule, and `2x3` stat bars (zero `[SKINS]` pill on Briefing Step 1). Unowned Shop Hybrids render as dimmed locked rows with a `"SHOP"` CTA (previewable on the pedestal with poke disabled and without overriding the equipped owned hero).
+  - *Step 2 — Realm & Difficulty:* Side-by-side `OVERWORLD` and `NETHERCORE` cards featuring full animated 32-bit pixelated thumbnails driven by `biome_renderer.ts` via `MasterClock` (animating on hover and while selected, honoring `Particles` and `prefers-reduced-motion`), plus four Difficulty cards (per-realm Hard R30 Nightmare gate with `16x16` `?` tooltip) and one static `Enemy Stats 1.0x` note — zero prose descriptions and zero equation preview box.
   - *Step 3 — Edicts & Launch:* Scoped tabs (`ALL`, `GENERAL`, active realm) showing strictly General + active-realm Edicts as wax-seal toggles with `+10% RG` badge, green `Edict Upside` (`#5cd68d`) **vertically stacked double arrowheads** (two stacked upward arrowheads as inline pixel SVG) for the upside line, and red `Ember Crimson` (`#d93b48`) **vertically stacked double arrowheads** (two stacked downward arrowheads as inline pixel SVG) for the challenge line. `BEGIN ESCAPE` sits strictly on Step 3.
 
 ## Elevation & Depth

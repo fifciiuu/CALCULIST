@@ -22,12 +22,12 @@ Unlike passive flashcard drills or thin quiz wrappers with tacked-on HP bars, CA
 
 - **Single-Bundle Packaging:** TypeScript + Vite SPA wrapped for Desktop via Tauri v2 and Mobile via Capacitor from one codebase.
 - **Offline-First Persistence:** Versioned local IndexedDB (`calculist_db`, sibling `profile` and `activeRun` stores) with automatic corruption backup and silent in-memory fallback for restricted browsing modes. No cloud account, server database, or runtime CDN dependencies.
-- **Play Contexts:** Native 60 Hz and 120 Hz desktop displays (keyboard + mouse), Portrait mobile (`390x844`), and Calibrated Landscape mobile (`844x390` two-column combat cockpit).
+- **Play Contexts:** Native `30–144+ Hz` desktop displays (`'fit-16x9'` presentation scaling, keyboard + mouse), Portrait mobile (`390x844`), and Calibrated Landscape mobile (`844x390` two-column combat cockpit).
 - **Session Interruption:** Turn-Boundary `Save & Quit` remains enabled at all times, resuming into exact combat state with a locked problem seed and a fresh solve clock. Wave victories atomically lock rolled Sigil drafts and pending Champion Relics to prevent refresh save-scumming.
 
 ## Capabilities and Constraints
 
-- **Core Systems:** Pure deterministic TypeScript kernel (`src/core/`) strictly isolated from DOM, Canvas, Audio, and timers; single tick-driven `MasterClock` (`dt <= 50ms`); 10 Base Heroes + 5 Shop Hybrids (unlocked via Runic Gold); 60 distinct Pursuers (30 Overworld, 30 Nethercore); 5-tab lazy Codex (`Heroes`, `Pursuers`, `Reliquary`, `Afflictions`, `Formula Grimoire`); live `#devlab` (`?lab=1`) animation and combat bench.
+- **Core Systems:** Pure deterministic TypeScript kernel (`src/core/`) strictly isolated from DOM, Canvas, Audio, and timers; single tick-driven `MasterClock` (`dt <= 50ms`) with native `30–144+ Hz` parity; `HEROES` hub (15 Heroes + `[COMBAT]` / `[ALMANAC]` / `[SKINS]` wardrobe + `"SHOP"` CTA on locked Hybrids), `ACHIEVEMENTS` hub (56 tiered Bronze/Silver/Gold seals), buy-only `SHOP` (`HEROES` / `SKINS`) with instant post-purchase `EQUIP` / `CLAIM`, 60 distinct Pursuers (30 Overworld, 30 Nethercore), 5-tab lazy `CODEX` (`PURSUERS`, `RELIQUARY`, `AFFLICTIONS`, `FORMULA GRIMOIRE`, `CONTROLS` — zero Heroes tab), and live `#devlab` (`?lab=1`) animation and combat bench.
 - **Locked Medieval Dictionary:** Solve verdicts (`Crit`, `Normal`, `Graze`, `Whiff`, `Backlash`), bonus equations (`Heresy`, `Arch-Heresy`), posture and timeline (`Guard`, `Staggered`, `Combo`, `Tempo`), progression (`Sigils` split strictly into `[LONE]` and `[COVENANT]`, `Redraw`, `Edicts`, `Relics`, `Runic Gold`, Codex tab `Pursuers`), and Milestone ranks (Regular, `Titan` R5/R15/R25, `Champion` R10/R20, `Pinnacle` R30).
 - **Explicit Permanent Cuts (Never Implement):** Honors/trophies, active-combat Scratchpad or Bit Ruler (converter belongs strictly in Codex `Formula Grimoire`), Run Seeds (`?seed=`), Leaderboards, JSON Save Export/Import, `Reduced` comfort tiers (strict `ON` / `OFF` booleans only), SFX slider release test blip, `snappy` vs `cinematic` pacing toggle, Philosopher hero and Blunder Pressure, Ultra-Fast solves, 2/3 partial set bonuses, 6/7-piece megasets, historical figures, persistent floor decals, jump animations against tall bosses, and enemy "getting hit" barks.
 - **Copy Constraints:** Avoid parentheses `()`, slashes `/`, and ampersands `&` in player-facing labels whenever clean wording exists; zero raw Unicode emojis; zero native browser `title="..."` hover tooltips.
@@ -59,7 +59,7 @@ Unlike passive flashcard drills or thin quiz wrappers with tacked-on HP bars, CA
 
 ## Accessibility & Inclusion
 
-- **Strict Binary Comfort Controls:** `screenShake`, `impactFlash`, and `particles` expose clean `ON` / `OFF` toggles (never ambiguous partial tiers).
+- **Strict Binary Comfort Controls:** `screenShake`, `impactFlash`, `particles`, and `ambientPhysics` expose clean `ON` / `OFF` toggles (never ambiguous partial tiers).
 - **Numeric Disambiguation:** All equations, timers, and numeric inputs render in `JetBrains Mono` with slashed zero (`font-feature-settings: "zero" 1`) and tabular numerals to prevent `0`/`O` and `1`/`I` confusion.
 - **Touch and Keyboard Ergonomics:** Adaptive on-screen numpad with `>= 48x48px` hit targets, opposite-end `Skip` and `Reroll` placement to prevent mis-taps, context-aware input sanitization, and `+100ms` deadline grace.
 - **Tooltip and Assistive Hygiene:** Native `title="..."` attributes are prohibited; interactive controls use explicit `aria-label` attributes and inline status pills.

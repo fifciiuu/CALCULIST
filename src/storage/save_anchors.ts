@@ -2,12 +2,15 @@ import {
   ALL_DOT_FUSION_IDS,
   LAUNCH_SEAL_IDS,
   MAX_FEATURED_SEALS,
+  createDefaultCareerMilestones,
   type CareerMilestoneFlags,
   type CareerMilestones,
+  type SealId,
 } from '../core/seals.ts';
 import {
   ALL_HERO_IDS,
   type BattlePhase,
+  type DotFusionId,
   type HeroId,
 } from '../core/types.ts';
 
@@ -68,9 +71,9 @@ export function resolveQuitFallbackAnchor(
     case 'TURN_STEP':
     case 'WEAPON_SWAP':
     case 'PLAYER_TURN':
-    case 'VERDICT_HOLD':
       return 'TURN_BOUNDARY';
     case 'DOT_TICK':
+    case 'VERDICT_HOLD':
     case 'ACTION_CINEMATIC':
       return ctx.outcome === 'ENEMY_DEFEATED' ? enemyClearedAnchor : 'TURN_BOUNDARY';
     case 'DEATH_COLLAPSE':
@@ -134,12 +137,10 @@ export function hasForbiddenOwnKey(obj: Record<string, unknown>): boolean {
 }
 
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    !Array.isArray(v) &&
-    !hasForbiddenOwnKey(v as Record<string, unknown>)
-  );
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
+  if (proto !== Object.prototype && proto !== null) return false;
+  return !hasForbiddenOwnKey(v as Record<string, unknown>);
 }
 
 function isNonNegativeInt(v: unknown): v is number {
@@ -212,7 +213,8 @@ function isValidCareerMilestoneFlags(v: unknown): v is CareerMilestoneFlags {
     typeof v['untouchedChampion'] === 'boolean' &&
     typeof v['untouchedPinnacle'] === 'boolean' &&
     typeof v['hardR30Cleared'] === 'boolean' &&
-    typeof v['nightmareR30Cleared'] === 'boolean'
+    typeof v['nightmareR30Cleared'] === 'boolean' &&
+    (v['clearedRound60'] === undefined || typeof v['clearedRound60'] === 'boolean')
   );
 }
 
@@ -379,5 +381,135 @@ export function resolveActiveRunAnchorDefaults(record: {
     lastPaidRound: record.lastPaidRound ?? 0,
     pendingStairsNextRound: record.pendingStairsNextRound ?? null,
     pendingChapterOpening: record.pendingChapterOpening ?? false,
+  };
+}
+
+export function sanitizeStringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key.length === 0 || isForbiddenRecordKey(key)) continue;
+    const val = obj[key];
+    if (typeof val === 'string' && val.length > 0) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+export function sanitizeWeaponSkinMap(raw: unknown): Record<string, readonly string[]> {
+  const out: Record<string, readonly string[]> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key.length === 0 || isForbiddenRecordKey(key)) continue;
+    const val = obj[key];
+    if (isNonEmptyStringArray(val)) {
+      out[key] = [...val];
+    }
+  }
+  return out;
+}
+
+export function sanitizeBooleanMap(raw: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key.length === 0 || isForbiddenRecordKey(key)) continue;
+    const val = obj[key];
+    if (typeof val === 'boolean') {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+export function sanitizeSealUnlockedAt(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
+  const obj = raw as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if (key.length === 0 || isForbiddenRecordKey(key)) continue;
+    const val = obj[key];
+    if (isFiniteNonNegative(val)) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function readSafeInt(raw: unknown, fallback: number): number {
+  return isNonNegativeInt(raw) ? raw : fallback;
+}
+
+function readSafeBool(raw: unknown, fallback: boolean): boolean {
+  return typeof raw === 'boolean' ? raw : fallback;
+}
+
+export function sanitizeCareerMilestones(raw: unknown): CareerMilestones {
+  const defaults = createDefaultCareerMilestones();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return defaults;
+  const obj = raw as Record<string, unknown>;
+  const rawFlags =
+    typeof obj['flags'] === 'object' && obj['flags'] !== null && !Array.isArray(obj['flags'])
+      ? (obj['flags'] as Record<string, unknown>)
+      : {};
+
+  const triggeredFusions: DotFusionId[] = Array.isArray(obj['triggeredFusions'])
+    ? obj['triggeredFusions'].filter(
+        (item): item is DotFusionId => typeof item === 'string' && VALID_DOT_FUSION_IDS.has(item),
+      )
+    : [];
+  const ascendedHeroIds: HeroId[] = Array.isArray(obj['ascendedHeroIds'])
+    ? obj['ascendedHeroIds'].filter(
+        (item): item is HeroId => typeof item === 'string' && VALID_HERO_IDS.has(item),
+      )
+    : [];
+  const unlockedSealIds: SealId[] = Array.isArray(obj['unlockedSealIds'])
+    ? obj['unlockedSealIds'].filter(
+        (item): item is SealId => typeof item === 'string' && VALID_SEAL_IDS.has(item),
+      )
+    : [];
+  const featuredSealIds: SealId[] = Array.isArray(obj['featuredSealIds'])
+    ? obj['featuredSealIds']
+        .filter((item): item is SealId => typeof item === 'string' && VALID_SEAL_IDS.has(item))
+        .slice(0, MAX_FEATURED_SEALS)
+    : [];
+
+  return {
+    triggeredFusions,
+    maxConsecutiveCrits: readSafeInt(obj['maxConsecutiveCrits'], 0),
+    vanquishedBossIds: isNonEmptyStringArray(obj['vanquishedBossIds'])
+      ? [...obj['vanquishedBossIds']]
+      : [],
+    vanquishedBossMediumPlusIds: isNonEmptyStringArray(obj['vanquishedBossMediumPlusIds'])
+      ? [...obj['vanquishedBossMediumPlusIds']]
+      : [],
+    guardBrokenBossIds: isNonEmptyStringArray(obj['guardBrokenBossIds'])
+      ? [...obj['guardBrokenBossIds']]
+      : [],
+    ascendedHeroIds,
+    unlockedSealIds,
+    featuredSealIds,
+    sealUnlockedAt: sanitizeSealUnlockedAt(obj['sealUnlockedAt']),
+    purchasedHeroCount: readSafeInt(obj['purchasedHeroCount'], 0),
+    bestCycleOW: readSafeInt(obj['bestCycleOW'], 0),
+    bestCycleNC: readSafeInt(obj['bestCycleNC'], 0),
+    maxEdictEscape: readSafeInt(obj['maxEdictEscape'], 0),
+    encounteredPursuerCount: readSafeInt(obj['encounteredPursuerCount'], 0),
+    heresyNoBacklashRunBest: readSafeInt(obj['heresyNoBacklashRunBest'], 0),
+    flags: {
+      threeFoldCovenant: readSafeBool(rawFlags['threeFoldCovenant'], false),
+      shatteredDogma: readSafeBool(rawFlags['shatteredDogma'], false),
+      lastBreathDefiant: readSafeBool(rawFlags['lastBreathDefiant'], false),
+      flawlessEscape: readSafeBool(rawFlags['flawlessEscape'], false),
+      untouchedChampion: readSafeBool(rawFlags['untouchedChampion'], false),
+      untouchedPinnacle: readSafeBool(rawFlags['untouchedPinnacle'], false),
+      hardR30Cleared: readSafeBool(rawFlags['hardR30Cleared'], false),
+      nightmareR30Cleared: readSafeBool(rawFlags['nightmareR30Cleared'], false),
+      clearedRound60: readSafeBool(rawFlags['clearedRound60'], false),
+    },
   };
 }

@@ -1,4 +1,8 @@
-import { createBattleState } from '../core/combat/combat_factory.ts';
+import { dispatch } from '../core/combat/combat_engine.ts';
+import {
+  applyEnemyWaveStartHooks,
+  createBattleState,
+} from '../core/combat/combat_factory.ts';
 import type { OwnedSigilMap } from '../core/progression/sigil_draft.ts';
 import type {
   BattlePhase,
@@ -12,9 +16,11 @@ import {
   hasForbiddenOwnKey,
   isForbiddenRecordKey,
   isPlainObject,
+  resolveQuitFallbackAnchor,
   type ActiveRunRecord,
   type PendingDraftSnapshot,
   type PendingStairsNextRound,
+  type QuitFallbackOutcome,
   type ResumeAnchor,
   type RunCheckpointKind,
   type SerializedCombatantSnapshot,
@@ -190,6 +196,51 @@ export function hydrateCombatantSnapshot(
   };
 }
 
+export interface CanonicalBoundarySaveResult {
+  readonly state: BattleState;
+  readonly anchor: ResumeAnchor | 'DELETE_ACTIVE_RUN';
+}
+
+export function canonicalizeBattleStateForBoundarySave(
+  state: BattleState,
+): CanonicalBoundarySaveResult {
+  let cur = state;
+
+  if (cur.phase === 'DOT_TICK') {
+    cur = dispatch(cur, { type: 'RESOLVE_DOT_TICK' }).nextState;
+  }
+
+  if (cur.phase === 'WEAPON_SWAP') {
+    cur = dispatch(cur, { type: 'RESOLVE_WEAPON_SWAP' }).nextState;
+  }
+
+  if (cur.phase === 'VERDICT_HOLD') {
+    cur = dispatch(cur, { type: 'COMPLETE_VERDICT_HOLD' }).nextState;
+  }
+
+  if (cur.phase === 'ACTION_CINEMATIC') {
+    if (cur.pendingResolution !== null) {
+      const totalHits = cur.pendingResolution.resolution.hits.length;
+      for (let idx = cur.pendingResolution.committedHitCount; idx < totalHits; idx += 1) {
+        cur = dispatch(cur, { type: 'COMMIT_HIT_GATE', hitIndex: idx }).nextState;
+      }
+    }
+    cur = dispatch(cur, { type: 'COMPLETE_ACTION_CINEMATIC' }).nextState;
+  }
+
+  const outcome: QuitFallbackOutcome =
+    cur.player.hp <= 0 || cur.outcome === 'DEFEAT'
+      ? 'HERO_DEFEATED'
+      : cur.enemy.hp <= 0 || cur.outcome === 'VICTORY'
+        ? 'ENEMY_DEFEATED'
+        : 'ONGOING';
+
+  return {
+    state: cur,
+    anchor: resolveQuitFallbackAnchor(cur.phase, { round: cur.wave, outcome }),
+  };
+}
+
 export interface SerializeActiveRunInput {
   readonly state: BattleState;
   readonly checkpointKind: RunCheckpointKind;
@@ -201,6 +252,7 @@ export interface SerializeActiveRunInput {
   readonly pendingDraft?: PendingDraftSnapshot | null | undefined;
   readonly resumeAnchor?: ResumeAnchor | undefined;
   readonly lastPaidRound?: number | undefined;
+  readonly previousLastPaidRound?: number | undefined;
   readonly pendingStairsNextRound?: PendingStairsNextRound | undefined;
   readonly pendingChapterOpening?: boolean | undefined;
 }
@@ -212,47 +264,84 @@ function defaultAnchorForCheckpoint(checkpointKind: RunCheckpointKind): ResumeAn
 }
 
 export function serializeBattleStateToActiveRun(input: SerializeActiveRunInput): ActiveRunRecord {
-  const { state } = input;
-  const ownedSigils = serializeOwnedSigils(state.player.ownedSigils);
+  let effectiveState = input.state;
+  let effectiveCheckpointKind = input.checkpointKind;
+  let effectiveAnchor: ResumeAnchor =
+    input.resumeAnchor ?? defaultAnchorForCheckpoint(input.checkpointKind);
+
+  if (input.checkpointKind === 'TURN_BOUNDARY') {
+    const canonical = canonicalizeBattleStateForBoundarySave(input.state);
+    if (canonical.anchor === 'DELETE_ACTIVE_RUN') {
+      throw new Error(
+        'Cannot serialize TURN_BOUNDARY active run after lethal hero defeat; delete activeRun instead',
+      );
+    }
+    effectiveState = canonical.state;
+    if (
+      canonical.anchor === 'WAVE_CLEARED_DRAFT' ||
+      canonical.anchor === 'R30_OUTRO_PENDING'
+    ) {
+      effectiveAnchor = canonical.anchor;
+      effectiveCheckpointKind = 'WAVE_VICTORY';
+    } else if (input.resumeAnchor === undefined) {
+      effectiveAnchor = canonical.anchor;
+    }
+  }
+
+  const ownedSigils = serializeOwnedSigils(effectiveState.player.ownedSigils);
   const sigilIds: string[] = [];
   for (const [id, count] of Object.entries(ownedSigils)) {
     for (let i = 0; i < count; i += 1) sigilIds.push(id);
   }
+
+  const isWaveClearAnchor =
+    effectiveCheckpointKind === 'WAVE_VICTORY' ||
+    effectiveAnchor === 'WAVE_CLEARED_DRAFT' ||
+    effectiveAnchor === 'R30_OUTRO_PENDING';
+  const lastPaidRound = Math.max(
+    Math.max(0, Math.floor(input.previousLastPaidRound ?? 0)),
+    Math.max(0, Math.floor(input.lastPaidRound ?? 0)),
+    isWaveClearAnchor ? effectiveState.wave : 0,
+  );
+
   return {
     schemaVersion: SCHEMA_VERSION,
-    checkpointKind: input.checkpointKind,
+    checkpointKind: effectiveCheckpointKind,
     savedAtMs: input.savedAtMs,
-    realm: state.realm,
-    difficulty: state.difficulty,
-    heroId: state.player.heroId ?? 'vagrant_bladesman',
-    edictIds: [...state.edictIds],
-    wave: state.wave,
-    isEndless: state.isEndless,
-    turnNumber: state.turnNumber,
-    rngState: state.rngState >>> 0,
+    realm: effectiveState.realm,
+    difficulty: effectiveState.difficulty,
+    heroId: effectiveState.player.heroId ?? 'vagrant_bladesman',
+    edictIds: [...effectiveState.edictIds],
+    wave: effectiveState.wave,
+    isEndless: effectiveState.isEndless,
+    turnNumber: effectiveState.turnNumber,
+    rngState: effectiveState.rngState >>> 0,
     runicGoldEarned: input.runicGoldEarned,
     sigilIds,
     ownedSigils,
-    relicIds: [...state.player.relicIds],
+    relicIds: [...effectiveState.player.relicIds],
     remainingRedraws: input.remainingRedraws,
     activeVerbs: {
-      rerolls: state.activeVerbs.rerolls,
-      skips: state.activeVerbs.skips,
+      rerolls: effectiveState.activeVerbs.rerolls,
+      skips: effectiveState.activeVerbs.skips,
     },
     maxRerolls: input.maxRerolls,
     maxSkips: input.maxSkips,
-    activeActorId: state.activeActorId,
-    lastActorId: state.lastActorId,
-    consecutiveActorTurns: state.consecutiveActorTurns,
-    queuedBonusTurnActorId: state.queuedBonusTurnActorId,
-    previousTurnWasHeresy: state.previousTurnWasHeresy,
-    lockedProblemSeed: state.lockedProblemSeed,
-    problemHistoryKeys: [...state.problemHistory],
-    hero: serializeCombatantSnapshot(state.player),
-    enemy: input.checkpointKind === 'TURN_BOUNDARY' ? serializeCombatantSnapshot(state.enemy) : null,
+    activeActorId: effectiveState.activeActorId,
+    lastActorId: effectiveState.lastActorId,
+    consecutiveActorTurns: effectiveState.consecutiveActorTurns,
+    queuedBonusTurnActorId: effectiveState.queuedBonusTurnActorId,
+    previousTurnWasHeresy: effectiveState.previousTurnWasHeresy,
+    lockedProblemSeed: effectiveState.lockedProblemSeed,
+    problemHistoryKeys: [...effectiveState.problemHistory],
+    hero: serializeCombatantSnapshot(effectiveState.player),
+    enemy:
+      effectiveCheckpointKind === 'TURN_BOUNDARY'
+        ? serializeCombatantSnapshot(effectiveState.enemy)
+        : null,
     pendingDraft: input.pendingDraft ?? null,
-    resumeAnchor: input.resumeAnchor ?? defaultAnchorForCheckpoint(input.checkpointKind),
-    lastPaidRound: input.lastPaidRound ?? 0,
+    resumeAnchor: effectiveAnchor,
+    lastPaidRound,
     pendingStairsNextRound: input.pendingStairsNextRound ?? null,
     pendingChapterOpening: input.pendingChapterOpening ?? false,
   };
@@ -264,10 +353,11 @@ export function resumeBattleStateFromActiveRun(input: {
   readonly enemyTemplate: Combatant;
 }): BattleState {
   const { record } = input;
+  const edictIds = record.edictIds as EdictId[];
   const player = hydrateCombatantSnapshot(input.heroTemplate, record.hero);
   const enemy = record.enemy
     ? hydrateCombatantSnapshot(input.enemyTemplate, record.enemy)
-    : input.enemyTemplate;
+    : applyEnemyWaveStartHooks(input.enemyTemplate, edictIds);
 
   const phase: BattlePhase =
     record.resumeAnchor === 'R1_INTRO'

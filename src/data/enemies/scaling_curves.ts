@@ -210,6 +210,10 @@ export function getEndlessCycle(wave: number): number {
   return Math.floor((safeWave - 1) / 30);
 }
 
+export function getDisplayEndlessCycle(round: number): number {
+  return 1 + getEndlessCycle(round);
+}
+
 export function getEnemyRankForWave(wave: number): EnemyRank {
   const sub = getSubRound(wave);
   if (sub === 30) return 'PINNACLE';

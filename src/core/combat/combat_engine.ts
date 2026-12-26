@@ -40,6 +40,7 @@ import {
 } from './turn_resolver.ts';
 
 export {
+  applyEnemyWaveStartHooks,
   applyHeroWaveStartHooks,
   createBattleState,
   createCombatant,
@@ -264,15 +265,22 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         rng,
         queuedBonusTurnActorId: queuedBonus,
       });
-      let enemyEnteringCinematic = activeAfter;
+      let enemyEnteringCinematic = pending.resolution.desperationSurgeTriggered
+        ? {
+            ...activeAfter,
+            desperationTriggered: pending.resolvedEnemy.desperationTriggered,
+            desperationSurgePending: false,
+          }
+        : activeAfter;
       if (pending.resolution.desperationSurgeTriggered) {
         events.push({ type: 'BOSS_DESPERATION_SURGE', actorId: activeAfter.id });
       }
       if (pending.resolution.kind === 'ENEMY_ULTIMATE_CHARGE') {
         enemyEnteringCinematic = {
-          ...activeAfter,
+          ...enemyEnteringCinematic,
           chargingUltimate: true,
           ultimateCounter: pending.resolvedEnemy.ultimateCounter,
+          desperationSurgePending: false,
         };
         events.push({
           type: 'ULTIMATE_CHARGE_STARTED',
@@ -577,8 +585,13 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
 
     case 'COMPLETE_REWARD_MODAL': {
       if (state.phase !== 'REWARD_MODAL') return { nextState: state, events };
-      if (cmd.concludeRun) return { nextState: { ...state, phase: transitionPhase(state.phase, 'OUTRO', events) }, events };
-      const nextPhase = transitionPhase(state.phase, cmd.useStairs ? 'STAIRS' : 'CORRIDOR', events);
+      if (cmd.concludeRun) {
+        return { nextState: { ...state, phase: transitionPhase(state.phase, 'OUTRO', events) }, events };
+      }
+      if (cmd.useStairs) {
+        return { nextState: { ...state, phase: transitionPhase(state.phase, 'STAIRS', events) }, events };
+      }
+      const nextPhase = transitionPhase(state.phase, 'CORRIDOR', events);
       return { nextState: applyNextWaveTransition(state, nextPhase, cmd.nextEnemy), events };
     }
 

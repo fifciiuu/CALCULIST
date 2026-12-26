@@ -52,16 +52,6 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 
 - **Guardrail/Test:** Repo-wide grep confirming `0` legacy identifiers (`mathinik_v2`, `axe_2h`, `ClassId`, `classes.ts`, `.agent/skills`), `npm.cmd run check`, bit-identical `npm.cmd run sim:balance` numbers, and `npm.cmd run build` (`0` `#devlab` symbols in `dist/`).
 
-## Pass 0-RENAME — Mechanical Rebrand (`calculist`, `Hero`, `axe`) & `.agents/skills/` Consolidation
-
-- **Files:** `.agents/skills/{calculist-craft,pixelfx,plinkfx}/`, `src/config/brand.ts`, `src/data/heroes.ts`, `src/data/weapons.ts`, `src/core/**`, `src/storage/**`, `src/presentation/**`, `src/dev/**`, `scripts/sim-balance.mjs`, `tests/**`, `package.json`, `index.html`, `FEATURE_MAP.json`, `CALCULIST_SPEC.md`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, `docs/CATALOG_NUMBERS.md`
-
-- **Decisions Locked:** Consolidated all 7 project skills under `.agents/skills/` and removed legacy `.agent/`; centralized pure brand/storage constants (`BRAND_TITLE`, `STUDIO_NAME`, `DB_NAME`, `APP_ID`) in `src/config/brand.ts` wired into `SaveService` and `src/main.ts`; mechanically renamed `src/data/classes.ts -> src/data/heroes.ts`, `Class*`/`classId`/`unlockedClassIds` -> `Hero*`/`heroId`/`unlockedHeroIds`, and `axe_2h` -> `axe` (`2H Axe` -> `Axe`, `rasterizeAxe2HState` -> `rasterizeAxeState`) with zero logic, balance, or choreography drift.
-
-- **Rejected:** Blind global regex replace on `class` (would corrupt TypeScript `class` declarations, `className`, and `gridClass`); adding new save-schema migration fields or v2.6 gameplay changes inside `Pass 0-RENAME` (deferred to `Pass 1F-1`/`1F-2`).
-
-- **Guardrail/Test:** Repo-wide grep confirming `0` legacy identifiers (`mathinik_v2`, `axe_2h`, `ClassId`, `classes.ts`, `.agent/skills`), `npm.cmd run check`, bit-identical `npm.cmd run sim:balance` numbers, and `npm.cmd run build` (`0` `#devlab` symbols in `dist/`).
-
 ## Pass 1F-1 — Core Math, Combat & Economy v2.6 Delta
 
 - **Files:** `src/core/progression/economy.ts`, `src/core/progression/analytics.ts`, `src/core/combat/{combat_types,hit_gates,damage,statuses,combat_reactions,turn_resolver,enemy_resolver,dot_tick,combat_factory,combat_engine}.ts`, `src/data/enemies/scaling_curves.ts`, `src/storage/{save_schema,save_serializer}.ts`, `tests/progression.test.ts`, `tests/pass1f1_core_delta.test.ts`, `FEATURE_MAP.json`
@@ -81,3 +71,13 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 - **Rejected:** Mutating `loadActiveRun()` to inject v2.6 keys onto legacy `ActiveRunRecord` fixtures (would break strict deep-equality assertions in untouched `tests/save.test.ts`); inlining the 56-seal catalog or v2.6 validators directly into `save_schema.ts` (would breach the `650`-line cap).
 
 - **Guardrail/Test:** `tests/pass1f2_seals_and_saves.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, and `npm.cmd run build`.
+
+## Pass 1C-FIX-A — Milestone Checkup 1C Hardening, Security Closure & Stage 2 Provenance
+
+- **Files:** `src/storage/{save_anchors,save_schema,save_serializer,save_service}.ts`, `src/core/combat/{combat_types,combat_reactions,combat_factory,combat_engine,turn_resolver,enemy_resolver,hit_gates}.ts`, `src/core/{rng,seals}.ts`, `src/core/progression/economy.ts`, `src/data/enemies/scaling_curves.ts`, `scripts/{guardrail_ast_helpers,guardrail_rules,check-guardrails}.mjs`, `tests/{pass1c_fix_a,pass1f2_seals_and_saves}.test.ts`, `CALCULIST_SPEC.md`, `.agents/skills/calculist-craft/SKILL.md`, `FEATURE_MAP.json`, `PRODUCT.md`, `DESIGN.md`, `.impeccable/design.json`, `docs/DECISION_LOG.md`, `package-lock.json`
+
+- **Decisions Locked:** Added `canonicalizeBattleStateForBoundarySave` driven strictly through `dispatch` inside `serializeBattleStateToActiveRun` for `TURN_BOUNDARY` saves; capped pre-banked wave gold at `Math.floor(rawBase * Math.min(1.0, diffMult)) + bonusRelicRg` with `preBankedGold`/`debriefDeltaRg` and monotonic `lastPaidRound`; exported 1-based infinite `getDisplayEndlessCycle` and bound `the_hunt_continues` to `clearedRound60`; made `COMPLETE_STAIRS` sole owner of staircase wave advances and `applyEnemyWaveStartHooks` idempotent on corridor resumes; hardened `hydrateProfileRecord`, `isPlainObject`, and AST guardrails (destructuring, aliased `Function`/`document.write`, computed members, C0/concat `javascript:`, non-literal `import()`, `import.meta.glob`, `sk_live_`/`sk_test_` across `tests/`/`index.html`/`vite.config.ts`); added `TurnResolution` provenance (`heresyTier`, `weaponId`, `switchedWeaponThisTurn`, `titansBurstDamage`) and fixed `Torpor`+`Heresy` undodgeable, `COMMIT_HIT_GATE` ordering, partial-ward `Bulwark`, and `desperationSurgePending` clearing.
+
+- **Rejected:** Manually patching mid-turn HP/tempo/statuses inside the save serializer (creates shadow combat logic and divergence); caller-side validation reliance for `hydrateProfileRecord`; keeping `guardrail_rules.mjs` above 650 lines (extracted `guardrail_ast_helpers.mjs`).
+
+- **Guardrail/Test:** `tests/pass1c_fix_a.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, `npm.cmd run build`, and `node scripts/export-fsm-chart.mjs --check`.

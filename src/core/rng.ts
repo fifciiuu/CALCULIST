@@ -17,7 +17,6 @@ export class SeededRng {
     return new SeededRng(this.state);
   }
 
-  // Mulberry32: deterministic 32-bit PRNG producing [0, 1)
   next(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0;
     let t = Math.imul(this.state ^ (this.state >>> 15), 1 | this.state);

@@ -24,6 +24,10 @@ import {
   resolveActiveRunAnchorDefaults,
   resolveQuitFallbackAnchor,
   resolveSurrenderPolicy,
+  sanitizeBooleanMap,
+  sanitizeCareerMilestones,
+  sanitizeStringMap,
+  sanitizeWeaponSkinMap,
   type PendingStairsNextRound,
   type QuitFallbackContext,
   type QuitFallbackOutcome,
@@ -312,33 +316,74 @@ export function createDefaultProfile(): ProfileRecord {
   };
 }
 
-export function hydrateProfileRecord(raw: ProfileRecord): ProfileRecord {
-  const defaults = createDefaultProfile();
+function sanitizeRealmLedgerStats(raw: unknown): RealmLedgerStats {
+  const empty = createEmptyRealmStats();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return empty;
+  const obj = raw as Record<string, unknown>;
+  const safe = (key: keyof RealmLedgerStats): number => {
+    const v = obj[key];
+    return isNonNegativeInt(v) ? v : empty[key];
+  };
   return {
-    ...defaults,
-    ...raw,
-    clearedHardOverworld: raw.clearedHardOverworld ?? false,
-    clearedHardNethercore: raw.clearedHardNethercore ?? false,
-    recentHeroIds: raw.recentHeroIds ? [...raw.recentHeroIds] : [],
-    unlockedCharacterSkinIds: raw.unlockedCharacterSkinIds
-      ? [...raw.unlockedCharacterSkinIds]
-      : [],
-    unlockedWeaponSkinIds: raw.unlockedWeaponSkinIds
-      ? [...raw.unlockedWeaponSkinIds]
-      : [],
-    equippedCharacterSkinByHero: raw.equippedCharacterSkinByHero
-      ? { ...raw.equippedCharacterSkinByHero }
-      : {},
-    equippedWeaponSkinsByHero: raw.equippedWeaponSkinsByHero
-      ? Object.fromEntries(
-          Object.entries(raw.equippedWeaponSkinsByHero).map(([k, v]) => [k, [...v]]),
-        )
-      : {},
-    careerMilestones: raw.careerMilestones ?? createDefaultCareerMilestones(),
+    runsStarted: safe('runsStarted'),
+    runsEscaped: safe('runsEscaped'),
+    highestWave: safe('highestWave'),
+    totalSolved: safe('totalSolved'),
+    totalCrits: safe('totalCrits'),
+    totalNormals: safe('totalNormals'),
+    totalGrazes: safe('totalGrazes'),
+    totalWhiffs: safe('totalWhiffs'),
+    totalBacklashes: safe('totalBacklashes'),
+    bestCombo: safe('bestCombo'),
+    totalDamageDealt: safe('totalDamageDealt'),
+    totalRunicGoldEarned: safe('totalRunicGoldEarned'),
+  };
+}
+
+export function hydrateProfileRecord(raw: ProfileRecord): ProfileRecord {
+  const d = createDefaultProfile();
+  const s = raw.settings ?? d.settings;
+  const l = raw.lastLoadout ?? d.lastLoadout;
+  const st = raw.stats;
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    username: typeof raw.username === 'string' && raw.username.trim().length > 0 ? raw.username : d.username,
+    runicGold: isNonNegativeInt(raw.runicGold) ? raw.runicGold : d.runicGold,
+    unlockedHeroIds: Array.isArray(raw.unlockedHeroIds) ? [...raw.unlockedHeroIds] : [...d.unlockedHeroIds],
+    clearedHardOverworld: raw.clearedHardOverworld === true,
+    clearedHardNethercore: raw.clearedHardNethercore === true,
+    recentHeroIds: Array.isArray(raw.recentHeroIds) ? [...raw.recentHeroIds] : [],
+    unlockedCharacterSkinIds: Array.isArray(raw.unlockedCharacterSkinIds) ? [...raw.unlockedCharacterSkinIds] : [],
+    unlockedWeaponSkinIds: Array.isArray(raw.unlockedWeaponSkinIds) ? [...raw.unlockedWeaponSkinIds] : [],
+    equippedCharacterSkinByHero: sanitizeStringMap(raw.equippedCharacterSkinByHero),
+    equippedWeaponSkinsByHero: sanitizeWeaponSkinMap(raw.equippedWeaponSkinsByHero),
+    careerMilestones: sanitizeCareerMilestones(raw.careerMilestones),
+    seenIntroOverworld: raw.seenIntroOverworld === true,
+    seenIntroNethercore: raw.seenIntroNethercore === true,
+    seenBossIntros: sanitizeBooleanMap(raw.seenBossIntros),
+    encounteredEnemies: Array.isArray(raw.encounteredEnemies) ? [...raw.encounteredEnemies] : [],
+    vanquishedEnemies: Array.isArray(raw.vanquishedEnemies) ? [...raw.vanquishedEnemies] : [],
+    lastLoadout: {
+      heroId: typeof l.heroId === 'string' && l.heroId.length > 0 ? l.heroId : d.lastLoadout.heroId,
+      realm: VALID_REALMS.has(l.realm) ? l.realm : d.lastLoadout.realm,
+      difficulty: VALID_DIFFICULTIES.has(l.difficulty) ? l.difficulty : d.lastLoadout.difficulty,
+      edictIds: Array.isArray(l.edictIds) ? [...l.edictIds] : [],
+    },
     settings: {
-      ...defaults.settings,
-      ...raw.settings,
-      ambientPhysics: raw.settings.ambientPhysics ?? true,
+      master: isUnitFloat(s.master) ? s.master : d.settings.master,
+      music: isUnitFloat(s.music) ? s.music : d.settings.music,
+      sfx: isUnitFloat(s.sfx) ? s.sfx : d.settings.sfx,
+      masterMuted: s.masterMuted === true,
+      musicMuted: s.musicMuted === true,
+      sfxMuted: s.sfxMuted === true,
+      screenShake: s.screenShake ?? d.settings.screenShake,
+      impactFlash: s.impactFlash ?? d.settings.impactFlash,
+      particles: s.particles ?? d.settings.particles,
+      ambientPhysics: s.ambientPhysics ?? true,
+    },
+    stats: {
+      overworld: sanitizeRealmLedgerStats(st?.overworld),
+      nethercore: sanitizeRealmLedgerStats(st?.nethercore),
     },
   };
 }

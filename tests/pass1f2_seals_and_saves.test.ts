@@ -223,6 +223,7 @@ describe('Pass 1F-2 Item 1: 56 Launch Seals Catalog, Spoiler-Free Law & 15 Hero 
         untouchedPinnacle: true,
         hardR30Cleared: true,
         nightmareR30Cleared: true,
+        clearedRound60: true,
       },
     };
     const allUnlocked = evaluateCareerSeals(maxed, 10_000);

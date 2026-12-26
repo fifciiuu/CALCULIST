@@ -406,7 +406,7 @@ export function commitHitGateOnState(
   events: CombatEvent[],
 ): BattleState {
   const gate = pending.resolution.hits[hitIndex];
-  if (!gate || hitIndex < pending.committedHitCount) return state;
+  if (!gate || hitIndex !== pending.committedHitCount) return state;
 
   const { resolution, resolvedPlayer, resolvedEnemy } = pending;
   const isFinalGate = hitIndex === resolution.hits.length - 1;
@@ -540,7 +540,7 @@ export function emitRemainingCinematicEvents(
     events.push({
       type: 'GUARD_BROKEN',
       targetId: resolution.targetId,
-      titansBurstDamage: resolution.bonusTrueDamage,
+      titansBurstDamage: resolution.titansBurstDamage,
     });
   }
   if (resolution.triggeredCrownOfStolenHours && pending.queuedBonusTurnActorId !== null) {

@@ -12,42 +12,56 @@
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3a",
-      "description": "Campfire Home hub with Resume Run, New Escape, Shop, Codex, and Settings."
+      "description": "Campfire Home hub with CONTINUE, START, 2x3 utility grid (HEROES, SHOP, CODEX, ACHIEVEMENTS, SETTINGS, DUEL [SOON]), and EXIT."
     },
     "briefing": {
       "entry": "src/ui/pages/briefing_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3a",
-      "description": "3-step zero-prose Briefing with filterable Hero roster, locked Shop Hybrid preview, animated 32-bit Realm thumbnails, and vertically stacked double-arrowhead Edicts."
+      "description": "3-step zero-prose Briefing with filterable Hero roster (zero [SKINS] pill, SHOP CTA on locked Hybrids), animated 32-bit Realm thumbnails, per-realm Hard R30 Nightmare gate + ? tooltip, and vertically stacked double-arrowhead Edicts."
     },
     "battle": {
       "entry": "src/ui/pages/battle_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/battle_hud.css"],
       "status": "planned_pass_3b",
-      "description": "Live combat arena with 480x270 dual-buffer renderer, FLIP Timeline, Input Deck, and Pause/Draft/Relic modals."
+      "description": "Live combat arena with 480x270 dual-buffer fit-16x9 renderer (native 30-144+ Hz), FLIP Timeline, Input Deck, and Pause/Draft/Relic modals."
     },
     "debrief": {
       "entry": "src/ui/pages/debrief_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/components.css"],
       "status": "planned_pass_3b",
-      "description": "Post-run Escape or Defeat Debrief with Runic Gold payout and Dual-Realm Trial Ledger."
+      "description": "Post-run Escape, Defeat, or Surrender Debrief with net Runic Gold delta payout and Dual-Realm Trial Ledger."
+    },
+    "heroes": {
+      "entry": "src/ui/pages/heroes_page.ts",
+      "router": "src/ui/scene_router.ts",
+      "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
+      "status": "planned_pass_3c",
+      "description": "Dedicated HEROES hub with 15 Heroes, live pedestal, [COMBAT] / [ALMANAC] / [SKINS] wardrobe, and SHOP CTA on locked Hybrids."
     },
     "shop": {
       "entry": "src/ui/pages/shop_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3c",
-      "description": "Hybrid Hero Pedestal unlocking the 5 Shop Hybrids with Runic Gold and alternating weapon pokes."
+      "description": "Buy-only SHOP (HEROES and SKINS) with Runic Gold and instant post-purchase EQUIP or CLAIM."
     },
     "codex": {
       "entry": "src/ui/pages/codex_page.ts",
       "router": "src/ui/scene_router.ts",
       "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
       "status": "planned_pass_3c",
-      "description": "5-tab lazy Codex covering Heroes, Pursuers, Reliquary, Afflictions, and Formula Grimoire."
+      "description": "5-tab lazy CODEX covering PURSUERS, RELIQUARY, AFFLICTIONS, FORMULA GRIMOIRE, and CONTROLS (zero Heroes tab)."
+    },
+    "achievements": {
+      "entry": "src/ui/pages/achievements_page.ts",
+      "router": "src/ui/scene_router.ts",
+      "styles": ["src/styles/tokens.css", "src/styles/layout.css", "src/styles/menus.css"],
+      "status": "planned_pass_3c",
+      "description": "Dedicated ACHIEVEMENTS hub for 56 Bronze/Silver/Gold seals, category pills, tier toggles, spoiler-free boss descriptions, and Dossier 3-slot crest pins."
     },
     "devlab": {
       "entry": "src/dev/dev_lab.ts",
@@ -72,10 +86,15 @@
       "modules": [
         "scripts/check-guardrails.mjs",
         "scripts/guardrail_rules.mjs",
+        "scripts/guardrail_ast_helpers.mjs",
+        "scripts/guardrail_test_harness.mjs",
         "scripts/export-fsm-chart.mjs"
       ],
-      "status": "implemented_pass_0_spec",
-      "description": "TypeScript AST boundary, API confinement, dynamic code execution ban, secret prefix tripwire, #devlab DEV tree-shake guard, hygiene, and FSM chart parity checks."
+      "tests": [
+        "tests/pass1c_fix_a.test.ts"
+      ],
+      "status": "implemented_pass_1c_fix_a",
+      "description": "TypeScript AST boundary, API confinement (incl. destructuring, aliased Function/document.write, computed members, C0/concat javascript: URLs), secret prefix tripwire across src/scripts/public/tests/index.html/vite.config.ts, #devlab DEV tree-shake guard, hygiene, and FSM chart parity checks."
     },
     "storage": {
       "entry": "src/storage/save_service.ts",
@@ -89,10 +108,11 @@
       "tests": [
         "tests/save.test.ts",
         "tests/save_resume.test.ts",
-        "tests/pass1f2_seals_and_saves.test.ts"
+        "tests/pass1f2_seals_and_saves.test.ts",
+        "tests/pass1c_fix_a.test.ts"
       ],
-      "status": "implemented_pass_1f_2",
-      "description": "Versioned IndexedDB calculist_db with lossless ActiveRunRecord, 6 canonical Resume Anchors, 15-state quit/surrender matrices, atomic wave-clear gold banking, modular Skin/Milestone hydration with prototype-pollution rejection, corruption backup, and memory fallback."
+      "status": "implemented_pass_1c_fix_a",
+      "description": "Versioned IndexedDB calculist_db with canonical mid-turn TURN_BOUNDARY reducer serialization, lossless ActiveRunRecord, 6 canonical Resume Anchors, 15-state quit/surrender matrices, atomic difficulty-capped wave-clear gold banking with monotonic lastPaidRound, strict plain-object and prototype-pollution sanitization, corruption backup, and memory fallback."
     },
     "math": {
       "entry": "src/core/math/math_engine.ts",
@@ -151,9 +171,10 @@
         "tests/pass1e1_fixes.test.ts",
         "tests/covenants_runtime.test.ts",
         "tests/lone_sigils_runtime.test.ts",
-        "tests/pass1f1_core_delta.test.ts"
+        "tests/pass1f1_core_delta.test.ts",
+        "tests/pass1c_fix_a.test.ts"
       ],
-      "status": "implemented_pass_1f_1"
+      "status": "implemented_pass_1c_fix_a"
     },
     "progression": {
       "entry": "src/core/progression/sigil_draft.ts",
@@ -181,9 +202,10 @@
         "tests/progression.test.ts",
         "tests/catalog.test.ts",
         "tests/pass1f1_core_delta.test.ts",
-        "tests/pass1f2_seals_and_saves.test.ts"
+        "tests/pass1f2_seals_and_saves.test.ts",
+        "tests/pass1c_fix_a.test.ts"
       ],
-      "status": "implemented_pass_1f_2"
+      "status": "implemented_pass_1c_fix_a"
     },
     "renderer": {
       "entry": "src/presentation/render/compositor.ts",
@@ -289,14 +311,14 @@
       "description": "Atomic save locks rolled Sigils, remainingRedraws, and pending Champion Relic before modal display."
     },
     "hybridUnlock": {
-      "steps": ["home", "shop", "briefing"],
+      "steps": ["home", "shop", "heroes"],
       "persistence": "src/storage/save_service.ts",
-      "description": "Spend Runic Gold on one of 5 Shop Hybrids and equip it in Briefing."
+      "description": "Spend Runic Gold in the buy-only SHOP (HEROES and SKINS) with instant post-purchase EQUIP or CLAIM, or jump from locked Hybrids via SHOP CTA."
     },
     "codexStudy": {
       "steps": ["home", "codex"],
       "persistence": "src/storage/save_service.ts",
-      "description": "Inspect Heroes, encountered/vanquished Pursuers, Reliquary, Afflictions, and Formula Grimoire."
+      "description": "Inspect encountered/vanquished Pursuers, Reliquary, Afflictions, Formula Grimoire, and Controls Field Manual (5-tab CODEX; Heroes live in the dedicated HEROES hub)."
     }
   },
   "cli": {

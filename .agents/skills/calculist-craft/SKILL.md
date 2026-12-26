@@ -10,6 +10,7 @@ Always consult `FEATURE_MAP.json` before searching the repository, check `docs/C
 ## 1. Architecture, Determinism & Security Guardrails
 
 - **Codebase as a Garden (Zero Bad Precedent):** Never copy an existing shortcut or banned pattern. Fix root causes structurally instead of stacking band-aids.
+- **Cumulative Cross-Phase & Zero-Band-Aid Checkup Rule:** Every Milestone Checkup (`CHECKUP-2`: Phase `0+1+2`, `CHECKUP-3`: Phase `0+1+2+3`, `CHECKUP-4`: All Phases) MUST verify end-to-end interconnected wiring across all prior phases (zero dead hooks or loose ends) AND run a dedicated **Band-Aid & Shortcut Hunt** that identifies any band-aids, temporary shims, caller-side workarounds, or duplicated state so they are ripped out and replaced with production-grade structural solutions at the single owning abstraction.
 - **Strict Pure Core Firewall:** `src/core/**` and `src/data/**` MUST remain 100% pure deterministic TypeScript — zero DOM, Canvas, Audio, `window`, `performance.now()`, or `Math.random()`. Use `SeededRng` (Mulberry32) in `src/core/rng.ts`. Presentation randomness uses a turn-seeded `(turnSeed, hitIndex)` PRNG.
 - **AST-Enforced API Confinement (`scripts/check-guardrails.mjs`):**
   - Ban `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval(`, `new Function(`, `document.write(`, and `javascript:` literals in `src/**` (use `document.createElement` + `textContent`).

@@ -12,6 +12,7 @@ import {
   checkCrucibleCovenant,
   clampAgilityPips,
   computeDodgeChance,
+  computeEffectiveBulwarkShield,
   computeHeroAdditiveBonus,
   getActiveWeaponScripts,
   resolveDodgeReactions,
@@ -117,6 +118,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       actorBefore,
       targetBefore,
       evalResult,
+      problem.heresyTier,
       weaponScripts,
       edictIds,
       input.actorIsPlayerSlot,
@@ -237,7 +239,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
     snappedAxiomCollapse;
   const damageType: DamageType = convertToTrue ? 'TRUE' : weaponScripts.damageType;
 
-  const undodgeable = isHeresy && evalResult.verdict === 'CRIT';
+  const undodgeable = isHeresy && isCrit;
   const dodge = rollAgilityDodge(workingTarget, undodgeable, rng);
   workingTarget = dodge.defenderAfter;
   let dodgeAttackerTempoDelay = 0;
@@ -247,6 +249,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
   let mitigationMult = 1;
   let totalDamage = 0;
   let bonusTrueDamage = 0;
+  let titansBurstDamage = 0;
   let preHitShieldShred = 0;
   let guardDamageDealt = 0;
   let guardBroken = false;
@@ -393,6 +396,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
         guardDamageDealt = guardRes.guardDamageDealt;
         guardBroken = guardRes.guardBroken;
         if (guardRes.burstOutcome !== null && guardRes.titansBurstDamage > 0) {
+          titansBurstDamage = guardRes.titansBurstDamage;
           bonusTrueDamage += guardRes.titansBurstDamage;
           mutableGates = foldExtraHitIntoLastGate(mutableGates, guardRes.titansBurstDamage, guardRes.burstOutcome);
         }
@@ -400,8 +404,15 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       }
     }
 
-    if (strike.bulwarkConsumed && strike.bulwarkShieldConverted > 0 && workingTarget.hp > 0) {
-      workingTarget = applyShieldGain(workingTarget, strike.bulwarkShieldConverted, edictIds).unit;
+    const bulwarkShieldGain = computeEffectiveBulwarkShield(
+      strike.bulwarkConsumed,
+      strike.bulwarkShieldConverted,
+      strike.totalDamage,
+      hitRes.gates,
+      preShieldTakenByTarget,
+    );
+    if (bulwarkShieldGain > 0 && workingTarget.hp > 0) {
+      workingTarget = applyShieldGain(workingTarget, bulwarkShieldGain, edictIds).unit;
     }
 
     hits = mutableGates;
@@ -514,8 +525,11 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       targetId: workingTarget.id,
       kind: 'PLAYER_STRIKE',
       moveId: weaponScripts.weaponId,
+      weaponId: weaponScripts.weaponId,
+      switchedWeaponThisTurn: actorBefore.switchedWeaponThisTurn,
       actionScriptId: chosenScript.id,
       verdict: evalResult.verdict,
+      heresyTier: problem.heresyTier,
       evalResult,
       damageType,
       isCrit,
@@ -527,6 +541,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       mitigationMult,
       totalDamage,
       bonusTrueDamage,
+      titansBurstDamage,
       preHitShieldShred,
       critBuffRoll,
       hits,

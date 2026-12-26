@@ -1,3 +1,4 @@
+import { getDisplayEndlessCycle } from '../data/enemies/scaling_curves.ts';
 import {
   HERO_TRUE_NAMES,
   LAUNCH_SEAL_IDS,
@@ -23,6 +24,7 @@ export {
   MILESTONE_BOSS_IDS,
   SEALS_BY_ID,
   getAscendantSealIdForHero,
+  getDisplayEndlessCycle,
   getSealById,
   type BossSealCondition,
   type MilestoneBossId,
@@ -53,6 +55,7 @@ export interface CareerMilestoneFlags {
   untouchedPinnacle: boolean;
   hardR30Cleared: boolean;
   nightmareR30Cleared: boolean;
+  clearedRound60: boolean;
 }
 
 export interface CareerMilestones {
@@ -119,6 +122,7 @@ export function createDefaultCareerMilestones(): CareerMilestones {
       untouchedPinnacle: false,
       hardR30Cleared: false,
       nightmareR30Cleared: false,
+      clearedRound60: false,
     },
   };
 }
@@ -195,7 +199,7 @@ function isSealConditionMet(
     case 'the_complete_ledger':
       return milestones.encounteredPursuerCount >= 60;
     case 'the_hunt_continues':
-      return milestones.bestCycleOW >= 3 || milestones.bestCycleNC >= 3;
+      return milestones.flags.clearedRound60;
     case 'flawless_ledger':
       return milestones.flags.flawlessEscape;
     case 'untouched_champion':

@@ -1,7 +1,9 @@
 import { DB_NAME } from '../config/brand.ts';
+import type { RelicId } from '../core/combat/combat_types.ts';
 import {
   RUN_OUTCOMES,
   computeWaveBaseGoldPayout,
+  resolveMilestoneRelicDrop,
   type RunOutcome,
 } from '../core/progression/economy.ts';
 import {
@@ -45,6 +47,7 @@ import {
   type WaveClearAnchor,
 } from './save_schema.ts';
 import {
+  canonicalizeBattleStateForBoundarySave,
   deserializeOwnedSigils,
   deserializeStatusEntry,
   hydrateCombatantSnapshot,
@@ -53,6 +56,7 @@ import {
   serializeCombatantSnapshot,
   serializeOwnedSigils,
   serializeStatusEntry,
+  type CanonicalBoundarySaveResult,
   type SerializeActiveRunInput,
 } from './save_serializer.ts';
 
@@ -65,6 +69,7 @@ export {
   RESUME_ANCHORS,
   RUN_OUTCOMES,
   SCHEMA_VERSION,
+  canonicalizeBattleStateForBoundarySave,
   createDefaultProfile,
   createEmptyRealmStats,
   deserializeOwnedSigils,
@@ -84,6 +89,7 @@ export {
   serializeOwnedSigils,
   serializeStatusEntry,
   type ActiveRunRecord,
+  type CanonicalBoundarySaveResult,
   type CareerMilestones,
   type DifficultyId,
   type HeroId,
@@ -273,6 +279,7 @@ export class SaveService {
     round: number,
     nextAnchor: WaveClearAnchor,
     activeRunUpdate: ActiveRunRecord,
+    options?: { readonly bonusRelicRg?: number | undefined },
   ): Promise<WaveClearCommitResult> {
     if (
       nextAnchor !== 'WAVE_CLEARED_DRAFT' &&
@@ -294,7 +301,21 @@ export class SaveService {
       existingRun?.lastPaidRound ?? 0,
       activeRunUpdate.lastPaidRound ?? 0,
     );
-    const goldBanked = computeWaveBaseGoldPayout(round, prevLastPaid);
+    const derivedBonusRelicRg =
+      options?.bonusRelicRg !== undefined
+        ? options.bonusRelicRg
+        : resolveMilestoneRelicDrop({
+            realm: activeRunUpdate.realm,
+            wave: round,
+            ownedRelicIds: activeRunUpdate.relicIds as RelicId[],
+            keepRunningEndless: activeRunUpdate.isEndless || round > 30,
+          }).duplicateGoldBonus;
+    const goldBanked = computeWaveBaseGoldPayout(
+      round,
+      prevLastPaid,
+      activeRunUpdate.difficulty,
+      derivedBonusRelicRg,
+    );
     const nextLastPaid = Math.max(prevLastPaid, round);
 
     const nextProfile: ProfileRecord = {
