@@ -1,14 +1,62 @@
 import { DB_NAME } from '../config/brand.ts';
 import {
+  createDefaultCareerMilestones,
+  type CareerMilestones,
+} from '../core/seals.ts';
+import {
   ALL_STATUS_IDS,
   BASE_HERO_IDS,
   type CombatantRole,
   type DifficultyId,
+  type HeroId,
   type RealmId,
   type StatusId,
 } from '../core/types.ts';
+import {
+  RESUME_ANCHORS,
+  hasForbiddenOwnKey,
+  isForbiddenRecordKey,
+  isPlainObject,
+  isValidActiveRunV26Fields,
+  isValidCareerMilestones,
+  isValidProfileV26Fields,
+  pushRecentHero,
+  resolveActiveRunAnchorDefaults,
+  resolveQuitFallbackAnchor,
+  resolveSurrenderPolicy,
+  type PendingStairsNextRound,
+  type QuitFallbackContext,
+  type QuitFallbackOutcome,
+  type ResolvedActiveRunAnchors,
+  type ResumeAnchor,
+  type SurrenderPolicy,
+  type WaveClearAnchor,
+} from './save_anchors.ts';
 
-export { BASE_HERO_IDS, DB_NAME, type DifficultyId, type RealmId };
+export {
+  BASE_HERO_IDS,
+  DB_NAME,
+  RESUME_ANCHORS,
+  hasForbiddenOwnKey,
+  isForbiddenRecordKey,
+  isPlainObject,
+  isValidCareerMilestones,
+  pushRecentHero,
+  resolveActiveRunAnchorDefaults,
+  resolveQuitFallbackAnchor,
+  resolveSurrenderPolicy,
+  type CareerMilestones,
+  type DifficultyId,
+  type HeroId,
+  type PendingStairsNextRound,
+  type QuitFallbackContext,
+  type QuitFallbackOutcome,
+  type RealmId,
+  type ResolvedActiveRunAnchors,
+  type ResumeAnchor,
+  type SurrenderPolicy,
+  type WaveClearAnchor,
+};
 
 export const SCHEMA_VERSION = 1 as const;
 export const PROFILE_STORE = 'profile' as const;
@@ -38,6 +86,7 @@ export interface UserSettings {
   screenShake: boolean;
   impactFlash: boolean;
   particles: boolean;
+  ambientPhysics: boolean;
 }
 
 export interface RealmLedgerStats {
@@ -65,6 +114,14 @@ export interface ProfileRecord {
   username: string;
   runicGold: number;
   unlockedHeroIds: string[];
+  clearedHardOverworld: boolean;
+  clearedHardNethercore: boolean;
+  recentHeroIds: HeroId[];
+  unlockedCharacterSkinIds: string[];
+  unlockedWeaponSkinIds: string[];
+  equippedCharacterSkinByHero: Record<string, string>;
+  equippedWeaponSkinsByHero: Record<string, readonly string[]>;
+  careerMilestones: CareerMilestones;
   seenIntroOverworld: boolean;
   seenIntroNethercore: boolean;
   seenBossIntros: Record<string, boolean>;
@@ -178,6 +235,10 @@ export interface ActiveRunRecord {
   hero: SerializedCombatantSnapshot;
   enemy: SerializedCombatantSnapshot | null;
   pendingDraft: PendingDraftSnapshot | null;
+  resumeAnchor?: ResumeAnchor | undefined;
+  lastPaidRound?: number | undefined;
+  pendingStairsNextRound?: PendingStairsNextRound | undefined;
+  pendingChapterOpening?: boolean | undefined;
 }
 
 const VALID_REALMS = new Set<string>(['OVERWORLD', 'NETHERCORE']);
@@ -213,6 +274,14 @@ export function createDefaultProfile(): ProfileRecord {
     username: 'Heretic',
     runicGold: 0,
     unlockedHeroIds: [...BASE_HERO_IDS],
+    clearedHardOverworld: false,
+    clearedHardNethercore: false,
+    recentHeroIds: [],
+    unlockedCharacterSkinIds: [],
+    unlockedWeaponSkinIds: [],
+    equippedCharacterSkinByHero: {},
+    equippedWeaponSkinsByHero: {},
+    careerMilestones: createDefaultCareerMilestones(),
     seenIntroOverworld: false,
     seenIntroNethercore: false,
     seenBossIntros: {},
@@ -234,6 +303,7 @@ export function createDefaultProfile(): ProfileRecord {
       screenShake: true,
       impactFlash: true,
       particles: true,
+      ambientPhysics: true,
     },
     stats: {
       overworld: createEmptyRealmStats(),
@@ -242,26 +312,35 @@ export function createDefaultProfile(): ProfileRecord {
   };
 }
 
-const FORBIDDEN_RECORD_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
-
-export function isForbiddenRecordKey(key: string): boolean {
-  return FORBIDDEN_RECORD_KEYS.has(key);
-}
-
-export function hasForbiddenOwnKey(obj: Record<string, unknown>): boolean {
-  for (const key of Object.getOwnPropertyNames(obj)) {
-    if (FORBIDDEN_RECORD_KEYS.has(key)) return true;
-  }
-  return false;
-}
-
-export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return (
-    typeof v === 'object' &&
-    v !== null &&
-    !Array.isArray(v) &&
-    !hasForbiddenOwnKey(v as Record<string, unknown>)
-  );
+export function hydrateProfileRecord(raw: ProfileRecord): ProfileRecord {
+  const defaults = createDefaultProfile();
+  return {
+    ...defaults,
+    ...raw,
+    clearedHardOverworld: raw.clearedHardOverworld ?? false,
+    clearedHardNethercore: raw.clearedHardNethercore ?? false,
+    recentHeroIds: raw.recentHeroIds ? [...raw.recentHeroIds] : [],
+    unlockedCharacterSkinIds: raw.unlockedCharacterSkinIds
+      ? [...raw.unlockedCharacterSkinIds]
+      : [],
+    unlockedWeaponSkinIds: raw.unlockedWeaponSkinIds
+      ? [...raw.unlockedWeaponSkinIds]
+      : [],
+    equippedCharacterSkinByHero: raw.equippedCharacterSkinByHero
+      ? { ...raw.equippedCharacterSkinByHero }
+      : {},
+    equippedWeaponSkinsByHero: raw.equippedWeaponSkinsByHero
+      ? Object.fromEntries(
+          Object.entries(raw.equippedWeaponSkinsByHero).map(([k, v]) => [k, [...v]]),
+        )
+      : {},
+    careerMilestones: raw.careerMilestones ?? createDefaultCareerMilestones(),
+    settings: {
+      ...defaults.settings,
+      ...raw.settings,
+      ambientPhysics: raw.settings.ambientPhysics ?? true,
+    },
+  };
 }
 
 function isNonNegativeInt(v: unknown): v is number {
@@ -340,6 +419,7 @@ export function isValidProfileRecord(v: unknown): v is ProfileRecord {
   if (typeof v['username'] !== 'string' || v['username'].trim().length === 0) return false;
   if (!isNonNegativeInt(v['runicGold'])) return false;
   if (!isStringArray(v['unlockedHeroIds'])) return false;
+  if (!isValidProfileV26Fields(v)) return false;
   if (typeof v['seenIntroOverworld'] !== 'boolean') return false;
   if (typeof v['seenIntroNethercore'] !== 'boolean') return false;
   if (!isBooleanRecord(v['seenBossIntros'])) return false;
@@ -369,7 +449,9 @@ export function isValidProfileRecord(v: unknown): v is ProfileRecord {
     typeof settings['sfxMuted'] !== 'boolean' ||
     typeof settings['screenShake'] !== 'boolean' ||
     typeof settings['impactFlash'] !== 'boolean' ||
-    typeof settings['particles'] !== 'boolean'
+    typeof settings['particles'] !== 'boolean' ||
+    (settings['ambientPhysics'] !== undefined &&
+      typeof settings['ambientPhysics'] !== 'boolean')
   ) {
     return false;
   }
@@ -511,5 +593,5 @@ export function isValidActiveRunRecord(v: unknown): v is ActiveRunRecord {
   if (!isSerializedCombatantSnapshot(v['hero'])) return false;
   if (v['enemy'] !== null && !isSerializedCombatantSnapshot(v['enemy'])) return false;
   if (v['pendingDraft'] !== null && !isPendingDraftSnapshot(v['pendingDraft'])) return false;
-  return true;
+  return isValidActiveRunV26Fields(v);
 }

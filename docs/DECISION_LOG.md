@@ -71,3 +71,13 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 - **Rejected:** Leaving `isInDesperation` active on Regular/Titan ranks or re-evaluating purely from live `hp / maxHp <= 0.30` (breaks permanent latch after `SIPHON_HP` healing); making `desperationTriggered` required on legacy `SerializedCombatantSnapshot` fixtures (would bloat `tests/save.test.ts` near 650 lines).
 
 - **Guardrail/Test:** `tests/pass1f1_core_delta.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, and `npm.cmd run build`.
+
+## Pass 1F-2 — 56 Tiered Achievements, 15 Hero True Names & SaveService v2.6 6-Anchor Persistence
+
+- **Files:** `src/data/seals_catalog.ts`, `src/core/seals.ts`, `src/storage/{save_anchors,save_schema,save_serializer,save_service}.ts`, `tests/pass1f2_seals_and_saves.test.ts`, `FEATURE_MAP.json`
+
+- **Decisions Locked:** Split the static 56-seal catalog (`16` Bronze, `17` Silver, `23` Gold, spoiler-free Boss descriptions, 15 unique `HERO_TRUE_NAMES`) into `src/data/seals_catalog.ts` with pure evaluators/sorting/3-slot picker in `src/core/seals.ts`; extracted 6 canonical `RESUME_ANCHORS`, 15-state quit/surrender matrices, and v2.6 milestone/skin/prototype-pollution validators into `src/storage/save_anchors.ts` so `save_schema.ts` stays comfortably below `650` lines and `tests/save.test.ts` remains untouched; added atomic `commitWaveClearAnchor` (single multi-store IDB transaction + idempotent `lastPaidRound` base gold banking) and `commitRunTermination` on `SaveService` with zero `wearState` serialization.
+
+- **Rejected:** Mutating `loadActiveRun()` to inject v2.6 keys onto legacy `ActiveRunRecord` fixtures (would break strict deep-equality assertions in untouched `tests/save.test.ts`); inlining the 56-seal catalog or v2.6 validators directly into `save_schema.ts` (would breach the `650`-line cap).
+
+- **Guardrail/Test:** `tests/pass1f2_seals_and_saves.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, and `npm.cmd run build`.

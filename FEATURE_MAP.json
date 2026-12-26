@@ -81,16 +81,18 @@
       "entry": "src/storage/save_service.ts",
       "modules": [
         "src/config/brand.ts",
+        "src/storage/save_anchors.ts",
         "src/storage/save_service.ts",
         "src/storage/save_schema.ts",
         "src/storage/save_serializer.ts"
       ],
       "tests": [
         "tests/save.test.ts",
-        "tests/save_resume.test.ts"
+        "tests/save_resume.test.ts",
+        "tests/pass1f2_seals_and_saves.test.ts"
       ],
-      "status": "implemented_pass_0_rename",
-      "description": "Versioned IndexedDB calculist_db with lossless ActiveRunRecord, lockedProblemSeed resume, corruption backup, and memory fallback."
+      "status": "implemented_pass_1f_2",
+      "description": "Versioned IndexedDB calculist_db with lossless ActiveRunRecord, 6 canonical Resume Anchors, 15-state quit/surrender matrices, atomic wave-clear gold banking, modular Skin/Milestone hydration with prototype-pollution rejection, corruption backup, and memory fallback."
     },
     "math": {
       "entry": "src/core/math/math_engine.ts",
@@ -158,7 +160,8 @@
       "modules": [
         "src/core/progression/sigil_draft.ts",
         "src/core/progression/economy.ts",
-        "src/core/progression/analytics.ts"
+        "src/core/progression/analytics.ts",
+        "src/core/seals.ts"
       ],
       "catalogs": [
         "docs/CATALOG_NUMBERS.md",
@@ -169,6 +172,7 @@
         "src/data/relics.ts",
         "src/data/statuses.ts",
         "src/data/biomes.ts",
+        "src/data/seals_catalog.ts",
         "src/data/enemies/move_primitives.ts",
         "src/data/enemies/scaling_curves.ts"
       ],
@@ -176,9 +180,10 @@
       "tests": [
         "tests/progression.test.ts",
         "tests/catalog.test.ts",
-        "tests/pass1f1_core_delta.test.ts"
+        "tests/pass1f1_core_delta.test.ts",
+        "tests/pass1f2_seals_and_saves.test.ts"
       ],
-      "status": "implemented_pass_1f_1"
+      "status": "implemented_pass_1f_2"
     },
     "renderer": {
       "entry": "src/presentation/render/compositor.ts",

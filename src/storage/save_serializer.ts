@@ -14,6 +14,8 @@ import {
   isPlainObject,
   type ActiveRunRecord,
   type PendingDraftSnapshot,
+  type PendingStairsNextRound,
+  type ResumeAnchor,
   type RunCheckpointKind,
   type SerializedCombatantSnapshot,
   type SerializedStatusEntry,
@@ -197,6 +199,16 @@ export interface SerializeActiveRunInput {
   readonly maxRerolls: number;
   readonly maxSkips: number;
   readonly pendingDraft?: PendingDraftSnapshot | null | undefined;
+  readonly resumeAnchor?: ResumeAnchor | undefined;
+  readonly lastPaidRound?: number | undefined;
+  readonly pendingStairsNextRound?: PendingStairsNextRound | undefined;
+  readonly pendingChapterOpening?: boolean | undefined;
+}
+
+function defaultAnchorForCheckpoint(checkpointKind: RunCheckpointKind): ResumeAnchor {
+  if (checkpointKind === 'WAVE_VICTORY') return 'WAVE_CLEARED_DRAFT';
+  if (checkpointKind === 'CORRIDOR_ENTRY') return 'POST_DRAFT_CORRIDOR';
+  return 'TURN_BOUNDARY';
 }
 
 export function serializeBattleStateToActiveRun(input: SerializeActiveRunInput): ActiveRunRecord {
@@ -239,6 +251,10 @@ export function serializeBattleStateToActiveRun(input: SerializeActiveRunInput):
     hero: serializeCombatantSnapshot(state.player),
     enemy: input.checkpointKind === 'TURN_BOUNDARY' ? serializeCombatantSnapshot(state.enemy) : null,
     pendingDraft: input.pendingDraft ?? null,
+    resumeAnchor: input.resumeAnchor ?? defaultAnchorForCheckpoint(input.checkpointKind),
+    lastPaidRound: input.lastPaidRound ?? 0,
+    pendingStairsNextRound: input.pendingStairsNextRound ?? null,
+    pendingChapterOpening: input.pendingChapterOpening ?? false,
   };
 }
 
@@ -254,13 +270,21 @@ export function resumeBattleStateFromActiveRun(input: {
     : input.enemyTemplate;
 
   const phase: BattlePhase =
-    record.checkpointKind === 'WAVE_VICTORY'
-      ? 'REWARD_MODAL'
-      : record.checkpointKind === 'CORRIDOR_ENTRY'
-        ? 'CORRIDOR'
-        : record.lockedProblemSeed !== null
-          ? 'PLAYER_TURN'
-          : 'TURN_STEP';
+    record.resumeAnchor === 'R1_INTRO'
+      ? 'INTRO'
+      : record.resumeAnchor === 'PENDING_STAIRS'
+        ? 'STAIRS'
+        : record.resumeAnchor === 'R30_OUTRO_PENDING'
+          ? 'OUTRO'
+          : record.resumeAnchor === 'WAVE_CLEARED_DRAFT' ||
+              record.checkpointKind === 'WAVE_VICTORY'
+            ? 'REWARD_MODAL'
+            : record.resumeAnchor === 'POST_DRAFT_CORRIDOR' ||
+                record.checkpointKind === 'CORRIDOR_ENTRY'
+              ? 'CORRIDOR'
+              : record.lockedProblemSeed !== null
+                ? 'PLAYER_TURN'
+                : 'TURN_STEP';
 
   return createBattleState({
     phase,

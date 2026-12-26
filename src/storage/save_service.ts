@@ -1,27 +1,48 @@
 import { DB_NAME } from '../config/brand.ts';
 import {
+  RUN_OUTCOMES,
+  computeWaveBaseGoldPayout,
+  type RunOutcome,
+} from '../core/progression/economy.ts';
+import {
   ACTIVE_RUN_STORE,
   BASE_HERO_IDS,
   CURRENT_RECORD_KEY,
   PROFILE_STORE,
+  RESUME_ANCHORS,
   SCHEMA_VERSION,
   createDefaultProfile,
   createEmptyRealmStats,
+  hydrateProfileRecord,
   isValidActiveRunRecord,
+  isValidCareerMilestones,
   isValidProfileRecord,
+  pushRecentHero,
+  resolveActiveRunAnchorDefaults,
+  resolveQuitFallbackAnchor,
+  resolveSurrenderPolicy,
   type ActiveRunRecord,
+  type CareerMilestones,
   type DifficultyId,
+  type HeroId,
   type LifetimeStats,
   type LoadoutSnapshot,
   type PendingDraftSnapshot,
+  type PendingStairsNextRound,
   type ProfileRecord,
+  type QuitFallbackContext,
+  type QuitFallbackOutcome,
   type RealmId,
   type RealmLedgerStats,
+  type ResolvedActiveRunAnchors,
+  type ResumeAnchor,
   type RunCheckpointKind,
   type SerializedCombatantSnapshot,
   type SerializedStatusEntry,
   type StoreName,
+  type SurrenderPolicy,
   type UserSettings,
+  type WaveClearAnchor,
 } from './save_schema.ts';
 import {
   deserializeOwnedSigils,
@@ -41,34 +62,63 @@ export {
   CURRENT_RECORD_KEY,
   DB_NAME,
   PROFILE_STORE,
+  RESUME_ANCHORS,
+  RUN_OUTCOMES,
   SCHEMA_VERSION,
   createDefaultProfile,
   createEmptyRealmStats,
   deserializeOwnedSigils,
   deserializeStatusEntry,
   hydrateCombatantSnapshot,
+  hydrateProfileRecord,
   isValidActiveRunRecord,
+  isValidCareerMilestones,
   isValidProfileRecord,
+  pushRecentHero,
+  resolveActiveRunAnchorDefaults,
+  resolveQuitFallbackAnchor,
+  resolveSurrenderPolicy,
   resumeBattleStateFromActiveRun,
   serializeBattleStateToActiveRun,
   serializeCombatantSnapshot,
   serializeOwnedSigils,
   serializeStatusEntry,
   type ActiveRunRecord,
+  type CareerMilestones,
   type DifficultyId,
+  type HeroId,
   type LifetimeStats,
   type LoadoutSnapshot,
   type PendingDraftSnapshot,
+  type PendingStairsNextRound,
   type ProfileRecord,
+  type QuitFallbackContext,
+  type QuitFallbackOutcome,
   type RealmId,
   type RealmLedgerStats,
+  type ResolvedActiveRunAnchors,
+  type ResumeAnchor,
   type RunCheckpointKind,
+  type RunOutcome,
   type SerializeActiveRunInput,
   type SerializedCombatantSnapshot,
   type SerializedStatusEntry,
   type StoreName,
+  type SurrenderPolicy,
   type UserSettings,
+  type WaveClearAnchor,
 };
+
+export interface WaveClearCommitResult {
+  readonly profile: ProfileRecord;
+  readonly activeRun: ActiveRunRecord;
+  readonly goldBanked: number;
+}
+
+export interface RunTerminationCommitResult {
+  readonly outcome: RunOutcome;
+  readonly profile: ProfileRecord;
+}
 
 export interface CorruptionBackupEnvelope {
   backedUpAtMs: number;
@@ -177,7 +227,7 @@ export class SaveService {
       await this.putRaw(PROFILE_STORE, CURRENT_RECORD_KEY, defaults);
       return cloneRecord(defaults);
     }
-    return cloneRecord(raw);
+    return hydrateProfileRecord(cloneRecord(raw));
   }
 
   async saveProfile(profile: ProfileRecord): Promise<void> {
@@ -217,6 +267,71 @@ export class SaveService {
   async clearActiveRun(): Promise<void> {
     await this.init();
     await this.deleteRaw(ACTIVE_RUN_STORE, CURRENT_RECORD_KEY);
+  }
+
+  async commitWaveClearAnchor(
+    round: number,
+    nextAnchor: WaveClearAnchor,
+    activeRunUpdate: ActiveRunRecord,
+  ): Promise<WaveClearCommitResult> {
+    if (
+      nextAnchor !== 'WAVE_CLEARED_DRAFT' &&
+      nextAnchor !== 'R30_OUTRO_PENDING'
+    ) {
+      throw new Error(`Invalid wave clear anchor: ${String(nextAnchor)}`);
+    }
+    if (!Number.isInteger(round) || round < 1) {
+      throw new Error(`Invalid wave clear round: ${String(round)}`);
+    }
+    if (!isValidActiveRunRecord(activeRunUpdate)) {
+      throw new Error('Cannot commit invalid ActiveRunRecord at wave clear');
+    }
+
+    await this.init();
+    const profile = await this.loadProfile();
+    const existingRun = await this.loadActiveRun();
+    const prevLastPaid = Math.max(
+      existingRun?.lastPaidRound ?? 0,
+      activeRunUpdate.lastPaidRound ?? 0,
+    );
+    const goldBanked = computeWaveBaseGoldPayout(round, prevLastPaid);
+    const nextLastPaid = Math.max(prevLastPaid, round);
+
+    const nextProfile: ProfileRecord = {
+      ...profile,
+      runicGold: profile.runicGold + goldBanked,
+    };
+    const nextActiveRun: ActiveRunRecord = {
+      ...cloneRecord(activeRunUpdate),
+      resumeAnchor: nextAnchor,
+      lastPaidRound: nextLastPaid,
+    };
+
+    if (!isValidProfileRecord(nextProfile) || !isValidActiveRunRecord(nextActiveRun)) {
+      throw new Error('Atomic wave clear commit produced invalid records');
+    }
+
+    await this.putProfileAndActiveRunAtomic(nextProfile, nextActiveRun);
+    return {
+      profile: cloneRecord(nextProfile),
+      activeRun: cloneRecord(nextActiveRun),
+      goldBanked,
+    };
+  }
+
+  async commitRunTermination(
+    outcome: RunOutcome,
+  ): Promise<RunTerminationCommitResult> {
+    if (!RUN_OUTCOMES.includes(outcome)) {
+      throw new Error(`Invalid RunOutcome: ${String(outcome)}`);
+    }
+    await this.init();
+    const profile = await this.loadProfile();
+    await this.deleteRaw(ACTIVE_RUN_STORE, CURRENT_RECORD_KEY);
+    return {
+      outcome,
+      profile: cloneRecord(profile),
+    };
   }
 
   async listBackupKeys(storeName: StoreName): Promise<string[]> {
@@ -343,6 +458,42 @@ export class SaveService {
       const message = err instanceof Error ? err.message : 'IndexedDB write failed';
       this.activateMemoryFallback(message);
       this.memoryStores[storeName].set(key, cloneRecord(value));
+    }
+  }
+
+  private async putProfileAndActiveRunAtomic(
+    profile: ProfileRecord,
+    activeRun: ActiveRunRecord,
+  ): Promise<void> {
+    const clonedProfile = cloneRecord(profile);
+    const clonedRun = cloneRecord(activeRun);
+    if (this.mode === 'memory' || !this.db) {
+      this.memoryStores[PROFILE_STORE].set(CURRENT_RECORD_KEY, clonedProfile);
+      this.memoryStores[ACTIVE_RUN_STORE].set(CURRENT_RECORD_KEY, clonedRun);
+      return;
+    }
+    try {
+      const tx = this.db.transaction(
+        [PROFILE_STORE, ACTIVE_RUN_STORE],
+        'readwrite',
+      );
+      const profileReq = tx
+        .objectStore(PROFILE_STORE)
+        .put(clonedProfile, CURRENT_RECORD_KEY);
+      const runReq = tx
+        .objectStore(ACTIVE_RUN_STORE)
+        .put(clonedRun, CURRENT_RECORD_KEY);
+      await Promise.all([
+        requestToPromise(profileReq),
+        requestToPromise(runReq),
+        transactionDone(tx),
+      ]);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'IndexedDB atomic write failed';
+      this.activateMemoryFallback(message);
+      this.memoryStores[PROFILE_STORE].set(CURRENT_RECORD_KEY, clonedProfile);
+      this.memoryStores[ACTIVE_RUN_STORE].set(CURRENT_RECORD_KEY, clonedRun);
     }
   }
 
