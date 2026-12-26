@@ -23,6 +23,7 @@ import type {
   EnemyMove,
   RelicId,
   StatusInstance,
+  VictoryFlourishVictor,
   WeaponSlotConfig,
 } from './combat_types.ts';
 import { FLEET_FOOTWORK_GAIN_MULT, applyShieldGain, clampShield } from './damage.ts';
@@ -364,6 +365,8 @@ export interface CreateBattleStateOptions {
   readonly activeProblem?: MathProblem | null | undefined;
   readonly activeVerbs?: ActiveVerbsState | undefined;
   readonly applyWaveStartHooks?: boolean | undefined;
+  readonly pendingSurrender?: boolean | undefined;
+  readonly victoryFlourishVictor?: VictoryFlourishVictor | undefined;
 }
 
 export function createBattleState(opts: CreateBattleStateOptions): BattleState {
@@ -424,6 +427,8 @@ export function createBattleState(opts: CreateBattleStateOptions): BattleState {
     lastTurnResolution: null,
     lastDotResolution: null,
     outcome: 'ONGOING',
+    pendingSurrender: opts.pendingSurrender ?? false,
+    victoryFlourishVictor: opts.victoryFlourishVictor ?? null,
   };
 }
 
@@ -553,5 +558,7 @@ export function applyNextWaveTransition(
     lastTurnResolution: null,
     lastDotResolution: null,
     outcome: 'ONGOING',
+    pendingSurrender: false,
+    victoryFlourishVictor: null,
   };
 }

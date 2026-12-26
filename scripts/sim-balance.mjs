@@ -326,6 +326,9 @@ function simulateRunForHero(heroDef, seed, telemetry) {
         case 'DEATH_COLLAPSE':
           state = dispatch(state, { type: 'COMPLETE_DEATH_COLLAPSE' }).nextState;
           break;
+        case 'SURRENDER':
+          state = dispatch(state, { type: 'COMPLETE_SURRENDER' }).nextState;
+          break;
         case 'VICTORY_FLOURISH':
           state = dispatch(state, { type: 'COMPLETE_VICTORY_FLOURISH' }).nextState;
           break;

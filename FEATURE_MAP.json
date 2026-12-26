@@ -109,10 +109,11 @@
         "tests/save.test.ts",
         "tests/save_resume.test.ts",
         "tests/pass1f2_seals_and_saves.test.ts",
-        "tests/pass1c_fix_a.test.ts"
+        "tests/pass1c_fix_a.test.ts",
+        "tests/pass1c_fix_b.test.ts"
       ],
-      "status": "implemented_pass_1c_fix_a",
-      "description": "Versioned IndexedDB calculist_db with canonical mid-turn TURN_BOUNDARY reducer serialization, lossless ActiveRunRecord, 6 canonical Resume Anchors, 15-state quit/surrender matrices, atomic difficulty-capped wave-clear gold banking with monotonic lastPaidRound, strict plain-object and prototype-pollution sanitization, corruption backup, and memory fallback."
+      "status": "implemented_pass_1c_fix_b",
+      "description": "Versioned IndexedDB calculist_db with canonical mid-turn TURN_BOUNDARY reducer serialization, lossless ActiveRunRecord, 6 canonical Resume Anchors, 16-state quit/surrender matrices (SURRENDER + two-sided VICTORY_FLOURISH), atomic difficulty-capped wave-clear gold banking with monotonic lastPaidRound, strict plain-object and prototype-pollution sanitization, corruption backup, and memory fallback."
     },
     "math": {
       "entry": "src/core/math/math_engine.ts",
@@ -120,15 +121,19 @@
         "src/core/rng.ts",
         "src/core/types.ts",
         "src/core/math/math_types.ts",
+        "src/core/math/math_shared.ts",
+        "src/core/math/overworld_math.ts",
+        "src/core/math/nethercore_math.ts",
         "src/core/math/math_engine.ts",
         "src/core/math/sanitizer.ts",
         "src/core/math/evaluator.ts"
       ],
       "tests": [
         "tests/math.test.ts",
+        "tests/math_overworld.test.ts",
         "tests/math_evaluator.test.ts"
       ],
-      "status": "implemented_pass_1e_2"
+      "status": "implemented_pass_1c_fix_b"
     },
     "timing": {
       "entry": "src/core/timing/master_clock.ts",
@@ -172,9 +177,10 @@
         "tests/covenants_runtime.test.ts",
         "tests/lone_sigils_runtime.test.ts",
         "tests/pass1f1_core_delta.test.ts",
-        "tests/pass1c_fix_a.test.ts"
+        "tests/pass1c_fix_a.test.ts",
+        "tests/pass1c_fix_b.test.ts"
       ],
-      "status": "implemented_pass_1c_fix_a"
+      "status": "implemented_pass_1c_fix_b"
     },
     "progression": {
       "entry": "src/core/progression/sigil_draft.ts",

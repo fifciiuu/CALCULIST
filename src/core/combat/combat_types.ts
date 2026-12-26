@@ -21,6 +21,7 @@ export const BATTLE_FSM_STATES = [
   'VERDICT_HOLD',
   'ACTION_CINEMATIC',
   'DEATH_COLLAPSE',
+  'SURRENDER',
   'VICTORY_FLOURISH',
   'REWARD_MODAL',
   'STAIRS',
@@ -367,7 +368,9 @@ export interface PendingTurnEnvelope {
   readonly queuedBonusTurnActorId: string | null;
 }
 
-export type BattleOutcome = 'ONGOING' | 'VICTORY' | 'DEFEAT';
+export type BattleOutcome = 'ONGOING' | 'VICTORY' | 'DEFEAT' | 'SURRENDERED';
+
+export type VictoryFlourishVictor = 'hero' | 'enemy' | null;
 
 export const RUN_OUTCOMES = ['ESCAPED', 'DEFEATED', 'SURRENDERED'] as const;
 export type RunOutcome = (typeof RUN_OUTCOMES)[number];
@@ -401,6 +404,8 @@ export interface BattleState {
   readonly lastTurnResolution: TurnResolution | null;
   readonly lastDotResolution: DotTickResolution | null;
   readonly outcome: BattleOutcome;
+  readonly pendingSurrender: boolean;
+  readonly victoryFlourishVictor: VictoryFlourishVictor;
 }
 
 export type CombatCommand =
@@ -427,6 +432,8 @@ export type CombatCommand =
   | { readonly type: 'COMPLETE_VERDICT_HOLD' }
   | { readonly type: 'COMMIT_HIT_GATE'; readonly hitIndex: number }
   | { readonly type: 'COMPLETE_ACTION_CINEMATIC' }
+  | { readonly type: 'REQUEST_SURRENDER' }
+  | { readonly type: 'COMPLETE_SURRENDER' }
   | { readonly type: 'COMPLETE_DEATH_COLLAPSE' }
   | {
       readonly type: 'COMPLETE_VICTORY_FLOURISH';
@@ -549,6 +556,10 @@ export type CombatEvent =
       readonly type: 'COMBATANT_DEFEATED';
       readonly unitId: string;
       readonly outcome: BattleOutcome;
+    }
+  | {
+      readonly type: 'SURRENDER_QUEUED';
+      readonly phase: BattlePhase;
     };
 
 export interface DispatchResult {

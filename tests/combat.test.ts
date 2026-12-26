@@ -95,8 +95,8 @@ const PINNACLE_ULTIMATE: EnemyMove = {
 };
 
 describe('Battle FSM & Mermaid exporter parity', () => {
-  it('verifies all 15 canonical states, full spine connectivity, and zero deadlocks', () => {
-    expect(BATTLE_FSM_STATES).toHaveLength(15);
+  it('verifies all 16 canonical symmetric states, full spine connectivity, and zero deadlocks', () => {
+    expect(BATTLE_FSM_STATES).toHaveLength(16);
     expect(BATTLE_FSM_STATES).toEqual([
       'INTRO',
       'CORRIDOR',
@@ -109,6 +109,7 @@ describe('Battle FSM & Mermaid exporter parity', () => {
       'VERDICT_HOLD',
       'ACTION_CINEMATIC',
       'DEATH_COLLAPSE',
+      'SURRENDER',
       'VICTORY_FLOURISH',
       'REWARD_MODAL',
       'STAIRS',
@@ -125,7 +126,8 @@ describe('Battle FSM & Mermaid exporter parity', () => {
     );
     expect(canTransition('DEATH_COLLAPSE', 'REWARD_MODAL')).toBe(false);
     expect(canTransition('DEATH_COLLAPSE', 'VICTORY_FLOURISH')).toBe(true);
-    expect(canTransition('DEATH_COLLAPSE', 'OUTRO')).toBe(true);
+    expect(canTransition('DEATH_COLLAPSE', 'OUTRO')).toBe(false);
+    expect(canTransition('SURRENDER', 'VICTORY_FLOURISH')).toBe(true);
     expect(canTransition('VICTORY_FLOURISH', 'REWARD_MODAL')).toBe(true);
     expect(canTransition('VICTORY_FLOURISH', 'OUTRO')).toBe(true);
     expect(canTransition('PLAYER_TURN', 'TURN_STEP')).toBe(false);
@@ -136,13 +138,15 @@ describe('Battle FSM & Mermaid exporter parity', () => {
     expect(chart).not.toContain('PLAYER_TURN --> TURN_STEP');
     expect(chart).toContain('DOT_TICK --> DEATH_COLLAPSE : lethal_dot_abort');
     expect(chart).toContain('DEATH_COLLAPSE --> VICTORY_FLOURISH : enemy_defeated');
-    expect(chart).toContain('DEATH_COLLAPSE --> OUTRO : hero_fallen');
+    expect(chart).toContain('DEATH_COLLAPSE --> VICTORY_FLOURISH : hero_fallen');
+    expect(chart).toContain('SURRENDER --> VICTORY_FLOURISH : hero_surrendered');
     expect(chart).toContain('VICTORY_FLOURISH --> REWARD_MODAL : wave_cleared');
     expect(chart).toContain('VICTORY_FLOURISH --> OUTRO : victory_outro');
+    expect(chart).toContain('VICTORY_FLOURISH --> OUTRO : enemy_victor_outro');
     expect(chart).toContain('OUTRO --> [*]');
   });
 
-  it('routes enemy defeat through VICTORY_FLOURISH, bypasses it on hero defeat, and preserves TURN_BOUNDARY SaveService persistence', async () => {
+  it('routes both enemy defeat and hero defeat symmetrically through VICTORY_FLOURISH and preserves TURN_BOUNDARY SaveService persistence', async () => {
     const hero = createCombatant({
       id: 'hero_fsm',
       name: 'Vagrant',
@@ -174,6 +178,7 @@ describe('Battle FSM & Mermaid exporter parity', () => {
     };
     const toFlourish = dispatch(victoryCollapse, { type: 'COMPLETE_DEATH_COLLAPSE' });
     expect(toFlourish.nextState.phase).toBe('VICTORY_FLOURISH');
+    expect(toFlourish.nextState.victoryFlourishVictor).toBe('hero');
     expect(toFlourish.events).toContainEqual({
       type: 'PHASE_CHANGED',
       from: 'DEATH_COLLAPSE',
@@ -193,9 +198,11 @@ describe('Battle FSM & Mermaid exporter parity', () => {
       ...createBattleState({ phase: 'DEATH_COLLAPSE', player: { ...hero, hp: 0 }, enemy, rngSeed: 43 }),
       outcome: 'DEFEAT' as const,
     };
-    const toDefeatOutro = dispatch(heroDefeatCollapse, { type: 'COMPLETE_DEATH_COLLAPSE' });
+    const toEnemyFlourish = dispatch(heroDefeatCollapse, { type: 'COMPLETE_DEATH_COLLAPSE' });
+    expect(toEnemyFlourish.nextState.phase).toBe('VICTORY_FLOURISH');
+    expect(toEnemyFlourish.nextState.victoryFlourishVictor).toBe('enemy');
+    const toDefeatOutro = dispatch(toEnemyFlourish.nextState, { type: 'COMPLETE_VICTORY_FLOURISH' });
     expect(toDefeatOutro.nextState.phase).toBe('OUTRO');
-    expect(toDefeatOutro.events.some((e) => e.type === 'PHASE_CHANGED' && e.to === 'VICTORY_FLOURISH')).toBe(false);
 
     let activeTurn = createBattleState({
       phase: 'WEAPON_SWAP',

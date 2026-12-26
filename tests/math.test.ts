@@ -53,6 +53,80 @@ const NETHERCORE_EDICT_COMBOS: readonly (readonly EdictId[])[] = [
   ['runic_veil', 'trial_of_chains', 'deep_congruence'],
 ];
 
+function tokenizeOverworldExpr(expr: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i] as string;
+    if (ch === ' ') {
+      i += 1;
+      continue;
+    }
+    if (ch === '(' || ch === ')' || ch === '+' || ch === '-' || ch === '×' || ch === '÷' || ch === '%') {
+      out.push(ch);
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < expr.length && /[0-9.]/.test(expr[end] as string)) end += 1;
+    if (end === i) throw new Error(`Unexpected token "${ch}" in ${expr}`);
+    out.push(expr.slice(i, end));
+    i = end;
+  }
+  return out;
+}
+
+function evalPrecedenceExpr(expr: string): number {
+  const tokens = tokenizeOverworldExpr(expr);
+  let pos = 0;
+
+  const parseFactor = (): number => {
+    const tok = tokens[pos];
+    if (tok === '(') {
+      pos += 1;
+      const val = parseExpr();
+      if (tokens[pos] !== ')') throw new Error(`Missing ')' in ${expr}`);
+      pos += 1;
+      return val;
+    }
+    if (tok === undefined) throw new Error(`Unexpected end of expression: ${expr}`);
+    pos += 1;
+    const num = Number(tok);
+    if (!Number.isFinite(num)) throw new Error(`Invalid number "${tok}" in ${expr}`);
+    return num;
+  };
+
+  const parseTerm = (): number => {
+    let acc = parseFactor();
+    while (pos < tokens.length) {
+      const sym = tokens[pos];
+      if (sym !== '×' && sym !== '÷' && sym !== '%') break;
+      pos += 1;
+      const rhs = parseFactor();
+      if (sym === '×') acc *= rhs;
+      else if (sym === '÷') acc /= rhs;
+      else acc %= rhs;
+    }
+    return acc;
+  };
+
+  const parseExpr = (): number => {
+    let acc = parseTerm();
+    while (pos < tokens.length) {
+      const sym = tokens[pos];
+      if (sym !== '+' && sym !== '-') break;
+      pos += 1;
+      const rhs = parseTerm();
+      acc = sym === '+' ? acc + rhs : acc - rhs;
+    }
+    return acc;
+  };
+
+  const result = parseExpr();
+  if (pos !== tokens.length) throw new Error(`Trailing tokens in ${expr}`);
+  return result;
+}
+
 function evalOverworldPrompt(problem: MathProblem): number {
   const { prompt, op } = problem;
   if (op === 'CIPHER_ALGEBRA') {
@@ -71,20 +145,7 @@ function evalOverworldPrompt(problem: MathProblem): number {
     if (b === '?' && sym === '×') return rhs / Number(a);
     throw new Error(`Unsupported cipher prompt: ${prompt}`);
   }
-
-  const tokens = prompt.split(' ');
-  let acc = Number(tokens[0]);
-  for (let i = 1; i < tokens.length; i += 2) {
-    const sym = tokens[i] as string;
-    const rhs = Number(tokens[i + 1]);
-    if (sym === '+') acc += rhs;
-    else if (sym === '-') acc -= rhs;
-    else if (sym === '×') acc *= rhs;
-    else if (sym === '÷') acc /= rhs;
-    else if (sym === '%') acc %= rhs;
-    else throw new Error(`Unknown Overworld operator ${sym} in ${prompt}`);
-  }
-  return acc;
+  return evalPrecedenceExpr(prompt);
 }
 
 function parseBinToken(tok: string): number {
@@ -209,17 +270,20 @@ function assertProblemInvariants(
     if (problem.op === 'MOD') {
       expect(problem.expectedValue).toBeGreaterThanOrEqual(1);
     }
-    if (
-      problem.op === 'ADD' ||
-      problem.op === 'SUB' ||
-      problem.op === 'MUL' ||
-      problem.op === 'HARD_CHAIN_ADD' ||
-      problem.op === 'HARD_CHAIN_SUB' ||
-      problem.op === 'CHAIN_MIXED' ||
-      problem.op === 'NIGHTMARE_CHAIN'
-    ) {
+    if (problem.inputMode === 'INTEGER' && problem.op !== 'CIPHER_ALGEBRA') {
+      const maxAllowed =
+        difficulty === 'EASY'
+          ? 25
+          : difficulty === 'MEDIUM'
+            ? 156
+            : difficulty === 'HARD'
+              ? 240
+              : 999;
       for (const operand of problem.operands) {
-        expect(operand).toBeLessThanOrEqual(24);
+        expect(operand).toBeLessThanOrEqual(maxAllowed);
+      }
+      if (difficulty === 'HARD') {
+        expect(/[×÷%]/.test(problem.prompt)).toBe(true);
       }
     }
   } else {

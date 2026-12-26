@@ -229,15 +229,21 @@ export function canonicalizeBattleStateForBoundarySave(
   }
 
   const outcome: QuitFallbackOutcome =
-    cur.player.hp <= 0 || cur.outcome === 'DEFEAT'
-      ? 'HERO_DEFEATED'
-      : cur.enemy.hp <= 0 || cur.outcome === 'VICTORY'
-        ? 'ENEMY_DEFEATED'
-        : 'ONGOING';
+    cur.outcome === 'SURRENDERED' || cur.phase === 'SURRENDER'
+      ? 'SURRENDERED'
+      : cur.player.hp <= 0 || cur.outcome === 'DEFEAT'
+        ? 'HERO_DEFEATED'
+        : cur.enemy.hp <= 0 || cur.outcome === 'VICTORY'
+          ? 'ENEMY_DEFEATED'
+          : 'ONGOING';
 
   return {
     state: cur,
-    anchor: resolveQuitFallbackAnchor(cur.phase, { round: cur.wave, outcome }),
+    anchor: resolveQuitFallbackAnchor(cur.phase, {
+      round: cur.wave,
+      outcome,
+      victoryFlourishVictor: cur.victoryFlourishVictor,
+    }),
   };
 }
 

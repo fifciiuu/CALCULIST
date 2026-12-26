@@ -8,16 +8,16 @@ Single numeric source of truth for Pass 1A, Pass 1C, Pass 1D, and Pass 3D. Every
 
 Difficulty scales **math complexity and Runic Gold only** (`1.0×` enemy stats across all 4 tiers; Nightmare `2.00×` unseals per-realm after clearing Hard R30, with code wiring landing in `Pass 1F-1`).
 
-### Overworld (Compact Digits, Longer Chained Mental Steps)
+### Overworld (Raised Mental Arithmetic Ladder — `15s` Base / `20s` Heresy, Standard `×`/`÷`/`%` Before `+`/`-`)
 
 | Difficulty | RG Mult | Ops Pool | Operand Range | Chain Length | Special Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| EASY | `0.75×` | `ADD`, `SUB`, `MUL` | 2–9 (add/sub up to 14) | 2 terms | Strictly positive intermediates & results; Heresy 8% (3-term compact chain) |
-| MEDIUM | `1.00×` | `ADD`, `SUB`, `MUL`, `DIV` | 2–15 (`MUL` factors 2–9, exact `DIV` quotients 2–12) | 2–3 terms | Mixed `a + b - c` (`a + b >= c`), `a × b + c` |
-| HARD | `1.30×` | `ADD`, `SUB`, `MUL`, `DIV`, `MOD`, `HARD_CHAIN_ADD`, `HARD_CHAIN_SUB` | 3–19 (`MUL` factors 2–12, `MOD` div 3–9) | 3 terms | Multi-step short calcs (e.g., `7 × 4 + 9`, `14 + 13 - 9`, `18 + 7 + 12`) |
-| NIGHTMARE | `2.00×` | All Overworld ops + 4-term compact chains | 3–24 (`MUL` factors 3–12, `MOD` div 4–13) | 3–4 terms | Rapid chained mental ops (e.g., `6 × 7 - 9 + 14`, `19 + 8 - 11 + 15`); never giant 3-digit slogs (Hard R30 unseal; code wiring in `Pass 1F-1`) |
+| EASY | `0.75×` | `ADD`, `SUB`, `MUL` | `ADD`/`SUB` `3–25`, `MUL` `3–12` | 2 terms (`3` on Heresy) | Genuine onboarding floor (no `2+3` fluff); strictly positive operands/intermediates/results; Heresy 8% |
+| MEDIUM | `1.00×` | 2-digit `ADD`/`SUB`, `MUL`, exact `DIV`, 3-term chains | `ADD`/`SUB` `15–79`, `MUL` `4–12 × 4–12` or `12–24 × 3–8`, `DIV` dividend `<= 156` | 2–3 terms | Drops trivial 1-digit `a + b`; 3-term chains (`a × b ± c`, `a + b - c`, `D ÷ d ± c`) |
+| HARD | `1.30×` | 2-digit `×` / exact `÷` chains, 4-term mixed, two-product (Heresy), real `MOD` | `13–29 × 4–9 ± 11–49`, `DIV` `D <= 240` (`d ∈ 4–15`), `MOD` `35–149 % 6–13` | 3–4 terms (`2–3` for `MOD`) | **Zero 3-term pure `+`/`-` chains**; forces `×`/`÷` chains (`a × b ± c`, `D ÷ d ± c`, `a × b - c + d`, Heresy `a × b ± c × d`) and `a % m` / `a % m + c` |
+| NIGHTMARE | `2.00×` | ~65% 3-digit `×`/`÷` chains + ~35% Hard+ 4-term / two-product & `MOD` | 1× or sparse 2× (~25–30%) 3-digit `100–999` (`DIV` `d ∈ 4–19`, `q ∈ 6–99`; `MUL` `101–399 × 3–9`) | 3–5 terms | Mandatory `×` or exact `÷` on every 3-digit roll (zero pure 3-digit `+`/`-` slogs); Heresy (`20s`) escalates factor into `11–15` or adds `+1` term (Hard R30 per-realm unseal) |
 
-*(Heresy upgrades effective chain length by +1 compact term and grants `+5s`. `Trial of Chains` adds +1 compact term; `Fractured Scales` generates exact terminating `/2`, `/4`, `/5`, or tenths with `+10s` once; `Ciphered Ledger` rolls 20% missing-number `?` algebra with strictly positive integer solutions.)*
+*(Clock stays `15s` base / `20s` Heresy across all 4 tiers. `Trial of Chains` adds `+1` term; `Fractured Scales` generates exact terminating `/2`, `/4`, `/5`, or tenths with `+10s` once; `Ciphered Ledger` rolls 20% missing-number `?` algebra with strictly positive integer solutions; anti-trivial guard rejects `<= 1`, multiples of `10`, and repdigits.)*
 
 ### Nethercore (Unsigned Bitwise, Binary & Hex)
 

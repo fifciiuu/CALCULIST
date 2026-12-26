@@ -17,7 +17,13 @@ import type {
   DispatchResult,
 } from './combat_types.ts';
 import { resolveDotTick } from './dot_tick.ts';
-import { assertTransition } from './fsm.ts';
+import {
+  applyCompleteDeathCollapse,
+  applyCompleteSurrender,
+  applyCompleteVictoryFlourish,
+  applySurrenderRequest,
+  transitionBattlePhase,
+} from './fsm.ts';
 import { commitHitGateOnState, emitRemainingCinematicEvents } from './hit_gates.ts';
 import { hasCompletedCovenant, hasSigil } from './sigil_hooks.ts';
 import {
@@ -61,16 +67,6 @@ export {
   rollAgilityDodge,
 } from './turn_resolver.ts';
 
-function transitionPhase(
-  from: BattlePhase,
-  to: BattlePhase,
-  events: CombatEvent[],
-): BattlePhase {
-  const verified = assertTransition(from, to);
-  events.push({ type: 'PHASE_CHANGED', from, to: verified });
-  return verified;
-}
-
 function assignUnits(
   isPlayerSlot: boolean,
   activeUnit: Combatant,
@@ -87,23 +83,23 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
   switch (cmd.type) {
     case 'ADVANCE_INTRO': {
       if (state.phase !== 'INTRO') return { nextState: state, events };
-      return { nextState: { ...state, phase: transitionPhase(state.phase, 'CORRIDOR', events) }, events };
+      return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'CORRIDOR', events) }, events };
     }
 
     case 'COMPLETE_CORRIDOR': {
       if (state.phase !== 'CORRIDOR') return { nextState: state, events };
-      return { nextState: { ...state, phase: transitionPhase(state.phase, 'NAMEPLATE', events) }, events };
+      return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'NAMEPLATE', events) }, events };
     }
 
     case 'COMPLETE_NAMEPLATE': {
       if (state.phase !== 'NAMEPLATE') return { nextState: state, events };
       const targetPhase: BattlePhase = cmd.skipEnemyIntro ? 'TURN_STEP' : 'ENEMY_INTRO';
-      return { nextState: { ...state, phase: transitionPhase(state.phase, targetPhase, events) }, events };
+      return { nextState: { ...state, phase: transitionBattlePhase(state.phase, targetPhase, events) }, events };
     }
 
     case 'COMPLETE_ENEMY_INTRO': {
       if (state.phase !== 'ENEMY_INTRO') return { nextState: state, events };
-      return { nextState: { ...state, phase: transitionPhase(state.phase, 'TURN_STEP', events) }, events };
+      return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'TURN_STEP', events) }, events };
     }
 
     case 'STEP_TURN': {
@@ -122,7 +118,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         bypassedSoftCap: step.bypassedSoftCap,
         softCapTriggered: step.softCapTriggered,
       });
-      const nextPhase = transitionPhase(state.phase, 'DOT_TICK', events);
+      const nextPhase = transitionBattlePhase(state.phase, 'DOT_TICK', events);
       return {
         nextState: {
           ...state,
@@ -186,7 +182,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         nextState: {
           ...state,
           ...assignUnits(isPlayerTurn, activeUnit, passiveAfter),
-          phase: transitionPhase(state.phase, targetPhase, events),
+          phase: transitionBattlePhase(state.phase, targetPhase, events),
           rngState: rng.getState(),
           lastDotResolution: dotOut.resolution,
           ...extra,
@@ -338,7 +334,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
 
       const rolled = rollTurnProblem(state, rng, actorAfter, opponent.chargingUltimate);
       events.push({ type: 'PROBLEM_GENERATED', actorId: actorAfter.id, problem: rolled.problem });
-      const nextPhase = transitionPhase(state.phase, 'PLAYER_TURN', events);
+      const nextPhase = transitionBattlePhase(state.phase, 'PLAYER_TURN', events);
       return {
         nextState: {
           ...state,
@@ -487,7 +483,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         events.push({ type: 'SKIP_USED', actorId: actor.id, remainingSkips, mode: skipMode });
       }
       events.push({ type: 'TURN_PRECOMPUTED', resolution: pending.resolution });
-      const nextPhase = transitionPhase(state.phase, 'VERDICT_HOLD', events);
+      const nextPhase = transitionBattlePhase(state.phase, 'VERDICT_HOLD', events);
       return {
         nextState: {
           ...state,
@@ -507,7 +503,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
     case 'COMPLETE_VERDICT_HOLD': {
       if (state.phase !== 'VERDICT_HOLD') return { nextState: state, events };
       return {
-        nextState: { ...state, phase: transitionPhase(state.phase, 'ACTION_CINEMATIC', events) },
+        nextState: { ...state, phase: transitionBattlePhase(state.phase, 'ACTION_CINEMATIC', events) },
         events,
       };
     }
@@ -522,11 +518,29 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
       };
     }
 
+    case 'REQUEST_SURRENDER':
+      return applySurrenderRequest(state, events);
+
+    case 'COMPLETE_SURRENDER':
+      return applyCompleteSurrender(state, events);
+
     case 'COMPLETE_ACTION_CINEMATIC': {
       if (state.phase !== 'ACTION_CINEMATIC') return { nextState: state, events };
       const pending = state.pendingResolution;
       if (!pending) {
-        const nextPhase = transitionPhase(state.phase, 'TURN_STEP', events);
+        if (state.pendingSurrender) {
+          return {
+            nextState: {
+              ...state,
+              phase: transitionBattlePhase(state.phase, 'SURRENDER', events),
+              pendingSurrender: false,
+              outcome: 'SURRENDERED',
+              activeProblem: null,
+            },
+            events,
+          };
+        }
+        const nextPhase = transitionBattlePhase(state.phase, 'TURN_STEP', events);
         return { nextState: { ...state, phase: nextPhase, turnNumber: state.turnNumber + 1 }, events };
       }
 
@@ -537,7 +551,7 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         const playerFallen = resolvedPlayer.hp <= 0;
         const outcome: BattleOutcome = playerFallen ? 'DEFEAT' : 'VICTORY';
         events.push({ type: 'COMBATANT_DEFEATED', unitId: playerFallen ? resolvedPlayer.id : resolvedEnemy.id, outcome });
-        const nextPhase = transitionPhase(state.phase, 'DEATH_COLLAPSE', events);
+        const nextPhase = transitionBattlePhase(state.phase, 'DEATH_COLLAPSE', events);
         return {
           nextState: {
             ...state,
@@ -549,12 +563,32 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
             pendingResolution: null,
             lastTurnResolution: resolution,
             outcome,
+            pendingSurrender: false,
           },
           events,
         };
       }
 
-      const nextPhase = transitionPhase(state.phase, 'TURN_STEP', events);
+      if (state.pendingSurrender) {
+        const nextPhase = transitionBattlePhase(state.phase, 'SURRENDER', events);
+        return {
+          nextState: {
+            ...state,
+            phase: nextPhase,
+            player: resolvedPlayer,
+            enemy: resolvedEnemy,
+            queuedBonusTurnActorId: pending.queuedBonusTurnActorId,
+            activeProblem: null,
+            pendingResolution: null,
+            lastTurnResolution: resolution,
+            outcome: 'SURRENDERED',
+            pendingSurrender: false,
+          },
+          events,
+        };
+      }
+
+      const nextPhase = transitionBattlePhase(state.phase, 'TURN_STEP', events);
       return {
         nextState: {
           ...state,
@@ -571,34 +605,28 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
       };
     }
 
-    case 'COMPLETE_DEATH_COLLAPSE': {
-      if (state.phase !== 'DEATH_COLLAPSE') return { nextState: state, events };
-      const targetPhase: BattlePhase = state.outcome === 'DEFEAT' ? 'OUTRO' : 'VICTORY_FLOURISH';
-      return { nextState: { ...state, phase: transitionPhase(state.phase, targetPhase, events) }, events };
-    }
+    case 'COMPLETE_DEATH_COLLAPSE':
+      return applyCompleteDeathCollapse(state, events);
 
-    case 'COMPLETE_VICTORY_FLOURISH': {
-      if (state.phase !== 'VICTORY_FLOURISH') return { nextState: state, events };
-      const targetPhase: BattlePhase = cmd.directVictoryOutro === true ? 'OUTRO' : 'REWARD_MODAL';
-      return { nextState: { ...state, phase: transitionPhase(state.phase, targetPhase, events) }, events };
-    }
+    case 'COMPLETE_VICTORY_FLOURISH':
+      return applyCompleteVictoryFlourish(state, cmd.directVictoryOutro, events);
 
     case 'COMPLETE_REWARD_MODAL': {
       if (state.phase !== 'REWARD_MODAL') return { nextState: state, events };
       if (cmd.concludeRun) {
-        return { nextState: { ...state, phase: transitionPhase(state.phase, 'OUTRO', events) }, events };
+        return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'OUTRO', events) }, events };
       }
       if (cmd.useStairs) {
-        return { nextState: { ...state, phase: transitionPhase(state.phase, 'STAIRS', events) }, events };
+        return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'STAIRS', events) }, events };
       }
-      const nextPhase = transitionPhase(state.phase, 'CORRIDOR', events);
+      const nextPhase = transitionBattlePhase(state.phase, 'CORRIDOR', events);
       return { nextState: applyNextWaveTransition(state, nextPhase, cmd.nextEnemy), events };
     }
 
     case 'COMPLETE_STAIRS': {
       if (state.phase !== 'STAIRS') return { nextState: state, events };
-      if (cmd.concludeRun) return { nextState: { ...state, phase: transitionPhase(state.phase, 'OUTRO', events) }, events };
-      const nextPhase = transitionPhase(state.phase, 'CORRIDOR', events);
+      if (cmd.concludeRun) return { nextState: { ...state, phase: transitionBattlePhase(state.phase, 'OUTRO', events) }, events };
+      const nextPhase = transitionBattlePhase(state.phase, 'CORRIDOR', events);
       return { nextState: applyNextWaveTransition(state, nextPhase, cmd.nextEnemy), events };
     }
   }

@@ -81,3 +81,13 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 - **Rejected:** Manually patching mid-turn HP/tempo/statuses inside the save serializer (creates shadow combat logic and divergence); caller-side validation reliance for `hydrateProfileRecord`; keeping `guardrail_rules.mjs` above 650 lines (extracted `guardrail_ast_helpers.mjs`).
 
 - **Guardrail/Test:** `tests/pass1c_fix_a.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, `npm.cmd run build`, and `node scripts/export-fsm-chart.mjs --check`.
+
+## Pass 1C-FIX-B — `math_engine.ts` Split, Raised Overworld Ladder & 16-State Symmetric Battle FSM
+
+- **Files:** `src/core/math/{math_shared,overworld_math,nethercore_math,math_engine}.ts`, `src/core/combat/{combat_types,fsm,combat_factory,combat_engine}.ts`, `src/core/timing/clock_types.ts`, `src/storage/{save_anchors,save_serializer}.ts`, `scripts/sim-balance.mjs`, `docs/{battle_fsm.mmd,CATALOG_NUMBERS.md,DECISION_LOG.md}`, `CALCULIST_SPEC.md`, `FEATURE_MAP.json`, `tests/{math,math_overworld,combat,pass1f1_core_delta,pass1f2_seals_and_saves,pass1c_fix_b}.test.ts`
+
+- **Decisions Locked:** Split `math_engine.ts` into `math_shared.ts`, `overworld_math.ts`, and `nethercore_math.ts` (`0` cycles, backward-compatible dispatcher) and implemented the raised `15s`/`20s` Overworld ladder (Easy `>= 3` floor, Medium 2-digit ops + chains, Hard zero pure 3-term `+`/`-`, Nightmare ~65% 3-digit `×`/`÷` chains with ~28% sparse 2× 3-digit rolls + ~35% Hard+ mix, standard `×`/`÷`/`%` precedence); upgraded Battle FSM to 16 canonical symmetric states (`SURRENDER` + two-sided `VICTORY_FLOURISH` with `pendingSurrender` and `victoryFlourishVictor`), moved `resolveSurrenderPolicy` and pure endgame FSM transition helpers into `fsm.ts` as single owning abstraction (moving `REWARD_MODAL` and `SURRENDER` to `DISABLED`), routed Hero Defeat and Surrender linearly through `VICTORY_FLOURISH [enemy] -> OUTRO`, and locked Enemy Victory Flourishes (6 regular role templates + 12 bespoke Boss flourishes) in `CALCULIST_SPEC.md`.
+
+- **Rejected:** Duplicating 16-state Surrender gating between `combat_engine.ts` and `save_anchors.ts`; keeping a single linear Hamiltonian spine check in `verifyFsmIntegrity()` (impossible once both `DEATH_COLLAPSE` and `SURRENDER` converge exclusively into `VICTORY_FLOURISH`); letting `combat_engine.ts` exceed 650 lines or touching `save_schema.ts`/`pass1c_fix_a.test.ts`/`src/presentation/**`.
+
+- **Guardrail/Test:** Precedence-aware Overworld oracle in `tests/math.test.ts` (`60,000+` `fast-check` runs) + `tests/math_overworld.test.ts` + `tests/pass1c_fix_b.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, `npm.cmd run build`, and `node scripts/export-fsm-chart.mjs --check`.

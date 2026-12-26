@@ -297,8 +297,8 @@ describe('Pass 1F-2 Item 1: 56 Launch Seals Catalog, Spoiler-Free Law & 15 Hero 
   });
 });
 
-describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender Matrix', () => {
-  it('exports the 6 canonical Resume Anchors and resolves all 15 BattlePhase states for quit/crash fallback', () => {
+describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 16-State Quit/Surrender Matrix', () => {
+  it('exports the 6 canonical Resume Anchors and resolves all 16 BattlePhase states for quit/crash fallback', () => {
     expect(RESUME_ANCHORS).toEqual([
       'R1_INTRO',
       'POST_DRAFT_CORRIDOR',
@@ -307,9 +307,9 @@ describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender
       'PENDING_STAIRS',
       'R30_OUTRO_PENDING',
     ]);
-    expect(BATTLE_FSM_STATES).toHaveLength(15);
+    expect(BATTLE_FSM_STATES).toHaveLength(16);
 
-    const ongoingExpected: Readonly<Record<BattlePhase, ResumeAnchor>> = {
+    const ongoingExpected: Readonly<Record<BattlePhase, ResumeAnchor | 'DELETE_ACTIVE_RUN'>> = {
       INTRO: 'R1_INTRO',
       CORRIDOR: 'POST_DRAFT_CORRIDOR',
       NAMEPLATE: 'POST_DRAFT_CORRIDOR',
@@ -321,6 +321,7 @@ describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender
       VERDICT_HOLD: 'TURN_BOUNDARY',
       ACTION_CINEMATIC: 'TURN_BOUNDARY',
       DEATH_COLLAPSE: 'WAVE_CLEARED_DRAFT',
+      SURRENDER: 'DELETE_ACTIVE_RUN',
       VICTORY_FLOURISH: 'WAVE_CLEARED_DRAFT',
       REWARD_MODAL: 'WAVE_CLEARED_DRAFT',
       STAIRS: 'PENDING_STAIRS',
@@ -332,6 +333,9 @@ describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender
         ongoingExpected[phase],
       );
       expect(resolveQuitFallbackAnchor(phase, { round: 12, outcome: 'HERO_DEFEATED' })).toBe(
+        'DELETE_ACTIVE_RUN',
+      );
+      expect(resolveQuitFallbackAnchor(phase, { round: 12, outcome: 'SURRENDERED' })).toBe(
         'DELETE_ACTIVE_RUN',
       );
     }
@@ -352,12 +356,14 @@ describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender
     }
   });
 
-  it('resolves the exact 15-state Surrender gating policy', () => {
+  it('resolves the exact 16-state Surrender gating policy (8 disabled, 6 immediate, 2 queued)', () => {
     const expected: Readonly<Record<BattlePhase, SurrenderPolicy>> = {
       INTRO: 'DISABLED',
       CORRIDOR: 'DISABLED',
       STAIRS: 'DISABLED',
+      REWARD_MODAL: 'DISABLED',
       DEATH_COLLAPSE: 'DISABLED',
+      SURRENDER: 'DISABLED',
       VICTORY_FLOURISH: 'DISABLED',
       OUTRO: 'DISABLED',
       PLAYER_TURN: 'IMMEDIATE_BLEND',
@@ -365,7 +371,6 @@ describe('Pass 1F-2 Item 2: 6 Canonical Resume Anchors & 15-State Quit/Surrender
       ENEMY_INTRO: 'IMMEDIATE_BLEND',
       TURN_STEP: 'IMMEDIATE_BLEND',
       WEAPON_SWAP: 'IMMEDIATE_BLEND',
-      REWARD_MODAL: 'IMMEDIATE_BLEND',
       DOT_TICK: 'IMMEDIATE_BLEND',
       VERDICT_HOLD: 'QUEUED_PENDING_SURRENDER',
       ACTION_CINEMATIC: 'QUEUED_PENDING_SURRENDER',

@@ -100,24 +100,25 @@ describe('Pass 1F-1 Item 1: Nightmare 2.00x RG, per-realm Hard R30 unseal, and c
     expect(isNightmareUnlocked('OVERWORLD', { clearedHardOverworld: false, clearedHardNethercore: true })).toBe(false);
   });
 
-  it('keeps Overworld Nightmare math on compact-digit chains without 3-digit slogs', () => {
+  it('keeps Overworld Nightmare math on 3-digit ×/÷ chains and Hard+ chains without pure +/- slogs', () => {
     const rng = new SeededRng(262626);
     let sawFourTerm = false;
+    let sawThreeDigitMulDiv = false;
     for (let i = 0; i < 200; i += 1) {
       const p = generateProblem({ realm: 'OVERWORLD', difficulty: 'NIGHTMARE', rng });
       expect(p.expectedValue).toBeGreaterThan(0);
+      expect(/[×÷%]/.test(p.prompt)).toBe(true);
       for (const step of p.intermediateSteps) expect(step).toBeGreaterThan(0);
       if (p.tags.isChained) {
         expect(p.termCount).toBeGreaterThanOrEqual(3);
         expect(p.termCount).toBeLessThanOrEqual(5);
         if (p.termCount >= 4) sawFourTerm = true;
-        for (const operand of p.operands) {
-          expect(operand).toBeGreaterThanOrEqual(2);
-          expect(operand).toBeLessThanOrEqual(24);
-        }
+        if (p.operands.some((o) => o >= 100 && o <= 999)) sawThreeDigitMulDiv = true;
+        for (const operand of p.operands) expect(operand).toBeLessThanOrEqual(999);
       }
     }
     expect(sawFourTerm).toBe(true);
+    expect(sawThreeDigitMulDiv).toBe(true);
   });
 });
 

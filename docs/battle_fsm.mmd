@@ -4,22 +4,31 @@ stateDiagram-v2
   CORRIDOR --> NAMEPLATE : corridor_arrived
   NAMEPLATE --> ENEMY_INTRO : play_enemy_intro
   NAMEPLATE --> TURN_STEP : skip_seen_intro
+  NAMEPLATE --> SURRENDER : surrender_immediate
   ENEMY_INTRO --> TURN_STEP : enemy_intro_complete
+  ENEMY_INTRO --> SURRENDER : surrender_immediate
   TURN_STEP --> DOT_TICK : actor_ready
+  TURN_STEP --> SURRENDER : surrender_immediate
   DOT_TICK --> WEAPON_SWAP : hero_turn_alive
   DOT_TICK --> ACTION_CINEMATIC : pursuer_turn_alive
   DOT_TICK --> TURN_STEP : cc_or_stagger_skip
   DOT_TICK --> DEATH_COLLAPSE : lethal_dot_abort
+  DOT_TICK --> SURRENDER : surrender_immediate
   WEAPON_SWAP --> PLAYER_TURN : stance_locked
+  WEAPON_SWAP --> SURRENDER : surrender_immediate
   PLAYER_TURN --> VERDICT_HOLD : solve_or_timeout
   PLAYER_TURN --> VERDICT_HOLD : skip_verb_used
+  PLAYER_TURN --> SURRENDER : surrender_immediate
   VERDICT_HOLD --> ACTION_CINEMATIC : verdict_hold_done
   ACTION_CINEMATIC --> TURN_STEP : both_alive
   ACTION_CINEMATIC --> DEATH_COLLAPSE : lethal_impact
+  ACTION_CINEMATIC --> SURRENDER : queued_surrender_commit
   DEATH_COLLAPSE --> VICTORY_FLOURISH : enemy_defeated
-  DEATH_COLLAPSE --> OUTRO : hero_fallen
+  DEATH_COLLAPSE --> VICTORY_FLOURISH : hero_fallen
+  SURRENDER --> VICTORY_FLOURISH : hero_surrendered
   VICTORY_FLOURISH --> REWARD_MODAL : wave_cleared
   VICTORY_FLOURISH --> OUTRO : victory_outro
+  VICTORY_FLOURISH --> OUTRO : enemy_victor_outro
   REWARD_MODAL --> CORRIDOR : next_wave_corridor
   REWARD_MODAL --> STAIRS : stage_stairs_transition
   REWARD_MODAL --> OUTRO : escape_chosen

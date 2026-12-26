@@ -1,4 +1,8 @@
 import {
+  resolveSurrenderPolicy,
+  type SurrenderPolicy,
+} from '../core/combat/fsm.ts';
+import {
   ALL_DOT_FUSION_IDS,
   LAUNCH_SEAL_IDS,
   MAX_FEATURED_SEALS,
@@ -27,17 +31,19 @@ export type ResumeAnchor = (typeof RESUME_ANCHORS)[number];
 export type WaveClearAnchor = 'WAVE_CLEARED_DRAFT' | 'R30_OUTRO_PENDING';
 export type PendingStairsNextRound = 11 | 21 | null;
 
-export type QuitFallbackOutcome = 'ONGOING' | 'ENEMY_DEFEATED' | 'HERO_DEFEATED';
+export { resolveSurrenderPolicy, type SurrenderPolicy };
+
+export type QuitFallbackOutcome =
+  | 'ONGOING'
+  | 'ENEMY_DEFEATED'
+  | 'HERO_DEFEATED'
+  | 'SURRENDERED';
 
 export interface QuitFallbackContext {
   readonly round: number;
   readonly outcome: QuitFallbackOutcome;
+  readonly victoryFlourishVictor?: 'hero' | 'enemy' | null | undefined;
 }
-
-export type SurrenderPolicy =
-  | 'DISABLED'
-  | 'IMMEDIATE_BLEND'
-  | 'QUEUED_PENDING_SURRENDER';
 
 export const MAX_RECENT_HEROES = 5 as const;
 
@@ -55,7 +61,7 @@ export function resolveQuitFallbackAnchor(
   phase: BattlePhase,
   ctx: QuitFallbackContext,
 ): ResumeAnchor | 'DELETE_ACTIVE_RUN' {
-  if (ctx.outcome === 'HERO_DEFEATED') {
+  if (ctx.outcome === 'HERO_DEFEATED' || ctx.outcome === 'SURRENDERED') {
     return 'DELETE_ACTIVE_RUN';
   }
   const enemyClearedAnchor: WaveClearAnchor =
@@ -77,37 +83,17 @@ export function resolveQuitFallbackAnchor(
     case 'ACTION_CINEMATIC':
       return ctx.outcome === 'ENEMY_DEFEATED' ? enemyClearedAnchor : 'TURN_BOUNDARY';
     case 'DEATH_COLLAPSE':
-    case 'VICTORY_FLOURISH':
       return enemyClearedAnchor;
+    case 'SURRENDER':
+      return 'DELETE_ACTIVE_RUN';
+    case 'VICTORY_FLOURISH':
+      return ctx.victoryFlourishVictor === 'enemy' ? 'DELETE_ACTIVE_RUN' : enemyClearedAnchor;
     case 'REWARD_MODAL':
       return 'WAVE_CLEARED_DRAFT';
     case 'STAIRS':
       return 'PENDING_STAIRS';
     case 'OUTRO':
       return 'R30_OUTRO_PENDING';
-  }
-}
-
-export function resolveSurrenderPolicy(phase: BattlePhase): SurrenderPolicy {
-  switch (phase) {
-    case 'INTRO':
-    case 'CORRIDOR':
-    case 'STAIRS':
-    case 'DEATH_COLLAPSE':
-    case 'VICTORY_FLOURISH':
-    case 'OUTRO':
-      return 'DISABLED';
-    case 'PLAYER_TURN':
-    case 'NAMEPLATE':
-    case 'ENEMY_INTRO':
-    case 'TURN_STEP':
-    case 'WEAPON_SWAP':
-    case 'REWARD_MODAL':
-    case 'DOT_TICK':
-      return 'IMMEDIATE_BLEND';
-    case 'VERDICT_HOLD':
-    case 'ACTION_CINEMATIC':
-      return 'QUEUED_PENDING_SURRENDER';
   }
 }
 
