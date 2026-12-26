@@ -11,7 +11,7 @@ import {
   type StatusId,
   type StatusInstance,
 } from './combat_types.ts';
-import { applyShieldGain } from './damage.ts';
+import { applyShieldGain, canEnterDesperation } from './damage.ts';
 import { cleanseDebuffsOnUnit, hasDotCovenantForStatus } from './sigil_hooks.ts';
 
 export type StatusCategory = 'BASE_DOT' | 'FUSION' | 'HARD_CC' | 'DEBUFF' | 'CRIT_BUFF';
@@ -93,7 +93,8 @@ export function hasStatus(unit: Combatant, id: StatusId): boolean {
 }
 
 export function isInDesperation(unit: Combatant): boolean {
-  return unit.role === 'PURSUER' && unit.hp > 0 && unit.hp <= unit.maxHp * 0.3;
+  if (!canEnterDesperation(unit) || unit.hp <= 0) return false;
+  return unit.desperationTriggered || unit.hp / unit.maxHp <= 0.3;
 }
 
 function upsertStatusEntry(

@@ -30,6 +30,7 @@ import {
   computeStrikeDamage,
   computeSurviveToReflectDamage,
   getEffectiveAtk,
+  latchBossDesperation,
   resolveMultiHitGates,
 } from './damage.ts';
 import {
@@ -80,12 +81,16 @@ export interface EnemyTurnPrecomputeInput {
 
 export function precomputeEnemyTurn(input: EnemyTurnPrecomputeInput): PendingTurnEnvelope {
   const { edictIds, rng } = input;
-  const enemyBefore = input.enemy;
+  const enemyBefore = latchBossDesperation(input.enemy);
   const playerBefore = input.player;
-  const plan = planEnemyTurn(enemyBefore, rng);
+  const desperationSurgeTriggered = enemyBefore.desperationSurgePending;
+  const enemyForPlan = desperationSurgeTriggered
+    ? { ...enemyBefore, desperationSurgePending: false }
+    : enemyBefore;
+  const plan = planEnemyTurn(enemyForPlan, rng);
 
   let workingEnemy: Combatant = {
-    ...enemyBefore,
+    ...enemyForPlan,
     ultimateCounter: plan.nextUltimateCounter,
     chargingUltimate: plan.nextChargingUltimate,
     lastMoveId: plan.nextLastMoveId,
@@ -105,6 +110,7 @@ export function precomputeEnemyTurn(input: EnemyTurnPrecomputeInput): PendingTur
         kind: 'ENEMY_ULTIMATE_CHARGE',
         actionScriptId: plan.actionScript.id,
         damageType: 'TRUE',
+        desperationSurgeTriggered,
         actorTempoAfter: tempoAfter,
         targetTempoAfter: workingPlayer.tempo,
       }),
@@ -144,6 +150,7 @@ export function precomputeEnemyTurn(input: EnemyTurnPrecomputeInput): PendingTur
         moveId: plan.move?.id ?? null,
         actionScriptId: plan.actionScript.id,
         damageType: 'TRUE',
+        desperationSurgeTriggered,
         preMitDamage: plan.backlashSelfDamage,
         totalDamage: hit.isImmune ? 0 : plan.backlashSelfDamage,
         hits: [recoilGate],
@@ -358,6 +365,8 @@ export function precomputeEnemyTurn(input: EnemyTurnPrecomputeInput): PendingTur
       damageType: move.damageType,
       isCrit: autoCrit,
       isUltimate,
+      undodgeable: isUltimate,
+      desperationSurgeTriggered,
       dodged,
       isImmune,
       preMitDamage,

@@ -353,7 +353,7 @@ describe('economy progression rules', () => {
       EASY: 0.75,
       MEDIUM: 1.0,
       HARD: 1.3,
-      NIGHTMARE: 1.6,
+      NIGHTMARE: 2.0,
     });
 
     expect(
@@ -382,7 +382,7 @@ describe('economy progression rules', () => {
       edictIds: ['blood_tithe', 'vigil_of_the_sleepless'],
     });
     expect(nightmareTithe.edictMult).toBeCloseTo(1 + 0.2 + 0.3, 9);
-    expect(nightmareTithe.totalRg).toBe(Math.round(166 * 1.6 * 1.5));
+    expect(nightmareTithe.totalRg).toBe(Math.round(166 * 2.0 * 1.5));
   });
 
   it('handles Shop Hybrid purchases (350-1,500 RG) cleanly', () => {

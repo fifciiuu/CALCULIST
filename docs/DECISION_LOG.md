@@ -61,3 +61,13 @@ Search this file before refactoring tightly coupled modules (`combat_engine.ts`,
 - **Rejected:** Blind global regex replace on `class` (would corrupt TypeScript `class` declarations, `className`, and `gridClass`); adding new save-schema migration fields or v2.6 gameplay changes inside `Pass 0-RENAME` (deferred to `Pass 1F-1`/`1F-2`).
 
 - **Guardrail/Test:** Repo-wide grep confirming `0` legacy identifiers (`mathinik_v2`, `axe_2h`, `ClassId`, `classes.ts`, `.agent/skills`), `npm.cmd run check`, bit-identical `npm.cmd run sim:balance` numbers, and `npm.cmd run build` (`0` `#devlab` symbols in `dist/`).
+
+## Pass 1F-1 — Core Math, Combat & Economy v2.6 Delta
+
+- **Files:** `src/core/progression/economy.ts`, `src/core/progression/analytics.ts`, `src/core/combat/{combat_types,hit_gates,damage,statuses,combat_reactions,turn_resolver,enemy_resolver,dot_tick,combat_factory,combat_engine}.ts`, `src/data/enemies/scaling_curves.ts`, `src/storage/{save_schema,save_serializer}.ts`, `tests/progression.test.ts`, `tests/pass1f1_core_delta.test.ts`, `FEATURE_MAP.json`
+
+- **Decisions Locked:** Raised Nightmare Runic Gold multiplier to `2.00×` and exported per-realm `isNightmareUnlocked`; made Player Heresy Crits (`isHeresy && verdict === 'CRIT'`) undodgeable via `TurnResolution.undodgeable`; added permanent Champion/Pinnacle `desperationTriggered` latch + one-shot `desperationSurgePending` (`BOSS_DESPERATION_SURGE` event + `TurnResolution.desperationSurgeTriggered`) with backward-compatible optional save round-tripping; locked Titan Guard `3/4/4` per stage slot; exported canonical `RunOutcome`, idempotent `computeWaveBaseGoldPayout`, `computeDebriefPayoutBreakdown`, and `TrialLedgerStatus` (`NO_EQUATIONS_RECORDED` vs `FLAWLESS_LEDGER`); extracted `rollTurnProblem`/`applyNextWaveTransition` into `combat_factory.ts` to keep `combat_engine.ts` well below the `650`-line cap.
+
+- **Rejected:** Leaving `isInDesperation` active on Regular/Titan ranks or re-evaluating purely from live `hp / maxHp <= 0.30` (breaks permanent latch after `SIPHON_HP` healing); making `desperationTriggered` required on legacy `SerializedCombatantSnapshot` fixtures (would bloat `tests/save.test.ts` near 650 lines).
+
+- **Guardrail/Test:** `tests/pass1f1_core_delta.test.ts` + `npm.cmd run check`, `npm.cmd run sim:balance`, and `npm.cmd run build`.

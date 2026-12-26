@@ -247,6 +247,8 @@ export interface Combatant {
   readonly lastMoveId: string | null;
   readonly ultimateCounter: number;
   readonly chargingUltimate: boolean;
+  readonly desperationTriggered: boolean;
+  readonly desperationSurgePending: boolean;
 }
 
 export interface CritBuffRollResult {
@@ -290,6 +292,8 @@ export interface TurnResolution {
   readonly damageType: DamageType;
   readonly isCrit: boolean;
   readonly isUltimate: boolean;
+  readonly undodgeable: boolean;
+  readonly desperationSurgeTriggered: boolean;
   readonly dodged: boolean;
   readonly isImmune: boolean;
   readonly preMitDamage: number;
@@ -359,6 +363,9 @@ export interface PendingTurnEnvelope {
 }
 
 export type BattleOutcome = 'ONGOING' | 'VICTORY' | 'DEFEAT';
+
+export const RUN_OUTCOMES = ['ESCAPED', 'DEFEATED', 'SURRENDERED'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
 
 export interface ActiveVerbsState {
   readonly rerolls: number;
@@ -507,6 +514,10 @@ export type CombatEvent =
       readonly actorId: string;
       readonly ultimateMoveId: string | null;
       readonly ultimateMoveName: string | null;
+    }
+  | {
+      readonly type: 'BOSS_DESPERATION_SURGE';
+      readonly actorId: string;
     }
   | {
       readonly type: 'HIT_GATE_COMMITTED';

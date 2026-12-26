@@ -221,8 +221,8 @@ export function getEnemyRankForWave(wave: number): EnemyRank {
 export function getGuardStacksForWave(wave: number, rank = getEnemyRankForWave(wave)): number {
   const sub = getSubRound(wave);
   if (rank === 'REGULAR') return 0;
-  if (rank === 'TITAN') return sub === 5 ? 3 : 4;
-  if (rank === 'CHAMPION') return sub === 10 ? 6 : 8;
+  if (rank === 'TITAN') return sub <= 10 ? 3 : 4;
+  if (rank === 'CHAMPION') return sub <= 10 ? 6 : 8;
   return 10;
 }
 

@@ -105,10 +105,18 @@ export interface OpTrialSummary {
   readonly backlashes: number;
 }
 
+export type TrialLedgerStatus =
+  | 'NO_EQUATIONS_RECORDED'
+  | 'FLAWLESS_LEDGER'
+  | 'ERRORS_RECORDED';
+
 export interface RealmTrialSummary {
   readonly realm: RealmId;
   readonly attempts: number;
   readonly correct: number;
+  readonly solvedCount: number;
+  readonly errorCount: number;
+  readonly ledgerStatus: TrialLedgerStatus;
   readonly accuracyPct: number;
   readonly medianSolveSec: number | null;
   readonly crits: number;
@@ -126,7 +134,21 @@ export interface DualRealmTrialSummary {
   readonly nethercore: RealmTrialSummary;
   readonly totalAttempts: number;
   readonly totalCorrect: number;
+  readonly totalSolved: number;
+  readonly totalErrors: number;
+  readonly ledgerStatus: TrialLedgerStatus;
   readonly overallAccuracyPct: number;
+}
+
+export function resolveTrialLedgerStatus(
+  solvedCount: number,
+  errorCount: number,
+): TrialLedgerStatus {
+  const safeSolved = Number.isFinite(solvedCount) ? Math.max(0, Math.floor(solvedCount)) : 0;
+  const safeErrors = Number.isFinite(errorCount) ? Math.max(0, Math.floor(errorCount)) : 0;
+  if (safeErrors > 0) return 'ERRORS_RECORDED';
+  if (safeSolved === 0) return 'NO_EQUATIONS_RECORDED';
+  return 'FLAWLESS_LEDGER';
 }
 
 export function computeAccuracyPercent(correct: number, total: number): number {
@@ -317,10 +339,16 @@ export function summarizeRealmLedger(
     });
   }
 
+  const solvedCount = realmLedger.correct;
+  const errorCount = realmLedger.whiffs + realmLedger.backlashes;
+
   return {
     realm: realmLedger.realm,
     attempts: realmLedger.attempts,
     correct: realmLedger.correct,
+    solvedCount,
+    errorCount,
+    ledgerStatus: resolveTrialLedgerStatus(solvedCount, errorCount),
     accuracyPct: computeAccuracyPercent(realmLedger.correct, realmLedger.attempts),
     medianSolveSec: computeMedian(allTimes),
     crits: realmLedger.crits,
@@ -344,12 +372,16 @@ export function summarizeTrialLedger(
   const nethercore = summarizeRealmLedger(ledger.nethercore);
   const totalAttempts = overworld.attempts + nethercore.attempts;
   const totalCorrect = overworld.correct + nethercore.correct;
+  const totalErrors = overworld.errorCount + nethercore.errorCount;
 
   return {
     overworld,
     nethercore,
     totalAttempts,
     totalCorrect,
+    totalSolved: totalCorrect,
+    totalErrors,
+    ledgerStatus: resolveTrialLedgerStatus(totalCorrect, totalErrors),
     overallAccuracyPct: computeAccuracyPercent(totalCorrect, totalAttempts),
   };
 }

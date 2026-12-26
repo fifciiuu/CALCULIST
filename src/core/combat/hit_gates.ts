@@ -15,6 +15,34 @@ import {
 export const PLAYER_BACKLASH_MIN = 8;
 export const PLAYER_BACKLASH_HP_RATIO = 0.12;
 export const HERETICS_BRAND_RECOIL_MULT = 1.5;
+export const BOSS_DESPERATION_HP_RATIO = 0.3;
+
+export function canEnterDesperation(unit: Combatant): boolean {
+  return (
+    unit.role === 'PURSUER' &&
+    (unit.rank === 'CHAMPION' || unit.rank === 'PINNACLE')
+  );
+}
+
+export function latchBossDesperation(unit: Combatant): Combatant {
+  if (unit.hp <= 0) {
+    return unit.desperationSurgePending
+      ? { ...unit, desperationSurgePending: false }
+      : unit;
+  }
+  if (
+    !canEnterDesperation(unit) ||
+    unit.desperationTriggered ||
+    unit.hp / unit.maxHp > BOSS_DESPERATION_HP_RATIO
+  ) {
+    return unit;
+  }
+  return {
+    ...unit,
+    desperationTriggered: true,
+    desperationSurgePending: true,
+  };
+}
 
 export function splitDamageIntoHits(totalDamage: number, weights: readonly number[]): number[] {
   const cleanTotal = Math.max(0, Math.round(totalDamage));
@@ -130,13 +158,13 @@ export function applySingleHitDamage(
       Math.max(1, Math.round(target.maxHp * target.lastRitesHealRatio)),
     );
     return {
-      unit: {
+      unit: latchBossDesperation({
         ...target,
         hp: revivedHp,
         shield: nextShield,
         lastRitesCharges: target.lastRitesCharges - 1,
         lastRitesSpent: true,
-      },
+      }),
       shieldAbsorbed,
       hpDamage,
       silverBlock,
@@ -147,7 +175,7 @@ export function applySingleHitDamage(
     };
   }
 
-  let nextUnit: Combatant = { ...target, hp: rawNextHp, shield: nextShield };
+  let nextUnit: Combatant = latchBossDesperation({ ...target, hp: rawNextHp, shield: nextShield });
   if (fullShieldAbsorb && hasCompletedCovenant(nextUnit, 'lantern')) {
     nextUnit = cleanseDebuffsOnUnit(nextUnit, 1).unit;
   }
@@ -398,6 +426,8 @@ export function commitHitGateOnState(
         staggered: resolvedTarget.staggered,
         chargingUltimate: resolvedTarget.chargingUltimate,
         ultimateCounter: resolvedTarget.ultimateCounter,
+        desperationTriggered: resolvedTarget.desperationTriggered,
+        desperationSurgePending: resolvedTarget.desperationSurgePending,
         bulwarkPrimed: resolvedTarget.bulwarkPrimed,
         lastRitesCharges: resolvedTarget.lastRitesCharges,
         lastRitesSpent: resolvedTarget.lastRitesSpent,
@@ -406,7 +436,7 @@ export function commitHitGateOnState(
         crucibleUsed: resolvedTarget.crucibleUsed,
         crucibleDmgTurns: resolvedTarget.crucibleDmgTurns,
       }
-    : {
+    : latchBossDesperation({
         ...targetBefore,
         hp: gate.targetHpAfter,
         shield: gate.targetShieldAfter,
@@ -418,7 +448,7 @@ export function commitHitGateOnState(
           gate.isImmune && targetBefore.invulnerableTurns <= 0
             ? Math.max(0, targetBefore.goldenWardHits - 1)
             : targetBefore.goldenWardHits,
-      };
+      });
 
   const updatedActor: Combatant =
     isFinalGate && resolution.actorId !== resolution.targetId
@@ -426,6 +456,8 @@ export function commitHitGateOnState(
           ...actorBefore,
           hp: resolvedActor.hp,
           shield: resolvedActor.shield,
+          desperationTriggered: resolvedActor.desperationTriggered,
+          desperationSurgePending: resolvedActor.desperationSurgePending,
           lastRitesCharges: resolvedActor.lastRitesCharges,
           lastRitesSpent: resolvedActor.lastRitesSpent,
           goldenWardHits: resolvedActor.goldenWardHits,

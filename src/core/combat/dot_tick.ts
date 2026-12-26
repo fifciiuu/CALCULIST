@@ -15,6 +15,7 @@ import {
   INFERNO_BLAZE_SHIELD_MULT,
   applyShieldGain,
   applySingleHitDamage,
+  latchBossDesperation,
 } from './damage.ts';
 import { applyMilestoneGuardDamage } from './combat_reactions.ts';
 import {
@@ -505,7 +506,16 @@ export function resolveDotTick(
   }
 
   let guardRecoveredOnExpiry = false;
-  if (!abortedLethal && working.hp > 0) {
+  if (abortedLethal) {
+    if (!initialUnit.desperationTriggered && working.desperationTriggered) {
+      working = {
+        ...working,
+        desperationTriggered: false,
+        desperationSurgePending: false,
+      };
+    }
+  } else if (working.hp > 0) {
+    working = latchBossDesperation(working);
     const hadGangrene = hasStatus(working, 'gangrene');
     const decayed = working.statuses
       .map((s) =>

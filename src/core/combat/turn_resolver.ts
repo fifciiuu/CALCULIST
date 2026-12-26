@@ -237,7 +237,8 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
     snappedAxiomCollapse;
   const damageType: DamageType = convertToTrue ? 'TRUE' : weaponScripts.damageType;
 
-  const dodge = rollAgilityDodge(workingTarget, false, rng);
+  const undodgeable = isHeresy && evalResult.verdict === 'CRIT';
+  const dodge = rollAgilityDodge(workingTarget, undodgeable, rng);
   workingTarget = dodge.defenderAfter;
   let dodgeAttackerTempoDelay = 0;
 
@@ -518,6 +519,7 @@ export function precomputePlayerTurn(input: PlayerSolvePrecomputeInput): Pending
       evalResult,
       damageType,
       isCrit,
+      undodgeable,
       dodged: dodge.dodged,
       isImmune,
       preMitDamage,

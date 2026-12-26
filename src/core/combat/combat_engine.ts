@@ -1,10 +1,10 @@
 import { evaluateAnswer } from '../math/evaluator.ts';
-import { appendProblemHistory, generateProblem } from '../math/math_engine.ts';
+import { appendProblemHistory } from '../math/math_engine.ts';
 import { SeededRng } from '../rng.ts';
-import type { MathProblem } from '../types.ts';
 import {
+  applyNextWaveTransition,
   buildSkipEvalResult,
-  prepareCombatantsForWave,
+  rollTurnProblem,
   type SkipResolutionMode,
 } from './combat_factory.ts';
 import type {
@@ -70,28 +70,6 @@ function transitionPhase(
   return verified;
 }
 
-function rollTurnProblem(
-  state: BattleState,
-  rng: SeededRng,
-  actor: Combatant,
-  opponentChargingUltimate: boolean,
-  historyOverride?: readonly string[],
-): { readonly problem: MathProblem; readonly lockedProblemSeed: number } {
-  const lockedProblemSeed = rng.getState();
-  const problem = generateProblem({
-    realm: state.realm,
-    difficulty: state.difficulty,
-    rng,
-    edictIds: state.edictIds,
-    historyBuffer: historyOverride ?? state.problemHistory,
-    previousTurnWasHeresy: state.previousTurnWasHeresy,
-    forceUltimateHeresy: opponentChargingUltimate,
-    extraHeresyChance: actor.extraHeresyChance,
-    archHeresyChance: actor.archHeresyChance,
-  });
-  return { problem, lockedProblemSeed };
-}
-
 function assignUnits(
   isPlayerSlot: boolean,
   activeUnit: Combatant,
@@ -100,36 +78,6 @@ function assignUnits(
   return isPlayerSlot
     ? { player: activeUnit, enemy: passiveUnit }
     : { player: passiveUnit, enemy: activeUnit };
-}
-
-function applyNextWaveTransition(
-  state: BattleState,
-  nextPhase: BattlePhase,
-  nextEnemy?: Combatant,
-): BattleState {
-  if (!nextEnemy) return { ...state, phase: nextPhase };
-  const prepared = prepareCombatantsForWave(state.player, nextEnemy, state.edictIds, {
-    resetWaveShield: true,
-  });
-  const nextWave = state.wave + 1;
-  return {
-    ...state,
-    phase: nextPhase,
-    wave: nextWave,
-    isEndless: state.isEndless || nextWave > 30,
-    player: prepared.player,
-    enemy: prepared.enemy,
-    activeActorId: null,
-    lastActorId: null,
-    consecutiveActorTurns: 0,
-    queuedBonusTurnActorId: null,
-    activeProblem: null,
-    lockedProblemSeed: null,
-    pendingResolution: null,
-    lastTurnResolution: null,
-    lastDotResolution: null,
-    outcome: 'ONGOING',
-  };
 }
 
 export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult {
@@ -317,6 +265,9 @@ export function dispatch(state: BattleState, cmd: CombatCommand): DispatchResult
         queuedBonusTurnActorId: queuedBonus,
       });
       let enemyEnteringCinematic = activeAfter;
+      if (pending.resolution.desperationSurgeTriggered) {
+        events.push({ type: 'BOSS_DESPERATION_SURGE', actorId: activeAfter.id });
+      }
       if (pending.resolution.kind === 'ENEMY_ULTIMATE_CHARGE') {
         enemyEnteringCinematic = {
           ...activeAfter,

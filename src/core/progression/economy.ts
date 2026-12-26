@@ -1,6 +1,7 @@
 import { HEROES_BY_ID } from '../../data/heroes.ts';
 import {
   BLOOD_TITHE_EXTRA_RG_BONUS,
+  EDICTS_BY_ID,
   EDICT_BASE_RG_BONUS,
 } from '../../data/edicts.ts';
 import {
@@ -13,15 +14,36 @@ import {
   type ScaledEnemyStats,
 } from '../../data/enemies/scaling_curves.ts';
 import { getRelicForMilestone, type RelicDefinition } from '../../data/relics.ts';
-import type { HeroId, RelicId } from '../combat/combat_types.ts';
+import {
+  RUN_OUTCOMES,
+  type HeroId,
+  type RelicId,
+  type RunOutcome,
+} from '../combat/combat_types.ts';
 import type { DifficultyId, EdictId, RealmId } from '../types.ts';
+
+export { RUN_OUTCOMES, type RunOutcome };
 
 export const DIFFICULTY_RG_MULTIPLIERS: Readonly<Record<DifficultyId, number>> = {
   EASY: 0.75,
   MEDIUM: 1.0,
   HARD: 1.3,
-  NIGHTMARE: 1.6,
+  NIGHTMARE: 2.0,
 };
+
+export interface NightmareUnlockProgress {
+  readonly clearedHardOverworld: boolean;
+  readonly clearedHardNethercore: boolean;
+}
+
+export function isNightmareUnlocked(
+  realm: RealmId,
+  progress: NightmareUnlockProgress,
+): boolean {
+  return realm === 'OVERWORLD'
+    ? progress.clearedHardOverworld === true
+    : progress.clearedHardNethercore === true;
+}
 
 export const STAGE_BASE_RG: Readonly<Record<1 | 2 | 3, number>> = {
   1: 8,
@@ -93,6 +115,99 @@ export function computeWaveRunicGoldPayout(input: {
     milestoneBonusRg,
     difficultyMult,
     edictMult,
+    totalRg,
+  };
+}
+
+export function computeWaveBaseGoldPayout(
+  round: number,
+  lastPaidRound: number,
+  rankOverride?: EnemyRank,
+): number {
+  if (!Number.isFinite(round)) return 0;
+  const safeRound = Math.floor(round);
+  const safeLastPaid = Number.isFinite(lastPaidRound) ? Math.max(0, Math.floor(lastPaidRound)) : 0;
+  if (safeRound <= 0 || safeRound <= safeLastPaid) return 0;
+  const rank = rankOverride ?? getEnemyRankForWave(safeRound);
+  return getStageBaseRg(safeRound) + MILESTONE_BONUS_RG[rank];
+}
+
+export type DebriefSealKind = 'DIFFICULTY' | 'EDICT';
+
+export interface DebriefPayoutSealStep {
+  readonly kind: DebriefSealKind;
+  readonly id: DifficultyId | EdictId;
+  readonly label: string;
+  readonly multiplierValue: number;
+  readonly additiveBonus: number;
+  readonly cumulativeEdictMult: number;
+  readonly cumulativeTotalMult: number;
+  readonly runningTotalRg: number;
+}
+
+export interface DebriefPayoutBreakdown {
+  readonly baseGold: number;
+  readonly difficulty: DifficultyId;
+  readonly difficultyMult: number;
+  readonly edictMult: number;
+  readonly combinedMult: number;
+  readonly steps: readonly DebriefPayoutSealStep[];
+  readonly totalRg: number;
+}
+
+export function computeDebriefPayoutBreakdown(
+  baseGold: number,
+  difficulty: DifficultyId,
+  activeEdicts: readonly EdictId[],
+): DebriefPayoutBreakdown {
+  const safeBase = Number.isFinite(baseGold) ? Math.max(0, Math.round(baseGold)) : 0;
+  const difficultyMult = DIFFICULTY_RG_MULTIPLIERS[difficulty];
+  const steps: DebriefPayoutSealStep[] = [
+    {
+      kind: 'DIFFICULTY',
+      id: difficulty,
+      label: difficulty,
+      multiplierValue: difficultyMult,
+      additiveBonus: 0,
+      cumulativeEdictMult: 1,
+      cumulativeTotalMult: difficultyMult,
+      runningTotalRg: Math.round(safeBase * difficultyMult),
+    },
+  ];
+
+  const seen = new Set<EdictId>();
+  let edictTenths = 10;
+  for (const edictId of activeEdicts) {
+    if (seen.has(edictId)) continue;
+    seen.add(edictId);
+    const def = EDICTS_BY_ID[edictId];
+    const additiveBonus = def.rgBonus + def.extraRgBonus;
+    edictTenths += Math.round(additiveBonus * 10);
+    const cumulativeEdictMult = edictTenths / 10;
+    const cumulativeTotalMult = difficultyMult * cumulativeEdictMult;
+    steps.push({
+      kind: 'EDICT',
+      id: edictId,
+      label: def.name,
+      multiplierValue: cumulativeEdictMult,
+      additiveBonus,
+      cumulativeEdictMult,
+      cumulativeTotalMult,
+      runningTotalRg: Math.round(safeBase * difficultyMult * cumulativeEdictMult),
+    });
+  }
+
+  const edictMult = computeEdictRgMultiplier([...seen]);
+  const combinedMult = difficultyMult * edictMult;
+  const totalRg = Math.round(safeBase * difficultyMult * edictMult);
+
+  return {
+    baseGold: safeBase,
+    difficulty,
+    difficultyMult,
+    edictMult,
+    combinedMult,
+    steps,
     totalRg,
   };
 }

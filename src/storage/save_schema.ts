@@ -112,6 +112,8 @@ export interface SerializedCombatantSnapshot {
   lastMoveId: string | null;
   ultimateCounter: number;
   chargingUltimate: boolean;
+  desperationTriggered?: boolean | undefined;
+  desperationSurgePending?: boolean | undefined;
   crownUsed: boolean;
   haltingSealUsed: boolean;
   lastRitesCharges: number;
@@ -425,6 +427,12 @@ function isSerializedCombatantSnapshot(v: unknown): v is SerializedCombatantSnap
     return false;
   }
   if (!isNonNegativeInt(v['ultimateCounter']) || typeof v['chargingUltimate'] !== 'boolean') {
+    return false;
+  }
+  if (
+    (v['desperationTriggered'] !== undefined && typeof v['desperationTriggered'] !== 'boolean') ||
+    (v['desperationSurgePending'] !== undefined && typeof v['desperationSurgePending'] !== 'boolean')
+  ) {
     return false;
   }
   if (

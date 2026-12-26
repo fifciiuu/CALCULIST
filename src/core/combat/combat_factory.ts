@@ -92,6 +92,8 @@ export interface CreateCombatantOptions {
   readonly ultimateMove?: EnemyMove | null | undefined;
   readonly ultimateCounter?: number | undefined;
   readonly chargingUltimate?: boolean | undefined;
+  readonly desperationTriggered?: boolean | undefined;
+  readonly desperationSurgePending?: boolean | undefined;
 }
 
 function buildDefaultHeroWeapons(): readonly WeaponSlotConfig[] {
@@ -205,6 +207,8 @@ export function createCombatant(opts: CreateCombatantOptions): Combatant {
     lastMoveId: null,
     ultimateCounter: Math.max(0, opts.ultimateCounter ?? 0),
     chargingUltimate: opts.chargingUltimate ?? false,
+    desperationTriggered: opts.desperationTriggered ?? false,
+    desperationSurgePending: opts.desperationSurgePending ?? false,
   };
 
   const initialTempo = opts.tempo !== undefined ? Math.max(0, opts.tempo) : getBaseTempoInterval(base);
@@ -488,5 +492,57 @@ export function buildSkipEvalResult(
     guardDamage: GUARD_DMG_NORMAL,
     heresyGuardBonus,
     sanitized,
+  };
+}
+
+export function rollTurnProblem(
+  state: BattleState,
+  rng: SeededRng,
+  actor: Combatant,
+  opponentChargingUltimate: boolean,
+  historyOverride?: readonly string[],
+): { readonly problem: MathProblem; readonly lockedProblemSeed: number } {
+  const lockedProblemSeed = rng.getState();
+  const problem = generateProblem({
+    realm: state.realm,
+    difficulty: state.difficulty,
+    rng,
+    edictIds: state.edictIds,
+    historyBuffer: historyOverride ?? state.problemHistory,
+    previousTurnWasHeresy: state.previousTurnWasHeresy,
+    forceUltimateHeresy: opponentChargingUltimate,
+    extraHeresyChance: actor.extraHeresyChance,
+    archHeresyChance: actor.archHeresyChance,
+  });
+  return { problem, lockedProblemSeed };
+}
+
+export function applyNextWaveTransition(
+  state: BattleState,
+  nextPhase: BattlePhase,
+  nextEnemy?: Combatant,
+): BattleState {
+  if (!nextEnemy) return { ...state, phase: nextPhase };
+  const prepared = prepareCombatantsForWave(state.player, nextEnemy, state.edictIds, {
+    resetWaveShield: true,
+  });
+  const nextWave = state.wave + 1;
+  return {
+    ...state,
+    phase: nextPhase,
+    wave: nextWave,
+    isEndless: state.isEndless || nextWave > 30,
+    player: prepared.player,
+    enemy: prepared.enemy,
+    activeActorId: null,
+    lastActorId: null,
+    consecutiveActorTurns: 0,
+    queuedBonusTurnActorId: null,
+    activeProblem: null,
+    lockedProblemSeed: null,
+    pendingResolution: null,
+    lastTurnResolution: null,
+    lastDotResolution: null,
+    outcome: 'ONGOING',
   };
 }

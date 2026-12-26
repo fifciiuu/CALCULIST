@@ -12,13 +12,16 @@ import {
 } from './sigil_hooks.ts';
 
 export {
+  BOSS_DESPERATION_HP_RATIO,
   HERETICS_BRAND_RECOIL_MULT,
   PLAYER_BACKLASH_HP_RATIO,
   PLAYER_BACKLASH_MIN,
   applySingleHitDamage,
+  canEnterDesperation,
   computeBasePlayerBacklash,
   computeSurviveToReflectDamage,
   foldExtraHitIntoLastGate,
+  latchBossDesperation,
   resolveMultiHitGates,
   resolvePlayerBacklash,
   splitDamageIntoHits,

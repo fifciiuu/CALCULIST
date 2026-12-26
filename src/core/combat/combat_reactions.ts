@@ -66,10 +66,10 @@ export function computeDodgeChance(defender: Combatant): number {
 
 export function rollAgilityDodge(
   defender: Combatant,
-  isUltimate: boolean,
+  undodgeable: boolean,
   rng: SeededRng,
 ): { readonly dodged: boolean; readonly defenderAfter: Combatant } {
-  if (isUltimate) return { dodged: false, defenderAfter: defender };
+  if (undodgeable) return { dodged: false, defenderAfter: defender };
   const chance = computeDodgeChance(defender);
   if (chance <= 0 || !rng.chance(chance)) {
     return { dodged: false, defenderAfter: defender };
@@ -340,6 +340,8 @@ export function buildTurnResolution(
     damageType: 'PHYSICAL',
     isCrit: false,
     isUltimate: false,
+    undodgeable: false,
+    desperationSurgeTriggered: false,
     dodged: false,
     isImmune: false,
     preMitDamage: 0,
