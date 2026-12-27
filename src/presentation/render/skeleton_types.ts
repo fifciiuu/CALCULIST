@@ -270,4 +270,7 @@ export interface SkeletonRenderOptions {
   readonly ghostAlpha?: number | undefined;
   readonly skipContactShadow?: boolean | undefined;
   readonly skipBackCape?: boolean | undefined;
+  readonly skipFrontArm?: boolean | undefined;
+  readonly showKnuckleWrap?: boolean | undefined;
+  readonly knuckleWrapAngleRad?: number | undefined;
 }

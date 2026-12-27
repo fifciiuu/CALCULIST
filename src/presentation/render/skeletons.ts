@@ -43,8 +43,10 @@ export {
   solveSkeletonFrame,
 } from './skeleton_poses.ts';
 export {
+  renderGauntletKnuckleWrap,
   renderSkeletonBackCape,
   renderSkeletonContactShadow,
+  renderSkeletonFrontArm,
   renderSolvedSkeleton,
 } from './skeleton_painter.ts';
 

@@ -12,7 +12,7 @@ import {
   computeLandingKineticEnergy,
   computeTotalMassKg,
 } from '../physics/kinematics_solver.ts';
-import type { WeaponClipSlot } from '../render/clips/clip_registry.ts';
+import type { WeaponClipRegistrySlot } from '../render/clips/clip_registry.ts';
 import { snapPx } from '../render/compositor.ts';
 import {
   type MeleePosePhase,
@@ -144,7 +144,7 @@ export function createVerticalLaunchTracker(): VerticalLaunchTracker {
 export interface LiveActionState {
   readonly request: MeleeActionRequest;
   readonly script: ActionScript;
-  readonly clipSlot: WeaponClipSlot | null;
+  readonly clipSlot: WeaponClipRegistrySlot | null;
   readonly damageType: DamageType;
   readonly hitDamages: readonly number[];
   readonly dashX: number;
@@ -164,7 +164,7 @@ export interface LiveActionState {
 export function createLiveActionState(
   request: MeleeActionRequest,
   script: ActionScript,
-  clipSlot: WeaponClipSlot | null,
+  clipSlot: WeaponClipRegistrySlot | null,
   damageType: DamageType,
   rawDamage: number,
   dashX: number,

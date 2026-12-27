@@ -7,14 +7,25 @@ import {
   snapPx,
 } from '../render/compositor.ts';
 import {
+  renderControlledFinisherGlint,
+  renderCrackingWardPane,
+  renderSwordFlourishFx,
+} from '../render/flourish_fx.ts';
+import {
+  isPerspectiveSlashStyle,
+  renderPerspectiveSlash,
+} from '../render/perspective_slash.ts';
+import {
   type CombatFxParticle,
   type RenderPools,
   computeFloaterTailAlpha,
   computeParticleTailAlpha,
 } from '../render/pools.ts';
 import {
+  renderGauntletKnuckleWrap,
   renderSkeletonBackCape,
   renderSkeletonContactShadow,
+  renderSkeletonFrontArm,
   renderSkeletonGizmos,
   renderSolvedSkeleton,
 } from '../render/skeletons.ts';
@@ -22,7 +33,6 @@ import {
   getWeaponTipWorld,
   renderDroppedMeleeWeapon,
   renderEquipGlint,
-  renderFinisherGlint,
   renderMeleeSlashArc,
   renderMeleeWeapon,
 } from '../render/weapon_renderer.ts';
@@ -170,6 +180,18 @@ function drawCombatFxParticle(
   }
 }
 
+function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
+  const hand = fighter.frame.sockets.hand_main;
+  const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+  if (fighter.weaponId === 'sword') {
+    return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  }
+  if (fighter.weaponId === 'axe') return localHand - 0.92 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  if (fighter.weaponId === 'greatsword') return localHand - 1.12 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  if (fighter.weaponId === 'spear') return -0.04 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+}
+
 function drawFighterBody(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
@@ -177,8 +199,10 @@ function drawFighterBody(
   ox: number,
   oy: number,
   drawMainWeaponInline: boolean,
+  skipFrontArm = false,
 ): void {
   const flashHex = fighter.hitFlashHex;
+  const hasHiltedInline = drawMainWeaponInline && fighter.weaponId !== null && fighter.weaponId !== 'gauntlets';
   renderSolvedSkeleton(compositor, fighter.frame, {
     biomeRimHex,
     offsetX: ox,
@@ -186,6 +210,9 @@ function drawFighterBody(
     hitFlashHex: flashHex,
     skipContactShadow: true,
     skipBackCape: true,
+    skipFrontArm,
+    showKnuckleWrap: hasHiltedInline,
+    knuckleWrapAngleRad: hasHiltedInline ? resolveFighterWeaponAngleRad(fighter) : undefined,
     emitCharacterGlow: false,
     callbacks: {
       onDrawBackWeapon: (comp, sockets) => {
@@ -276,51 +303,32 @@ function emitFighterAdditiveGlow(
   }
 }
 
-function drawSwordVictoryEmberSparks(
+function renderAttackerSwordFlourishFx(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
-  glintProgress: number,
+  elapsedMs: number,
+  durationMs: number,
   ox: number,
   oy: number,
 ): void {
-  const elapsedMs = glintProgress * 0.72 * 1650;
   const hand = fighter.frame.sockets.hand_main;
-  const localHandAngle = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
-  const bladeAngle = localHandAngle - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  const bladeAngle = resolveFighterWeaponAngleRad(fighter);
   const tip = getWeaponTipWorld('sword', hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
-
-  if (elapsedMs < 240 || (elapsedMs >= 840 && elapsedMs <= 1185)) {
-    const starP = elapsedMs < 240 ? elapsedMs / 240 : (elapsedMs - 840) / 345;
-    renderFinisherGlint(compositor, tip.x, tip.y, starP, ox, oy);
-  }
-
-  const beats: readonly (readonly [number, number, number])[] = [
-    [255, 470, 0],
-    [585, 820, 1],
-  ];
-  for (let b = 0; b < beats.length; b += 1) {
-    const beat = beats[b];
-    if (!beat) continue;
-    const [startMs, endMs, seed] = beat;
-    if (elapsedMs < startMs || elapsedMs > endMs) continue;
-    const u = (elapsedMs - startMs) / (endMs - startMs);
-    const fade = Math.max(0, 1 - u);
-    const steel = hexToAbgr('#e8eef7');
-    const ember = hexToAbgr('#f2a64e');
-    const hot = hexToAbgr('#fff3b0');
-    for (let i = 0; i < 10; i += 1) {
-      const ang = -0.85 + i * 0.24 + seed * 0.14;
-      const dist = 3 + (12 + i * 3.6) * u;
-      const sx = tip.x + Math.cos(ang) * dist * fighter.facing + ox;
-      const sy = tip.y + Math.sin(ang) * dist + u * u * 11 + oy;
-      const col = i % 3 === 0 ? hot : i % 2 === 0 ? ember : steel;
-      compositor.ditherPixel(sx, sy, col, fade);
-      if (i < 6 && fade > 0.24) {
-        compositor.drawLine(sx - fighter.facing * 3, sy - 1, sx, sy, col);
-      }
-    }
-    compositor.drawQuantizedGlow(tip.x + ox, tip.y + oy, 12, '#f2a64e', 0.5 * fade, 3);
-  }
+  renderSwordFlourishFx(
+    compositor,
+    {
+      elapsedMs,
+      durationMs,
+      tipX: tip.x,
+      tipY: tip.y,
+      guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
+      guardY: hand.y + Math.sin(bladeAngle) * 2,
+      facing: fighter.facing,
+      glintHex: '#f2c14e',
+    },
+    ox,
+    oy,
+  );
 }
 
 export function renderBattleScene(
@@ -400,7 +408,8 @@ export function renderBattleScene(
   });
   onLayerDrawn?.('groundDust');
 
-  drawFighterBody(compositor, attacker, rimHex, worldX, worldY, false);
+  const deferAttackerFrontArm = attacker.weaponId !== null && attacker.weaponId !== 'gauntlets';
+  drawFighterBody(compositor, attacker, rimHex, worldX, worldY, false, deferAttackerFrontArm);
   onLayerDrawn?.('attackerBody');
 
   if (attacker.weaponId) {
@@ -424,17 +433,42 @@ export function renderBattleScene(
       glowMixHex: attacker.weaponGlowHex,
       glowMixAmount: attacker.weaponGlowMix,
     });
+    if (deferAttackerFrontArm) {
+      const frontOpts = {
+        biomeRimHex: rimHex,
+        offsetX: worldX,
+        offsetY: worldY,
+        hitFlashHex: attacker.hitFlashHex,
+      };
+      renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
+      if ((attacker.weaponOpacity ?? 1) > 0.2) {
+        renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
+      }
+    }
     if ((attacker.weaponGlowMix ?? 0) > 0.08 && attacker.weaponGlowHex) {
       const hm = attacker.frame.sockets.hand_main;
       compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
-  if (snapshot.activeGlint) {
-    if (snapshot.victoryFlourishRunning && attacker.weaponId === 'sword') {
-      drawSwordVictoryEmberSparks(compositor, attacker, snapshot.activeGlint.progress, worldX, worldY);
-    } else {
-      renderFinisherGlint(compositor, snapshot.activeGlint.x, snapshot.activeGlint.y, snapshot.activeGlint.progress, worldX, worldY);
-    }
+  if (snapshot.victoryFlourishRunning && attacker.weaponId === 'sword') {
+    renderAttackerSwordFlourishFx(
+      compositor,
+      attacker,
+      snapshot.victoryFlourishElapsedMs,
+      snapshot.victoryFlourishDurationMs,
+      worldX,
+      worldY,
+    );
+  } else if (snapshot.activeGlint) {
+    renderControlledFinisherGlint(
+      compositor,
+      snapshot.activeGlint.x,
+      snapshot.activeGlint.y,
+      snapshot.activeGlint.progress,
+      worldX,
+      worldY,
+      '#f2c14e',
+    );
   }
   if (snapshot.equipGlint) {
     renderEquipGlint(
@@ -452,10 +486,27 @@ export function renderBattleScene(
 
   for (let i = 0; i < snapshot.slashArcs.length; i += 1) {
     const arc = snapshot.slashArcs[i];
-    if (arc) renderMeleeSlashArc(compositor, arc, worldX, worldY);
+    if (!arc) continue;
+    if (isPerspectiveSlashStyle(arc.style)) {
+      renderPerspectiveSlash(compositor, arc, worldX, worldY);
+    } else {
+      renderMeleeSlashArc(compositor, arc, worldX, worldY);
+    }
   }
   onLayerDrawn?.('slashArcs');
 
+  if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {
+    const defTorso = defender.frame.sockets.torso;
+    renderCrackingWardPane(compositor, {
+      centerX: defTorso.x,
+      centerY: defTorso.y - 2,
+      facing: defender.facing,
+      normalizedT: snapshot.activeDefenderCue.normalizedT,
+      guardBroken: snapshot.activeDefenderCue.guardBroken,
+      offsetX: worldX,
+      offsetY: worldY,
+    });
+  }
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldX, worldY);
   });

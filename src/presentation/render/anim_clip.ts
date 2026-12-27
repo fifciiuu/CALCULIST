@@ -1,3 +1,5 @@
+import type { DefenderCue } from '../physics/physics_types.ts';
+import type { AnchorTrack, VerdictClipKey, WeaponCue } from './clips/clip_contracts.ts';
 import type { WeaponPerspectiveState } from './weapon_states.ts';
 
 export const WEAPON_CLIP_PHASES = [
@@ -47,7 +49,11 @@ export interface WeaponAnimKeyframe {
 export interface WeaponAnimClip {
   readonly id: string;
   readonly durationMs: number;
+  readonly verdictKey?: VerdictClipKey | undefined;
   readonly keyframes: readonly WeaponAnimKeyframe[];
+  readonly weaponCues?: readonly WeaponCue[] | undefined;
+  readonly anchorTrack?: AnchorTrack | undefined;
+  readonly defenderCues?: readonly DefenderCue[] | undefined;
 }
 
 export interface SampledWeaponAnimClip {

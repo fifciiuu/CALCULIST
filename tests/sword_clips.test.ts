@@ -211,7 +211,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
     let activeTrailCount = 0;
     let minVictoryAngle = Number.POSITIVE_INFINITY;
     let maxVictoryAngle = Number.NEGATIVE_INFINITY;
-    stepChoreo(vClock, vChoreo, 1750, 12, { now: 1000 }, (snap) => {
+    stepChoreo(vClock, vChoreo, 1850, 12, { now: 1000 }, (snap) => {
       const front = snap.attacker.frame.frontArmLocal;
       const flex = front.foreAngleRad - front.upperAngleRad;
       expect(flex).toBeGreaterThanOrEqual(COMBAT_MIN_ELBOW_FLEX_RAD - 1e-4);
@@ -230,10 +230,11 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
     });
     expect(vChoreo.isVictoryFlourishRunning()).toBe(false);
     expect(activeTrailCount).toBeGreaterThan(10);
-    expect(maxVictoryAngle - minVictoryAngle).toBeGreaterThan(Math.PI * 1.5);
+    expect(maxVictoryAngle - minVictoryAngle).toBeGreaterThan(1.1);
+    expect(maxVictoryAngle - minVictoryAngle).toBeLessThan(Math.PI);
   });
 
-  it('produces curved weapon-tip trails matching \\ on Normal and Crit Hits 1 & 3 and rising / X-cut on Crit Hit 2', () => {
+  it('produces curved 2.5D weapon-tip trails matching \\ on Normal/Crit Hit 1, backhand / X-cut on Crit Hit 2, and wide horizontal — on Crit Hit 3', () => {
     const collectActiveTrailWindow = (
       verdict: 'Normal' | 'Crit',
       startMs: number,
@@ -270,13 +271,13 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
 
     const critHit2Arc = collectActiveTrailWindow('Crit', 775, 915);
     expect(critHit2Arc.length).toBeGreaterThanOrEqual(6);
-    expect(critHit2Arc[critHit2Arc.length - 1]![1] - critHit2Arc[0]![1]).toBeLessThan(-22);
+    expect(critHit2Arc[critHit2Arc.length - 1]![1] - critHit2Arc[0]![1]).toBeGreaterThan(22);
     expect(computeArcDeviationPx(critHit2Arc)).toBeGreaterThan(4);
 
-    const critHit3Arc = collectActiveTrailWindow('Crit', 1295, 1425);
+    const critHit3Arc = collectActiveTrailWindow('Crit', 1290, 1425);
     expect(critHit3Arc.length).toBeGreaterThanOrEqual(6);
-    expect(critHit3Arc[critHit3Arc.length - 1]![1] - critHit3Arc[0]![1]).toBeGreaterThan(22);
-    expect(computeArcDeviationPx(critHit3Arc)).toBeGreaterThan(4);
+    expect(critHit3Arc[critHit3Arc.length - 1]![0] - critHit3Arc[0]![0]).toBeGreaterThan(4);
+    expect(Math.abs(critHit3Arc[critHit3Arc.length - 1]![1] - critHit3Arc[0]![1])).toBeLessThan(28);
   });
 
   it('preserves hitstop, progressive dodge, tip-calibrated graze, whiff empty-air, and upward ColossalPinnacle targeting', () => {
@@ -294,7 +295,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       let sawGlintAtTip = false;
       stepChoreo(critClock, critChoreo, 3000, 10, { now: 1000 }, (snap) => {
         if (snap.attacker.aimElevationRad < minAimRad) minAimRad = snap.attacker.aimElevationRad;
-        if (snap.activeGlint && snap.activeGlint.y < snap.attacker.frame.sockets.head.y) {
+        if (snap.activeGlint && snap.activeGlint.y <= FLOOR_Y - 12 && snap.activeGlint.y >= snap.attacker.frame.sockets.head.y) {
           sawGlintAtTip = true;
         }
       });

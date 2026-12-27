@@ -1,5 +1,7 @@
 import type { DamageType } from '../../core/combat/combat_types.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
+import type { DefenderCueArchetypeAdapter } from '../physics/contact_solver.ts';
+import type { DefenderCueKind } from '../physics/physics_types.ts';
 import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
 import type {
   FacingDirection,
@@ -124,6 +126,21 @@ export interface MeleeActionRequest {
   readonly forceLethal?: boolean | undefined;
 }
 
+export interface DefenderCueVisualState {
+  readonly active: boolean;
+  readonly kind: DefenderCueKind | null;
+  readonly archetypeAdapter: DefenderCueArchetypeAdapter;
+  readonly guardBroken: boolean;
+  readonly normalizedT: number;
+  readonly emitsRawSparks: boolean;
+  readonly emitsCrackingWardPane: boolean;
+  readonly emitsSilverDome: false;
+  readonly emitsSilverGhosts: false;
+  readonly contactX: number;
+  readonly contactY: number;
+  readonly tremorPx: number;
+}
+
 export interface BattleSceneSnapshot {
   readonly lanePreset: LanePreset;
   readonly activeScript: ActionScript | null;
@@ -131,6 +148,8 @@ export interface BattleSceneSnapshot {
   readonly actionRunning: boolean;
   readonly equipSwapRunning: boolean;
   readonly victoryFlourishRunning: boolean;
+  readonly victoryFlourishElapsedMs: number;
+  readonly victoryFlourishDurationMs: number;
   readonly actionElapsedMs: number;
   readonly actionDurationMs: number;
   readonly dashX: number;
@@ -141,6 +160,8 @@ export interface BattleSceneSnapshot {
   readonly shakeAmplitudePx: number;
   readonly attacker: FighterRenderState;
   readonly defender: FighterRenderState;
+  readonly activeDefenderCue: DefenderCueVisualState | null;
+  readonly defenderSkidDistancePx: number;
   readonly slashArcs: readonly ActiveSlashArc[];
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;

@@ -20,7 +20,14 @@ import {
 } from '../melee_poses.ts';
 import { ARCHETYPE_SPECS, type SkeletonRig } from '../skeletons.ts';
 import type { WeaponPerspectiveState } from '../weapon_states.ts';
-import { SWORD_CLIP_SET } from './sword_clips.ts';
+import {
+  type ActionScriptId,
+  type ScriptOverrideMap,
+  VERDICT_CLIP_KEYS,
+  type VerdictClipKey,
+  resolveActionScriptId,
+} from './clip_contracts.ts';
+import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 
 export const WEAPON_CLIP_SLOTS = [
   'idle',
@@ -31,8 +38,18 @@ export const WEAPON_CLIP_SLOTS = [
   'victory_flourish',
 ] as const;
 
+export const RESERVED_WEAPON_CLIP_SLOTS = [
+  'heresy_normal',
+  'heresy_crit',
+  'intro_breach',
+  'surrender',
+] as const;
+
+export const ALL_WEAPON_CLIP_SLOTS = ['idle', ...VERDICT_CLIP_KEYS] as const;
+
 export type WeaponClipSlot = (typeof WEAPON_CLIP_SLOTS)[number];
-export type WeaponClipSet = Partial<Readonly<Record<WeaponClipSlot, WeaponAnimClip>>>;
+export type WeaponClipRegistrySlot = (typeof ALL_WEAPON_CLIP_SLOTS)[number];
+export type WeaponClipSet = Partial<Readonly<Record<WeaponClipRegistrySlot, WeaponAnimClip>>>;
 export type ClipVerdictKind = 'Normal' | 'Crit' | 'Graze' | 'Whiff' | 'Backlash';
 
 export const LEGACY_VICTORY_FLOURISH_MS = 900;
@@ -54,25 +71,34 @@ export interface VictoryClipPlaybackResult extends ClipPlaybackResult {
   readonly durationMs: number;
 }
 
-export function verdictToClipSlot(verdict: ClipVerdictKind): WeaponClipSlot | null {
+export function verdictToClipSlot(verdict: ClipVerdictKind): WeaponClipRegistrySlot | null {
   if (verdict === 'Normal') return 'normal';
   if (verdict === 'Crit') return 'crit';
   if (verdict === 'Graze') return 'graze';
   if (verdict === 'Whiff') return 'whiff';
+  if (verdict === 'Backlash') return 'backlash';
   return null;
 }
 
 export class WeaponClipRegistry {
-  private readonly sets = new Map<WeaponId, Partial<Record<WeaponClipSlot, WeaponAnimClip>>>();
+  private readonly sets = new Map<WeaponId, Partial<Record<WeaponClipRegistrySlot, WeaponAnimClip>>>();
+  private readonly clipsById = new Map<ActionScriptId, WeaponAnimClip>();
 
   register(weaponId: WeaponId, clips: WeaponClipSet): void {
     const existing = this.sets.get(weaponId) ?? {};
-    const merged: Partial<Record<WeaponClipSlot, WeaponAnimClip>> = { ...existing };
-    for (const slot of WEAPON_CLIP_SLOTS) {
+    const merged: Partial<Record<WeaponClipRegistrySlot, WeaponAnimClip>> = { ...existing };
+    for (const slot of ALL_WEAPON_CLIP_SLOTS) {
       const clip = clips[slot];
-      if (clip !== undefined) merged[slot] = clip;
+      if (clip !== undefined) {
+        merged[slot] = clip;
+        this.clipsById.set(clip.id, clip);
+      }
     }
     this.sets.set(weaponId, merged);
+  }
+
+  registerClipById(clip: WeaponAnimClip): void {
+    this.clipsById.set(clip.id, clip);
   }
 
   unregister(weaponId: WeaponId): void {
@@ -81,10 +107,45 @@ export class WeaponClipRegistry {
 
   clear(): void {
     this.sets.clear();
+    this.clipsById.clear();
   }
 
-  getClip(weaponId: WeaponId, slot: WeaponClipSlot): WeaponAnimClip | null {
+  getClip(weaponId: WeaponId, slot: WeaponClipRegistrySlot): WeaponAnimClip | null {
     return this.sets.get(weaponId)?.[slot] ?? null;
+  }
+
+  getClipById(scriptId: ActionScriptId): WeaponAnimClip | null {
+    return this.clipsById.get(scriptId) ?? null;
+  }
+
+  getDefaultScriptIds(weaponId: WeaponId): ScriptOverrideMap {
+    const entry = this.sets.get(weaponId);
+    if (!entry) return {};
+    const map: Partial<Record<VerdictClipKey, ActionScriptId>> = {};
+    for (const key of VERDICT_CLIP_KEYS) {
+      const clip = entry[key];
+      if (clip) map[key] = clip.id;
+    }
+    return map;
+  }
+
+  resolveClipForKey(
+    weaponId: WeaponId,
+    key: VerdictClipKey,
+    actorOverrides?: ScriptOverrideMap,
+    skinOverrides?: ScriptOverrideMap,
+  ): WeaponAnimClip | null {
+    const scriptId = resolveActionScriptId({
+      key,
+      weaponDefaults: this.getDefaultScriptIds(weaponId),
+      actorOverrides,
+      skinOverrides,
+    });
+    if (scriptId !== null) {
+      const byId = this.clipsById.get(scriptId);
+      if (byId) return byId;
+    }
+    return this.getClip(weaponId, key);
   }
 
   getClipSet(weaponId: WeaponId): WeaponClipSet | null {
@@ -92,7 +153,7 @@ export class WeaponClipRegistry {
     return entry ? { ...entry } : null;
   }
 
-  hasClip(weaponId: WeaponId, slot: WeaponClipSlot): boolean {
+  hasClip(weaponId: WeaponId, slot: WeaponClipRegistrySlot): boolean {
     return this.getClip(weaponId, slot) !== null;
   }
 
@@ -108,7 +169,10 @@ export class WeaponClipRegistry {
 }
 
 export const DEFAULT_WEAPON_CLIP_REGISTRY = new WeaponClipRegistry();
-DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', SWORD_CLIP_SET);
+DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', {
+  ...SWORD_CLIP_SET,
+  backlash: SWORD_BACKLASH_CLIP,
+});
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {
   DEFAULT_WEAPON_CLIP_REGISTRY.register(weaponId, clips);
@@ -118,11 +182,11 @@ export function unregisterWeaponClips(weaponId: WeaponId): void {
   DEFAULT_WEAPON_CLIP_REGISTRY.unregister(weaponId);
 }
 
-export function getWeaponClip(weaponId: WeaponId, slot: WeaponClipSlot): WeaponAnimClip | null {
+export function getWeaponClip(weaponId: WeaponId, slot: WeaponClipRegistrySlot): WeaponAnimClip | null {
   return DEFAULT_WEAPON_CLIP_REGISTRY.getClip(weaponId, slot);
 }
 
-export function hasWeaponClip(weaponId: WeaponId, slot: WeaponClipSlot): boolean {
+export function hasWeaponClip(weaponId: WeaponId, slot: WeaponClipRegistrySlot): boolean {
   return DEFAULT_WEAPON_CLIP_REGISTRY.hasClip(weaponId, slot);
 }
 
@@ -130,13 +194,17 @@ export function getVictoryFlourishDurationMs(weaponId: WeaponId): number {
   return DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs(weaponId);
 }
 
-function defaultPerspectiveFor(weaponId: MeleeWeaponId): WeaponPerspectiveState {
+function defaultPerspectiveFor(weaponId: WeaponId): WeaponPerspectiveState {
   return weaponId === 'gauntlets' ? 'fitted_gauntlet' : 'profile';
+}
+
+function isMeleeWeapon(weaponId: WeaponId): weaponId is MeleeWeaponId {
+  return weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets';
 }
 
 export function applySampledClipToRig(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   sample: SampledWeaponAnimClip,
   idleIdx: number,
   blendMs: number,
@@ -148,7 +216,7 @@ export function applySampledClipToRig(
   const archId = rig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[archId];
   const anatomyProfile = SKELETON_ANATOMY_PROFILES[archId];
-  const basePose = evaluateMeleeStancePose(archId, weaponId, idleIdx);
+  const basePose = evaluateMeleeStancePose(archId, isMeleeWeapon(weaponId) ? weaponId : 'sword', idleIdx);
   const offHandPose =
     weaponId === 'sword' && sample.gripOffDist === null
       ? {
@@ -201,6 +269,7 @@ export function applySampledClipToRig(
     allowFloorContact: sample.allowFloorContact,
     anatomyProfile,
     weaponId,
+    enforceWristLock: true,
     outViolations,
     ikOptions: {
       allowOverheadReach: sample.allowOverheadReach,
@@ -272,8 +341,8 @@ export function applyWeaponIdlePlayback(
 
 export function applyWeaponActionClipPlayback(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId,
-  slot: WeaponClipSlot | null,
+  weaponId: WeaponId,
+  slot: WeaponClipRegistrySlot | null,
   elapsedMs: number,
   idleIdx: number,
   blendMs: number,
@@ -421,7 +490,7 @@ export interface AttackerPhaseDispatchInput {
   readonly rig: SkeletonRig;
   readonly weaponId: MeleeWeaponId;
   readonly verdict: ClipVerdictKind;
-  readonly clipSlot: WeaponClipSlot | null;
+  readonly clipSlot: WeaponClipRegistrySlot | null;
   readonly elapsedMs: number;
   readonly phase: MeleePosePhase;
   readonly hitIndex: number;

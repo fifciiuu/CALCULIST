@@ -1,0 +1,243 @@
+import type { ActionScript } from '../../core/timing/action_schema.ts';
+import {
+  type AnatomyViolation,
+  type PhysicsTelemetryFrame,
+  clampAnatomyPose,
+  populatePhysicsTelemetryFrame,
+} from '../physics/anatomy_constraints.ts';
+import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kinematics_solver.ts';
+import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
+import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
+import type { ActiveSlashArc, WeaponPerspectiveState } from '../render/weapon_renderer.ts';
+import type {
+  BattleSceneSnapshot,
+  DeathBeat,
+  DefenderCueVisualState,
+  DodgeGhostState,
+  DroppedWeaponState,
+  EquipGlintState,
+  GlintEffectState,
+  LanePreset,
+  MeleeVerdict,
+  TriggeredHitGateLog,
+} from './battle_types.ts';
+import type { BattleCameraSnapshot } from './camera.ts';
+import type { ActiveSlashEntry } from './combat_fx_emitters.ts';
+import type { EquipSwapVisualState } from './equip_and_arcs.ts';
+
+export interface SnapshotBuildParams {
+  readonly lanePreset: LanePreset;
+  readonly activeScript: ActionScript | null;
+  readonly activeVerdict: MeleeVerdict | null;
+  readonly actionRunning: boolean;
+  readonly equipSwapRunning: boolean;
+  readonly victoryFlourishRunning: boolean;
+  readonly victoryFlourishElapsedMs: number;
+  readonly victoryFlourishDurationMs: number;
+  readonly actionElapsedMs: number;
+  readonly actionDurationMs: number;
+  readonly dashX: number;
+  readonly camera: BattleCameraSnapshot;
+  readonly attackerRig: SkeletonRig;
+  readonly defenderRig: SkeletonRig;
+  readonly attackerHomeX: number;
+  readonly defenderHomeX: number;
+  readonly attackerVelocityX?: number | undefined;
+  readonly defenderVelocityX?: number | undefined;
+  readonly attackerWeapon: MeleeWeaponId;
+  readonly defenderWeapon: MeleeWeaponId | null;
+  readonly holsterWeapon: MeleeWeaponId | null;
+  readonly attackerPerspective: WeaponPerspectiveState;
+  readonly attackerCustomOrigin: { readonly x: number; readonly y: number } | null;
+  readonly attackerSwingAngleRad: number;
+  readonly attackerAimRad: number;
+  readonly attackerHitFlashHex: string | null;
+  readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
+  readonly attackerHolsterSwayPx?: number | undefined;
+  readonly defenderHitFlashHex: string | null;
+  readonly defenderFallen: boolean;
+  readonly defenderLaunched: boolean;
+  readonly defenderDroppedWeapon: DroppedWeaponState | null;
+  readonly defenderDodgeGhosts: readonly DodgeGhostState[];
+  readonly activeDefenderCue: DefenderCueVisualState | null;
+  readonly defenderSkidDistancePx: number;
+  readonly slashArcs: readonly ActiveSlashEntry[];
+  readonly activeGlint: GlintEffectState | null;
+  readonly equipGlint: EquipGlintState | null;
+  readonly defenderHp: number;
+  readonly defenderMaxHp: number;
+  readonly dodgeStepCount: number;
+  readonly lastDodgePoseKind: DefenderReactionKind | null;
+  readonly deathBeat: DeathBeat;
+  readonly triggeredGates: readonly TriggeredHitGateLog[];
+}
+
+export interface TelemetrySyncInput {
+  readonly telemetry: PhysicsTelemetryFrame;
+  readonly simDtMs: number;
+  readonly physicsMs: number;
+  readonly attackerRig: SkeletonRig;
+  readonly defenderRig: SkeletonRig;
+  readonly attackerWeapon: MeleeWeaponId;
+  readonly defenderWeapon: MeleeWeaponId | null;
+  readonly prevAttackerX: number;
+  readonly prevAttackerY: number;
+  readonly prevDefenderX: number;
+  readonly prevDefenderY: number;
+  readonly activeWhipLagMs: number;
+  readonly activeOvershootRad: number;
+  readonly activeCatchDipPx: number;
+  readonly attackerHolsterSwayPx: number;
+  readonly frameViolations: readonly AnatomyViolation[];
+  readonly injectedViolations: readonly AnatomyViolation[];
+}
+
+export function injectSampleAnatomyViolations(
+  archetype: SkeletonArchetypeId,
+  weaponId: MeleeWeaponId,
+  out: AnatomyViolation[],
+): readonly AnatomyViolation[] {
+  out.length = 0;
+  clampAnatomyPose(archetype, weaponId, {
+    shoulderRad: -3.2,
+    elbowFlexRad: 0.01,
+    torsoPitchRad: 0.88,
+    weaponAngleRad: 1.65,
+    leadForearmAxisRad: 0.1,
+    gripSlidePx: 18,
+    maxGripReachPx: 8,
+  }, out);
+  return out;
+}
+
+export function syncChoreoPhysicsTelemetry(input: TelemetrySyncInput): void {
+  const dtSec = input.simDtMs > 0 ? input.simDtMs / 1000 : 0;
+  const hArch = input.attackerRig.getArchetypeId();
+  const tArch = input.defenderRig.getArchetypeId();
+  const hMass = computeTotalMassKg(hArch, 'medium', input.attackerWeapon);
+  const tMass = computeTotalMassKg(tArch, 'medium', input.defenderWeapon ?? undefined);
+  const hy = -input.attackerRig.getAirborneLiftPx();
+  const ty = -input.defenderRig.getAirborneLiftPx();
+  const hVy = dtSec > 0 ? (hy - input.prevAttackerY) / dtSec : 0;
+  const tVy = dtSec > 0 ? (ty - input.prevDefenderY) / dtSec : 0;
+  populatePhysicsTelemetryFrame(input.telemetry, {
+    simDtMs: input.simDtMs,
+    physicsMs: input.physicsMs,
+    heroArch: hArch,
+    targetArch: tArch,
+    heroMassKg: hMass,
+    targetMassKg: tMass,
+    heroWeaponId: input.attackerWeapon,
+    targetWeaponId: input.defenderWeapon,
+    heroX: input.attackerRig.getRootX(),
+    heroY: hy,
+    prevHeroX: input.prevAttackerX,
+    prevHeroY: input.prevAttackerY,
+    targetX: input.defenderRig.getRootX(),
+    targetY: ty,
+    prevTargetX: input.prevDefenderX,
+    prevTargetY: input.prevDefenderY,
+    heroLandingEk: hVy > 0 ? computeLandingKineticEnergy(hMass, hVy) : 0,
+    targetLandingEk: tVy > 0 ? computeLandingKineticEnergy(tMass, tVy) : 0,
+    activeWhipLagMs: input.activeWhipLagMs,
+    activeOvershootRad: input.activeOvershootRad,
+    activeCatchDipPx: input.activeCatchDipPx,
+    holsterSwayPx: input.attackerHolsterSwayPx,
+    frameViolations: input.frameViolations,
+    injectedViolations: input.injectedViolations,
+  });
+}
+
+export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSnapshot {
+  const arcs: ActiveSlashArc[] = p.slashArcs.map((a) => ({
+    style: a.style,
+    originX: a.originX,
+    originY: a.originY,
+    facing: a.facing,
+    aimElevationRad: a.aimElevationRad,
+    progress: a.maxLifeMs > 0 ? Math.min(1, a.ageMs / a.maxLifeMs) : 1,
+    isCrit: a.isCrit,
+    radiusPx: a.radiusPx,
+    bladeLocked: true,
+  }));
+  return {
+    lanePreset: p.lanePreset,
+    activeScript: p.activeScript,
+    activeVerdict: p.activeVerdict,
+    actionRunning: p.actionRunning,
+    equipSwapRunning: p.equipSwapRunning,
+    victoryFlourishRunning: p.victoryFlourishRunning,
+    victoryFlourishElapsedMs: p.victoryFlourishElapsedMs,
+    victoryFlourishDurationMs: p.victoryFlourishDurationMs,
+    actionElapsedMs: p.actionElapsedMs,
+    actionDurationMs: p.actionDurationMs,
+    dashX: p.dashX,
+    camera: p.camera,
+    cameraLeadX: p.camera.x,
+    shakeOffsetX: p.camera.shakeX,
+    shakeOffsetY: p.camera.shakeY,
+    shakeAmplitudePx: p.camera.shakeAmplitudePx,
+    attacker: {
+      role: 'attacker',
+      archetypeId: p.attackerRig.getArchetypeId(),
+      facing: p.attackerRig.getFacing(),
+      homeX: p.attackerHomeX,
+      x: p.attackerRig.getRootX(),
+      velocityX: p.attackerVelocityX,
+      airborneLiftPx: p.attackerRig.getAirborneLiftPx(),
+      collapseProgress: p.attackerRig.getCollapseProgress(),
+      isFallen: false,
+      frame: p.attackerRig.getSolvedFrame(),
+      weaponId: p.attackerWeapon,
+      holsterWeaponId: p.holsterWeapon === 'gauntlets' ? null : p.holsterWeapon,
+      perspectiveState: p.attackerPerspective,
+      customWeaponOrigin: p.attackerCustomOrigin,
+      swingAngleOffsetRad: p.attackerSwingAngleRad,
+      aimElevationRad: p.attackerAimRad,
+      hitFlashHex: p.attackerHitFlashHex,
+      weaponOpacity: p.attackerSwapVisual?.weaponOpacity,
+      weaponGlowHex: p.attackerSwapVisual?.weaponGlowHex,
+      weaponGlowMix: p.attackerSwapVisual?.weaponGlowMix,
+      holsterOpacity: p.attackerSwapVisual?.holsterOpacity,
+      holsterGlowHex: p.attackerSwapVisual?.holsterGlowHex,
+      holsterGlowMix: p.attackerSwapVisual?.holsterGlowMix,
+      holsterSwayPx: p.attackerHolsterSwayPx,
+      catchDipPx: p.attackerSwapVisual?.catchDipPx,
+      droppedWeapon: null,
+      dodgeGhosts: [],
+    },
+    defender: {
+      role: 'defender',
+      archetypeId: p.defenderRig.getArchetypeId(),
+      facing: p.defenderRig.getFacing(),
+      homeX: p.defenderHomeX,
+      x: p.defenderRig.getRootX(),
+      velocityX: p.defenderVelocityX,
+      airborneLiftPx: p.defenderRig.getAirborneLiftPx(),
+      collapseProgress: p.defenderRig.getCollapseProgress(),
+      isFallen: p.defenderFallen,
+      frame: p.defenderRig.getSolvedFrame(),
+      weaponId: p.defenderDroppedWeapon ? null : p.defenderWeapon,
+      holsterWeaponId: null,
+      perspectiveState: p.defenderWeapon === 'gauntlets' ? 'fitted_gauntlet' : 'profile',
+      customWeaponOrigin: null,
+      swingAngleOffsetRad: 0,
+      aimElevationRad: 0,
+      hitFlashHex: p.defenderHitFlashHex,
+      droppedWeapon: p.defenderDroppedWeapon,
+      dodgeGhosts: p.defenderDodgeGhosts,
+    },
+    activeDefenderCue: p.activeDefenderCue,
+    defenderSkidDistancePx: p.defenderSkidDistancePx,
+    slashArcs: arcs,
+    activeGlint: p.activeGlint,
+    equipGlint: p.equipGlint,
+    defenderHp: p.defenderHp,
+    defenderMaxHp: p.defenderMaxHp,
+    defenderLaunched: p.defenderLaunched,
+    dodgeStepCount: p.dodgeStepCount,
+    lastDodgePoseKind: p.lastDodgePoseKind,
+    deathBeat: p.deathBeat,
+    triggeredGates: [...p.triggeredGates],
+  };
+}

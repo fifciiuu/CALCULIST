@@ -405,6 +405,10 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
     }
   }
 
+  let finalClampedToFloor = floorCheck.clamped;
+  let finalTipX = floorCheck.tipX;
+  let finalTipY = floorCheck.tipY;
+
   if (input.enforceWristLock === true && weaponId !== undefined) {
     const foreAxis = Math.atan2(
       frontArm.limb.handY - frontArm.limb.elbowY,
@@ -424,6 +428,18 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
       violations.push(v);
       input.outViolations?.push(v);
       angle = clampedAngle;
+      const postWristFloor = clampWeaponAboveFloor(
+        pivot,
+        angle,
+        bladeLen,
+        maxFloorY,
+        input.facing,
+        input.allowFloorContact === true,
+      );
+      angle = postWristFloor.angleRad;
+      finalTipX = postWristFloor.tipX;
+      finalTipY = postWristFloor.tipY;
+      finalClampedToFloor = finalClampedToFloor || postWristFloor.clamped;
     }
   }
 
@@ -434,8 +450,8 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
   return {
     weaponPivot: pivot,
     weaponAngleRad: angle,
-    tipWorld: { x: floorCheck.tipX, y: floorCheck.tipY },
-    clampedToFloor: floorCheck.clamped,
+    tipWorld: { x: finalTipX, y: finalTipY },
+    clampedToFloor: finalClampedToFloor,
     clampedHandSlide,
     mainTargetWorld,
     offTargetWorld,

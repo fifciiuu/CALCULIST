@@ -13,7 +13,6 @@ import {
 } from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
 import {
-  type DefenderReactionKind,
   type MeleeWeaponId,
   evaluateDefenderReactionPose,
   evaluateMeleeStancePose,
@@ -21,24 +20,15 @@ import {
 import type { RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/skeletons.ts';
 import {
-  type ActiveSlashArc,
   type WeaponPerspectiveState,
   computeGrazeDashX,
   computeTwoHandPommelAxis,
   getWeaponTipWorld,
 } from '../render/weapon_renderer.ts';
 import type {
-  BattleSceneSnapshot,
-  DeathBeat,
-  DodgeGhostState,
-  DroppedWeaponState,
   EquipGlintState,
-  GlintEffectState,
-  LanePreset,
   MeleeVerdict,
-  TriggeredHitGateLog,
 } from './battle_types.ts';
-import type { BattleCameraSnapshot } from './camera.ts';
 import {
   type FlinchTracker,
   type VerticalLaunchTracker,
@@ -317,9 +307,9 @@ export function resolveFinisherGlintAnchor(
     const f = attackerRig.getFacing();
     const hand = sockets.hand_main;
     if (hand.y <= sockets.head.y + 6) {
-      return { x: hand.x - 8 * f, y: hand.y - 25 };
+      return { x: hand.x - 8 * f, y: hand.y - 22 };
     }
-    return { x: hand.x + 15 * f, y: hand.y - 16 };
+    return { x: hand.x + 12 * f, y: hand.y - 5 };
   }
   const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
   return {
@@ -410,49 +400,6 @@ export function applyDefenderHitReaction(
   return false;
 }
 
-export interface SnapshotBuildParams {
-  readonly lanePreset: LanePreset;
-  readonly activeScript: ActionScript | null;
-  readonly activeVerdict: MeleeVerdict | null;
-  readonly actionRunning: boolean;
-  readonly equipSwapRunning: boolean;
-  readonly victoryFlourishRunning: boolean;
-  readonly actionElapsedMs: number;
-  readonly actionDurationMs: number;
-  readonly dashX: number;
-  readonly camera: BattleCameraSnapshot;
-  readonly attackerRig: SkeletonRig;
-  readonly defenderRig: SkeletonRig;
-  readonly attackerHomeX: number;
-  readonly defenderHomeX: number;
-  readonly attackerVelocityX?: number | undefined;
-  readonly defenderVelocityX?: number | undefined;
-  readonly attackerWeapon: MeleeWeaponId;
-  readonly defenderWeapon: MeleeWeaponId | null;
-  readonly holsterWeapon: MeleeWeaponId | null;
-  readonly attackerPerspective: WeaponPerspectiveState;
-  readonly attackerCustomOrigin: { readonly x: number; readonly y: number } | null;
-  readonly attackerSwingAngleRad: number;
-  readonly attackerAimRad: number;
-  readonly attackerHitFlashHex: string | null;
-  readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
-  readonly attackerHolsterSwayPx?: number | undefined;
-  readonly defenderHitFlashHex: string | null;
-  readonly defenderFallen: boolean;
-  readonly defenderLaunched: boolean;
-  readonly defenderDroppedWeapon: DroppedWeaponState | null;
-  readonly defenderDodgeGhosts: readonly DodgeGhostState[];
-  readonly slashArcs: readonly ActiveSlashEntry[];
-  readonly activeGlint: GlintEffectState | null;
-  readonly equipGlint: EquipGlintState | null;
-  readonly defenderHp: number;
-  readonly defenderMaxHp: number;
-  readonly dodgeStepCount: number;
-  readonly lastDodgePoseKind: DefenderReactionKind | null;
-  readonly deathBeat: DeathBeat;
-  readonly triggeredGates: readonly TriggeredHitGateLog[];
-}
-
 export function resolveActionDashX(
   weaponId: MeleeWeaponId,
   verdict: MeleeVerdict,
@@ -461,6 +408,7 @@ export function resolveActionDashX(
   defenderHomeX: number,
   fullDashX: number,
   defHurtboxFrontX: number,
+  targetBodyHalfW?: number,
 ): number {
   if (verdict === 'Backlash' || dashMs <= 0) return attackerHomeX;
   if (verdict === 'Graze') {
@@ -470,6 +418,7 @@ export function resolveActionDashX(
       grazeTipOffsetPx: getWeaponById(weaponId).grazeTipOffsetPx,
       targetHurtboxFrontX: defHurtboxFrontX,
       targetFootX: defenderHomeX,
+      targetBodyHalfW,
     });
   }
   if (verdict === 'Whiff') return attackerHomeX + (fullDashX - attackerHomeX) * 0.68;
@@ -497,63 +446,4 @@ export function recordAttackerWeaponTip(
   }
   const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, attackerRig.getFacing(), perspective);
   trail.push(tip.x, tip.y, hand.x, hand.y, active);
-}
-
-export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSnapshot {
-  const arcs: ActiveSlashArc[] = p.slashArcs.map((a) => ({
-    style: a.style, originX: a.originX, originY: a.originY, facing: a.facing,
-    aimElevationRad: a.aimElevationRad, progress: a.maxLifeMs > 0 ? Math.min(1, a.ageMs / a.maxLifeMs) : 1,
-    isCrit: a.isCrit, radiusPx: a.radiusPx, bladeLocked: true,
-  }));
-  return {
-    lanePreset: p.lanePreset,
-    activeScript: p.activeScript,
-    activeVerdict: p.activeVerdict,
-    actionRunning: p.actionRunning,
-    equipSwapRunning: p.equipSwapRunning,
-    victoryFlourishRunning: p.victoryFlourishRunning,
-    actionElapsedMs: p.actionElapsedMs,
-    actionDurationMs: p.actionDurationMs,
-    dashX: p.dashX,
-    camera: p.camera,
-    cameraLeadX: p.camera.x,
-    shakeOffsetX: p.camera.shakeX,
-    shakeOffsetY: p.camera.shakeY,
-    shakeAmplitudePx: p.camera.shakeAmplitudePx,
-    attacker: {
-      role: 'attacker', archetypeId: p.attackerRig.getArchetypeId(), facing: p.attackerRig.getFacing(),
-      homeX: p.attackerHomeX, x: p.attackerRig.getRootX(), velocityX: p.attackerVelocityX,
-      airborneLiftPx: p.attackerRig.getAirborneLiftPx(),
-      collapseProgress: p.attackerRig.getCollapseProgress(), isFallen: false, frame: p.attackerRig.getSolvedFrame(),
-      weaponId: p.attackerWeapon, holsterWeaponId: p.holsterWeapon === 'gauntlets' ? null : p.holsterWeapon,
-      perspectiveState: p.attackerPerspective, customWeaponOrigin: p.attackerCustomOrigin,
-      swingAngleOffsetRad: p.attackerSwingAngleRad, aimElevationRad: p.attackerAimRad,
-      hitFlashHex: p.attackerHitFlashHex,
-      weaponOpacity: p.attackerSwapVisual?.weaponOpacity,
-      weaponGlowHex: p.attackerSwapVisual?.weaponGlowHex,
-      weaponGlowMix: p.attackerSwapVisual?.weaponGlowMix,
-      holsterOpacity: p.attackerSwapVisual?.holsterOpacity,
-      holsterGlowHex: p.attackerSwapVisual?.holsterGlowHex,
-      holsterGlowMix: p.attackerSwapVisual?.holsterGlowMix,
-      holsterSwayPx: p.attackerHolsterSwayPx,
-      catchDipPx: p.attackerSwapVisual?.catchDipPx,
-      droppedWeapon: null, dodgeGhosts: [],
-    },
-    defender: {
-      role: 'defender', archetypeId: p.defenderRig.getArchetypeId(), facing: p.defenderRig.getFacing(),
-      homeX: p.defenderHomeX, x: p.defenderRig.getRootX(), velocityX: p.defenderVelocityX,
-      airborneLiftPx: p.defenderRig.getAirborneLiftPx(),
-      collapseProgress: p.defenderRig.getCollapseProgress(), isFallen: p.defenderFallen,
-      frame: p.defenderRig.getSolvedFrame(), weaponId: p.defenderDroppedWeapon ? null : p.defenderWeapon,
-      holsterWeaponId: null, perspectiveState: p.defenderWeapon === 'gauntlets' ? 'fitted_gauntlet' : 'profile',
-      customWeaponOrigin: null, swingAngleOffsetRad: 0, aimElevationRad: 0,
-      hitFlashHex: p.defenderHitFlashHex, droppedWeapon: p.defenderDroppedWeapon,
-      dodgeGhosts: p.defenderDodgeGhosts,
-    },
-    slashArcs: arcs, activeGlint: p.activeGlint, equipGlint: p.equipGlint,
-    defenderHp: p.defenderHp, defenderMaxHp: p.defenderMaxHp,
-    defenderLaunched: p.defenderLaunched,
-    dodgeStepCount: p.dodgeStepCount, lastDodgePoseKind: p.lastDodgePoseKind,
-    deathBeat: p.deathBeat, triggeredGates: [...p.triggeredGates],
-  };
 }

@@ -511,6 +511,66 @@ export function renderSkeletonBackCape(
   flushScratchLayer(compositor, frame, compiled, true);
 }
 
+export function renderSkeletonFrontArm(
+  compositor: DualBufferCompositor,
+  frame: SolvedSkeletonFrame,
+  options: SkeletonRenderOptions,
+): void {
+  const compiled = buildCompiledRamps(frame, options);
+  resetScratch();
+  rasterizeArm(frame, frame.frontArmLocal, false);
+  flushScratchLayer(compositor, frame, compiled, true);
+}
+
+// 3-layer 2-3px gauntleted knuckle-wrap overlay so fingers visibly clamp the weapon grip
+export function renderGauntletKnuckleWrap(
+  compositor: DualBufferCompositor,
+  frame: SolvedSkeletonFrame,
+  weaponAngleRad: number,
+  options: SkeletonRenderOptions,
+): void {
+  const compiled = buildCompiledRamps(frame, options);
+  const hand = frame.sockets.hand_main;
+  const cx = hand.x + compiled.offsetX;
+  const cy = hand.y + compiled.offsetY;
+  const facing = frame.facing;
+  const trim = compiled.ramps[2] ?? compiled.ramps[0];
+  if (!trim) return;
+  const [litBase, midBase, darkBase] = trim;
+  const lit = compiled.hitFlashAbgr !== 0 ? compiled.hitFlashAbgr : mixAbgr(litBase, compiled.rimAbgr, 0.32);
+  const mid = compiled.hitFlashAbgr !== 0 ? compiled.hitFlashAbgr : midBase;
+  const dark = compiled.hitFlashAbgr !== 0 ? compiled.hitFlashAbgr : darkBase;
+  const ink = compiled.inkAbgr;
+
+  const cosA = Math.cos(weaponAngleRad);
+  const sinA = Math.sin(weaponAngleRad);
+  const perpX = -sinA;
+  const perpY = cosA;
+
+  const put = (lx: number, ly: number, col: number): void => {
+    const wx = cx + lx * facing;
+    const wy = cy + ly;
+    if (compiled.ghostAbgr !== 0) {
+      compositor.ditherPixel(wx, wy, compiled.ghostAbgr, compiled.ghostAlpha);
+      return;
+    }
+    compositor.putPixel(wx, wy, col);
+  };
+
+  for (let u = -1; u <= 1; u += 1) {
+    put(cosA * u + perpX * 2, sinA * u + perpY * 2, ink);
+    put(cosA * u - perpX * 2, sinA * u - perpY * 2, ink);
+  }
+  put(cosA * -2, sinA * -2, ink);
+  put(cosA * 2, sinA * 2, ink);
+
+  for (let u = -1; u <= 1; u += 1) {
+    put(cosA * u + perpX * 1, sinA * u + perpY * 1, dark);
+    put(cosA * u, sinA * u, mid);
+    put(cosA * u - perpX * 1, sinA * u - perpY * 1, lit);
+  }
+}
+
 export function renderSolvedSkeleton(
   compositor: DualBufferCompositor,
   frame: SolvedSkeletonFrame,
@@ -547,12 +607,22 @@ export function renderSolvedSkeleton(
   flushScratchLayer(compositor, frame, compiled, true);
   options.callbacks?.onLayerDrawn?.('head');
 
-  resetScratch();
-  rasterizeArm(frame, frame.frontArmLocal, false);
-  flushScratchLayer(compositor, frame, compiled, true);
-  options.callbacks?.onLayerDrawn?.('frontArm');
+  const hasInlineWeapon = options.callbacks?.onDrawMainWeapon !== undefined;
+  if (hasInlineWeapon) {
+    options.callbacks?.onDrawMainWeapon?.(compositor, frame.sockets);
+  }
 
-  options.callbacks?.onDrawMainWeapon?.(compositor, frame.sockets);
+  if (options.skipFrontArm !== true) {
+    resetScratch();
+    rasterizeArm(frame, frame.frontArmLocal, false);
+    flushScratchLayer(compositor, frame, compiled, true);
+    if (options.showKnuckleWrap === true) {
+      const fallbackAngle =
+        frame.facing === 1 ? frame.sockets.hand_main.angleRad : Math.PI - frame.sockets.hand_main.angleRad;
+      renderGauntletKnuckleWrap(compositor, frame, options.knuckleWrapAngleRad ?? fallbackAngle, options);
+    }
+  }
+  options.callbacks?.onLayerDrawn?.('frontArm');
   options.callbacks?.onLayerDrawn?.('mainWeapon');
 
   if (!isGhost && options.emitCharacterGlow !== false && pal.coreGlowHex) {

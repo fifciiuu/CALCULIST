@@ -23,8 +23,12 @@ import {
 export {
   BACK_HOLSTER_BRIGHTNESS,
   BACK_HOLSTER_SCALE,
+  HAFT_DARK_HEX,
+  HAFT_LIT_HEX,
+  SWORD_GRIP_RAIL_BOUNDS,
   WEAPON_PERSPECTIVE_STATES,
   type TwoHandGripAxis,
+  type WeaponGripRailBounds,
   type WeaponPerspectiveState,
   computeTwoHandPommelAxis,
   getWeaponTipWorld,
@@ -52,6 +56,7 @@ export interface GrazeStandoffParams {
   readonly grazeTipOffsetPx: number;
   readonly targetHurtboxFrontX: number;
   readonly targetFootX: number;
+  readonly targetBodyHalfW?: number | undefined;
 }
 
 export interface MeleeWeaponRenderOptions {
@@ -98,18 +103,19 @@ export function computeMeleeDashX(params: MeleeStandoffParams): number {
   return raw < minX ? minX : raw > maxX ? maxX : raw;
 }
 
-// Tip-based GRAZE standoff placing weapon tip 2-4px into target hurtbox front edge
+// Tip-based GRAZE standoff placing weapon tip 2-4px onto target hurtbox front edge with body clearance
 export function computeGrazeDashX(params: GrazeStandoffParams): number {
+  const bodyClearance = Math.max(16, (params.targetBodyHalfW ?? 9) + 11);
   if (params.attackerFacing === 1) {
     const raw = params.targetHurtboxFrontX - params.grazeTipOffsetPx;
     const minX = params.attackerHomeX + 10;
-    const maxX = params.targetFootX - 16;
+    const maxX = params.targetFootX - bodyClearance;
     if (minX > maxX) return maxX;
     return raw < minX ? minX : raw > maxX ? maxX : raw;
   }
 
   const raw = params.targetHurtboxFrontX + params.grazeTipOffsetPx;
-  const minX = params.targetFootX + 16;
+  const minX = params.targetFootX + bodyClearance;
   const maxX = params.attackerHomeX - 10;
   if (minX > maxX) return minX;
   return raw < minX ? minX : raw > maxX ? maxX : raw;

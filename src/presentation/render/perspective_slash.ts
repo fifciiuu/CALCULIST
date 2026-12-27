@@ -1,0 +1,288 @@
+import {
+  DEFAULT_HERO_VFX_PROFILE,
+  type HeroVfxProfile,
+  type ResolvedSlashPalette,
+  type SlashVisualTier,
+  resolveSlashPalette,
+} from './clips/clip_contracts.ts';
+import {
+  type DualBufferCompositor,
+  INK_CONTOUR_HEX,
+  hexToAbgr,
+  snapPx,
+} from './compositor.ts';
+import type { FacingDirection } from './skeleton_types.ts';
+import type { ActiveSlashArc, SlashArcStyle } from './slash_fx.ts';
+
+export type PerspectiveSlashPlane =
+  | 'diagonal_down'
+  | 'diagonal_up'
+  | 'horizontal_z'
+  | 'graze_skim'
+  | 'whiff_z';
+
+export interface PerspectiveSlashGeometry {
+  readonly plane: PerspectiveSlashPlane;
+  readonly perspectiveTiltRad: number;
+  readonly depthSquash: number;
+  readonly startThetaRad: number;
+  readonly endThetaRad: number;
+  readonly radiusScale: number;
+  readonly bandPx: number;
+  readonly nearSign: 1 | -1;
+}
+
+export interface PerspectiveSlashPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly zFactor: number;
+  readonly thicknessPx: number;
+}
+
+const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, PerspectiveSlashGeometry>> = {
+  diagonal_down: {
+    plane: 'diagonal_down',
+    perspectiveTiltRad: 0.44,
+    depthSquash: 0.46,
+    startThetaRad: -2.18,
+    endThetaRad: 1.04,
+    radiusScale: 1.16,
+    bandPx: 8,
+    nearSign: 1,
+  },
+  diagonal_up: {
+    plane: 'diagonal_up',
+    perspectiveTiltRad: -0.44,
+    depthSquash: 0.46,
+    startThetaRad: -2.02,
+    endThetaRad: 1.12,
+    radiusScale: 1.18,
+    bandPx: 9,
+    nearSign: 1,
+  },
+  horizontal_z: {
+    plane: 'horizontal_z',
+    perspectiveTiltRad: 0.03,
+    depthSquash: 0.34,
+    startThetaRad: -2.28,
+    endThetaRad: 1.16,
+    radiusScale: 1.44,
+    bandPx: 11,
+    nearSign: 1,
+  },
+  graze_skim: {
+    plane: 'graze_skim',
+    perspectiveTiltRad: 0.36,
+    depthSquash: 0.36,
+    startThetaRad: -0.82,
+    endThetaRad: 0.64,
+    radiusScale: 0.88,
+    bandPx: 4,
+    nearSign: 1,
+  },
+  whiff_z: {
+    plane: 'whiff_z',
+    perspectiveTiltRad: 0.4,
+    depthSquash: 0.38,
+    startThetaRad: -1.32,
+    endThetaRad: 0.78,
+    radiusScale: 0.94,
+    bandPx: 4,
+    nearSign: 1,
+  },
+};
+
+function clamp01(v: number): number {
+  return v <= 0 ? 0 : v >= 1 ? 1 : v;
+}
+
+export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
+  return (
+    style === 'sword_horiz' ||
+    style === 'sword_backhand' ||
+    style === 'sword_deep_cleave' ||
+    style === 'graze_clip' ||
+    style === 'whiff_air'
+  );
+}
+
+export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): PerspectiveSlashGeometry {
+  if (style === 'sword_backhand') return PERSPECTIVE_SWING_SPECS.diagonal_up;
+  if (style === 'sword_deep_cleave') return PERSPECTIVE_SWING_SPECS.horizontal_z;
+  if (style === 'graze_clip') return PERSPECTIVE_SWING_SPECS.graze_skim;
+  if (style === 'whiff_air') return PERSPECTIVE_SWING_SPECS.whiff_z;
+  return PERSPECTIVE_SWING_SPECS.diagonal_down;
+}
+
+export function samplePerspectiveEllipsePoint(
+  originX: number,
+  originY: number,
+  facing: FacingDirection,
+  radiusX: number,
+  thetaRad: number,
+  tiltRad: number,
+  depthSquash: number,
+  bandPx: number,
+  taper: number,
+  fade: number,
+  nearSign: 1 | -1 = 1,
+): PerspectiveSlashPoint {
+  const cosT = Math.cos(thetaRad);
+  const sinT = Math.sin(thetaRad);
+  const ex = cosT * radiusX;
+  const ey = sinT * radiusX * depthSquash;
+  const cTilt = Math.cos(tiltRad);
+  const sTilt = Math.sin(tiltRad);
+  const lx = ex * cTilt - ey * sTilt;
+  const ly = ex * sTilt + ey * cTilt;
+  const zFactor = clamp01(0.5 + 0.5 * sinT * nearSign);
+  const depthScale = 0.44 + 0.76 * zFactor;
+  const thicknessPx = Math.max(1, snapPx(bandPx * depthScale * Math.pow(clamp01(taper), 0.72) * clamp01(fade)));
+  return {
+    x: originX + lx * facing,
+    y: originY + ly,
+    zFactor,
+    thicknessPx,
+  };
+}
+
+export function renderPerspectiveSlash(
+  compositor: DualBufferCompositor,
+  arc: ActiveSlashArc,
+  offsetX = 0,
+  offsetY = 0,
+  heroVfxProfile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  const p = clamp01(Number.isFinite(arc.progress) ? arc.progress : 0);
+  const fade = Math.max(0, 1 - p);
+  if (fade <= 0.04) return;
+
+  const geom = resolvePerspectiveSlashGeometry(arc.style);
+  const isWhiff = arc.style === 'whiff_air';
+  const isGraze = arc.style === 'graze_clip';
+  const tier: SlashVisualTier = isWhiff ? 'whiff' : isGraze ? 'graze' : arc.isCrit ? 'hero_overdrive' : 'base';
+  const pal: ResolvedSlashPalette = resolveSlashPalette(heroVfxProfile, tier);
+
+  const ox = (Number.isFinite(arc.originX) ? arc.originX : 0) + offsetX;
+  const oy = (Number.isFinite(arc.originY) ? arc.originY : 0) + offsetY;
+  const facing = arc.facing;
+  const safeRadius = Math.max(8, Number.isFinite(arc.radiusPx) ? arc.radiusPx : 24) * geom.radiusScale;
+  const tilt = geom.perspectiveTiltRad + (Number.isFinite(arc.aimElevationRad) ? arc.aimElevationRad : 0) * 0.45;
+  const cTilt = Math.cos(tilt);
+  const sTilt = Math.sin(tilt);
+
+  const inkAbgr = hexToAbgr(INK_CONTOUR_HEX);
+  const coreAbgr = hexToAbgr(pal.coreHex);
+  const midAbgr = hexToAbgr(pal.midHex);
+  const rimAbgr = hexToAbgr(pal.rimHex);
+  const trailAbgr = hexToAbgr(pal.trailHex);
+
+  const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
+  const steps = Math.max(88, Math.ceil(safeRadius * arcSpan * 2.7));
+  const leadCut = p * 0.42;
+
+  for (let i = 0; i <= steps; i += 1) {
+    const u = i / steps;
+    if (u < leadCut) continue;
+    const normU = (u - leadCut) / Math.max(0.05, 1 - leadCut);
+    const theta = geom.startThetaRad + (geom.endThetaRad - geom.startThetaRad) * u;
+    const taper = Math.sin(normU * Math.PI);
+    const sample = samplePerspectiveEllipsePoint(
+      ox,
+      oy,
+      facing,
+      safeRadius,
+      theta,
+      tilt,
+      geom.depthSquash,
+      geom.bandPx + (arc.isCrit && !isWhiff && !isGraze ? 2 : 0),
+      taper,
+      fade,
+      geom.nearSign,
+    );
+
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const isNearEdge = sample.zFactor >= 0.46;
+
+    if (!isWhiff && isNearEdge && sample.thicknessPx >= 2 && fade > 0.28) {
+      const outEx = cosT * (safeRadius + 1);
+      const outEy = sinT * (safeRadius + 1) * geom.depthSquash;
+      const outLx = outEx * cTilt - outEy * sTilt;
+      const outLy = outEx * sTilt + outEy * cTilt;
+      compositor.putPixel(ox + outLx * facing, oy + outLy, inkAbgr);
+
+      const inR = Math.max(2, safeRadius - sample.thicknessPx);
+      const inEx = cosT * inR;
+      const inEy = sinT * inR * geom.depthSquash;
+      compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + (inEx * sTilt + inEy * cTilt), inkAbgr);
+    }
+
+    for (let b = 0; b < sample.thicknessPx; b += 1) {
+      const r = Math.max(2, safeRadius - b);
+      const bx = cosT * r;
+      const by = sinT * r * geom.depthSquash;
+      const lx = bx * cTilt - by * sTilt;
+      const ly = bx * sTilt + by * cTilt;
+      const wx = ox + lx * facing;
+      const wy = oy + ly;
+
+      let col: number;
+      if (!isNearEdge) {
+        col = b <= 1 ? trailAbgr : inkAbgr;
+      } else if (tier === 'hero_overdrive') {
+        col = b <= 1 ? coreAbgr : b <= 2 ? midAbgr : b <= sample.thicknessPx * 0.68 ? rimAbgr : trailAbgr;
+      } else {
+        col = b <= 1 ? coreAbgr : b <= sample.thicknessPx * 0.55 ? midAbgr : trailAbgr;
+      }
+
+      const depthAlpha = isNearEdge ? 1.0 : 0.64;
+      const bandAlpha = b <= 1 ? 1.2 : 1.0 - (b / Math.max(1, sample.thicknessPx)) * 0.36;
+      const alpha = clamp01(fade * depthAlpha * bandAlpha);
+      if (isNearEdge && b <= 1 && alpha >= 0.92 && !isWhiff) {
+        compositor.putPixel(wx, wy, col);
+      } else {
+        compositor.ditherPixel(wx, wy, col, alpha);
+      }
+    }
+  }
+
+  const nearTheta = geom.startThetaRad + (geom.endThetaRad - geom.startThetaRad) * 0.66;
+  const glowPt = samplePerspectiveEllipsePoint(
+    ox,
+    oy,
+    facing,
+    safeRadius * 0.92,
+    nearTheta,
+    tilt,
+    geom.depthSquash,
+    geom.bandPx,
+    1,
+    fade,
+    geom.nearSign,
+  );
+  const glowRadius = isWhiff ? 5 : isGraze ? 8 : tier === 'hero_overdrive' ? 16 : 10;
+  const glowIntensity = (isWhiff ? 0.16 : isGraze ? 0.34 : tier === 'hero_overdrive' ? 0.58 : 0.34) * fade;
+  compositor.drawQuantizedGlow(glowPt.x, glowPt.y, glowRadius, pal.glowHex, glowIntensity, tier === 'hero_overdrive' ? 3 : 2);
+
+  if (tier === 'hero_overdrive' && geom.plane === 'horizontal_z' && fade > 0.35) {
+    const tipPt = samplePerspectiveEllipsePoint(
+      ox,
+      oy,
+      facing,
+      safeRadius * 0.98,
+      geom.endThetaRad - 0.18,
+      tilt,
+      geom.depthSquash,
+      geom.bandPx,
+      1,
+      fade,
+      geom.nearSign,
+    );
+    const arm = Math.max(3, snapPx(5 * fade));
+    const goldAbgr = hexToAbgr(pal.glintHex);
+    compositor.drawLine(tipPt.x - arm, tipPt.y, tipPt.x + arm, tipPt.y, goldAbgr);
+    compositor.drawLine(tipPt.x, tipPt.y - arm, tipPt.x, tipPt.y + arm, goldAbgr);
+    compositor.putPixel(tipPt.x, tipPt.y, coreAbgr);
+  }
+}
