@@ -105,14 +105,14 @@ describe('Pass 2B-1b — Combat Feel Overhaul, Perspectives, Holsters & Choreogr
       const def = getWeaponById(id);
       const normTotal = getActionTotalDurationMs(def.normalScript);
       expect(normTotal).toBeGreaterThanOrEqual(1300);
-      expect(normTotal).toBeLessThanOrEqual(1800);
+      expect(normTotal).toBeLessThanOrEqual(1950);
       expect(def.normalScript.hits[0]!.freezeMs).toBe(100);
       expect(def.grazeScript.hits[0]!.freezeMs).toBe(0);
 
       const crit = def.critScript;
       const critRealMs = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
       expect(critRealMs).toBeGreaterThanOrEqual(2200);
-      expect(critRealMs).toBeLessThanOrEqual(3300);
+      expect(critRealMs).toBeLessThanOrEqual(3650);
       expect(crit.hits[crit.hits.length - 1]!.freezeMs).toBe(220);
       for (let i = 0; i < crit.hits.length - 1; i += 1) {
         expect(crit.hits[i]!.freezeMs).toBe(90);

@@ -311,16 +311,16 @@ export function resolveFinisherGlintAnchor(
     }
     return { x: hand.x + 12 * f, y: hand.y - 5 };
   }
-  if (weaponId === 'axe') {
+  if (weaponId === 'axe' || weaponId === 'greatsword') {
     const f = attackerRig.getFacing();
     const axis = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, f);
-    const tip = getWeaponTipWorld('axe', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'overhead_hoist');
+    const tip = getWeaponTipWorld(weaponId, sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'overhead_hoist');
     return { x: tip.x, y: tip.y };
   }
   const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
   return {
-    x: anchor.x + (weaponId === 'gauntlets' ? 2 : weaponId === 'greatsword' ? 0 : 8),
-    y: anchor.y + (weaponId === 'greatsword' ? -12 : -2),
+    x: anchor.x + (weaponId === 'gauntlets' ? 2 : 8),
+    y: anchor.y - 2,
   };
 }
 

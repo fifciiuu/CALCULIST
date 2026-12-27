@@ -83,6 +83,13 @@ export const AXE_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
   bladeMinX: 11.0,
 };
 
+export const GREATSWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
+  gripMinX: -13.5,
+  gripMaxX: 0,
+  guardMinX: 0.4,
+  bladeMinX: 3.0,
+};
+
 function scaleAbgrBrightness(abgr: number, factor: number): number {
   const r = Math.min(255, snapPx((abgr & 255) * factor));
   const g = Math.min(255, snapPx(((abgr >>> 8) & 255) * factor));
@@ -162,13 +169,15 @@ export function flushWeaponBuffer(
   const glowAbgr = glowMixHex && glowMixAmount > 0.01 ? hexToAbgr(glowMixHex) : 0;
   const isDissolving = opacity < 0.99;
 
+  const clipMaxY = clipFloorY !== null ? snapPx(clipFloorY) : null;
+
   for (let i = 0; i < wbufTouchedCount; i += 1) {
     const idx = wbufTouched[i] ?? 0;
     const lx = (idx % WBUF_W) - WBUF_OX;
     const ly = Math.floor(idx / WBUF_W) - WBUF_OY;
     const wx = originX + lx * facing;
     const wy = originY + ly;
-    if (clipFloorY !== null && wy > clipFloorY) continue;
+    if (clipMaxY !== null && snapPx(wy) > clipMaxY) continue;
 
     if (ghostAbgr !== 0) {
       compositor.ditherPixel(wx, wy, ghostAbgr, ghostAlpha);
@@ -204,7 +213,7 @@ export function flushWeaponBuffer(
       if (!nb) continue;
       const [nIdx, nlx, nly] = nb;
       const nwy = originY + nly;
-      if ((wbufMask[nIdx] ?? 0) === 0 && (clipFloorY === null || nwy <= clipFloorY)) {
+      if ((wbufMask[nIdx] ?? 0) === 0 && (clipMaxY === null || snapPx(nwy) <= clipMaxY)) {
         compositor.putPixel(originX + nlx * facing, nwy, inkAbgr);
       }
     }
@@ -328,29 +337,32 @@ export function rasterizeGreatswordState(
   const s = Math.sin(angleRad);
   const pommelStart = -Math.max(7.5, Math.min(13.5, gripLenPx));
 
-  plotRotRect(c, s, pommelStart - 2.4, pommelStart, -1.8, 1.8, IRON_GUARD, scale);
-  plotRotRect(c, s, pommelStart - 1.8, pommelStart - 0.5, -1.2, 1.2, STEEL_MID, scale);
+  plotRotRect(c, s, pommelStart - 2.4, pommelStart, -1.9, 1.9, IRON_GUARD, scale);
+  plotRotRect(c, s, pommelStart - 1.8, pommelStart - 0.5, -1.25, 1.25, STEEL_MID, scale);
   plotRotRect(c, s, pommelStart, 0.0, -1.05, 1.05, HAFT_DARK, scale, false);
-  plotRotRect(c, s, pommelStart + 1, -0.2, -1.05, -0.2, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.4, 3.2, -5.8, 5.8, IRON_GUARD, scale);
-  plotRotRect(c, s, 1.0, 2.5, -5.0, 5.0, STEEL_MID, scale);
+  plotRotRect(c, s, pommelStart + 0.8, -0.2, -1.05, -0.2, HAFT_LIT, scale, false);
+  plotRotRect(c, s, 0.4, 3.0, -5.8, 5.8, IRON_GUARD, scale);
+  plotRotRect(c, s, 0.9, 2.4, -5.0, 5.0, STEEL_MID, scale);
+  plotRotRect(c, s, 1.0, 2.2, -5.2, -3.4, STEEL_LIT, scale);
+  plotRotRect(c, s, 1.0, 2.2, 3.4, 5.2, STEEL_LIT, scale);
 
-  if (state === 'horizontal_forehand') {
-    plotRotRect(c, s, 3.2, 30, -1.7, 1.7, STEEL_DARK, scale);
-    plotRotRect(c, s, 3.2, 31, -1.2, 0.3, STEEL_MID, scale);
-    plotRotRect(c, s, 3.8, 33, -0.7, 0.2, STEEL_LIT, scale);
-    plotRotRect(c, s, 31, 36.5, -0.6, 0.6, STEEL_LIT, scale);
+  if (state === 'horizontal_forehand' || state === 'horizontal_backhand') {
+    const isBack = state === 'horizontal_backhand';
+    plotRotRect(c, s, 3.0, 30.5, -1.85, 1.85, STEEL_DARK, scale);
+    plotRotRect(c, s, 3.0, 31.2, isBack ? -1.7 : -0.25, isBack ? 0.25 : 1.7, STEEL_MID, scale);
+    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.7 : 0.45, isBack ? -0.45 : 1.7, STEEL_LIT, scale);
+    plotRotRect(c, s, 31.0, 36.0, -0.8, 0.8, STEEL_LIT, scale);
     return;
   }
 
-  const bladeLen = state === 'overhead_hoist' ? 32 : 34;
-  plotRotRect(c, s, 3.2, bladeLen, -2.8, 2.8, STEEL_DARK, scale);
-  plotRotRect(c, s, 3.2, bladeLen, -2.8, 0.2, STEEL_MID, scale);
-  plotRotRect(c, s, 3.8, bladeLen - 0.5, -2.8, -1.35, STEEL_LIT, scale);
-  plotRotRect(c, s, 5.8, bladeLen - 6.5, -0.5, 0.55, STEEL_DEEP, scale, false);
-  plotRotRect(c, s, 9.8, 11.4, -3.5, 3.5, STEEL_MID, scale);
-  plotRotRect(c, s, bladeLen, bladeLen + 5.0, -1.7, 1.7, STEEL_LIT, scale);
-  plotRotRect(c, s, bladeLen + 5.0, bladeLen + 7.8, -0.65, 0.65, STEEL_LIT, scale);
+  const bladeLen = state === 'overhead_hoist' ? 31.5 : 32.5;
+  plotRotRect(c, s, 3.0, bladeLen, -3.0, 3.0, STEEL_DARK, scale);
+  plotRotRect(c, s, 3.0, bladeLen, -3.0, 0.25, STEEL_MID, scale);
+  plotRotRect(c, s, 3.6, bladeLen - 0.4, -3.0, -1.45, STEEL_LIT, scale);
+  plotRotRect(c, s, 5.4, bladeLen - 6.0, -0.55, 0.55, STEEL_DEEP, scale, false);
+  plotRotRect(c, s, 9.2, 11.0, -3.7, 3.7, STEEL_MID, scale);
+  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, 1.8, STEEL_LIT, scale);
+  plotRotRect(c, s, bladeLen + 3.8, bladeLen + 5.5, -0.7, 0.7, STEEL_LIT, scale);
 }
 
 export function rasterizeSpearState(
@@ -414,7 +426,11 @@ export function getWeaponTipWorld(
     weaponId === 'spear'
       ? state === 'thrust_lunge' ? 50 : 45
       : weaponId === 'greatsword'
-        ? state === 'horizontal_forehand' ? 36 : 41
+        ? state === 'horizontal_forehand' || state === 'horizontal_backhand'
+          ? 36
+          : state === 'overhead_hoist'
+            ? 37
+            : 38
         : weaponId === 'axe'
           ? 25
           : weaponId === 'sword'

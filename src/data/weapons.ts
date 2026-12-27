@@ -200,14 +200,14 @@ const AXE_WHIFF: ActionScript = {
 
 const GREATSWORD_NORMAL: ActionScript = {
   id: 'greatsword_normal',
-  windupMs: 420,
+  windupMs: 440,
   dashMs: 280,
-  activeMs: 380,
-  recoveryMs: 660,
+  activeMs: 460,
+  recoveryMs: 720,
   isContinuousRanged: false,
   hits: [
     {
-      t: 140,
+      t: 160,
       freezeMs: 100,
       shakePx: 3,
       impactFlash: false,
@@ -220,14 +220,14 @@ const GREATSWORD_NORMAL: ActionScript = {
 
 const GREATSWORD_CRIT: ActionScript = {
   id: 'greatsword_crit',
-  windupMs: 380,
-  dashMs: 270,
-  activeMs: 1140,
-  recoveryMs: 740,
+  windupMs: 400,
+  dashMs: 280,
+  activeMs: 1810,
+  recoveryMs: 800,
   isContinuousRanged: false,
   hits: [
     {
-      t: 150,
+      t: 160,
       freezeMs: 90,
       shakePx: 4,
       impactFlash: false,
@@ -236,7 +236,7 @@ const GREATSWORD_CRIT: ActionScript = {
       sfxId: 'greatsword_sweep',
     },
     {
-      t: 730,
+      t: 820,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -952,7 +952,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     category: 'MELEE',
     handedness: 'TWO_HAND',
     reachPx: 44,
-    grazeTipOffsetPx: 53,
+    grazeTipOffsetPx: 49,
     hasCritOutline2px: false,
     normalScript: GREATSWORD_NORMAL,
     critScript: GREATSWORD_CRIT,

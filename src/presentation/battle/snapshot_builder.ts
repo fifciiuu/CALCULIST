@@ -16,9 +16,12 @@ import type {
   DodgeGhostState,
   DroppedWeaponState,
   EquipGlintState,
+  FloorBurialVisualState,
+  FloorSlamPancakePhase,
   GlintEffectState,
   LanePreset,
   MeleeVerdict,
+  PinnedWorldWeaponState,
   TriggeredHitGateLog,
 } from './battle_types.ts';
 import type { BattleCameraSnapshot } from './camera.ts';
@@ -44,7 +47,7 @@ export interface SnapshotBuildParams {
   readonly defenderHomeX: number;
   readonly attackerVelocityX?: number | undefined;
   readonly defenderVelocityX?: number | undefined;
-  readonly attackerWeapon: MeleeWeaponId;
+  readonly attackerWeapon: MeleeWeaponId | null;
   readonly defenderWeapon: MeleeWeaponId | null;
   readonly holsterWeapon: MeleeWeaponId | null;
   readonly attackerPerspective: WeaponPerspectiveState;
@@ -61,6 +64,9 @@ export interface SnapshotBuildParams {
   readonly defenderDodgeGhosts: readonly DodgeGhostState[];
   readonly activeDefenderCue: DefenderCueVisualState | null;
   readonly defenderSkidDistancePx: number;
+  readonly defenderPancakePhase?: FloorSlamPancakePhase | undefined;
+  readonly floorBurial?: FloorBurialVisualState | null | undefined;
+  readonly pinnedWorldWeapon?: PinnedWorldWeaponState | null | undefined;
   readonly slashArcs: readonly ActiveSlashEntry[];
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;
@@ -229,6 +235,9 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     },
     activeDefenderCue: p.activeDefenderCue,
     defenderSkidDistancePx: p.defenderSkidDistancePx,
+    defenderPancakePhase: p.defenderPancakePhase,
+    floorBurial: p.floorBurial ?? null,
+    pinnedWorldWeapon: p.pinnedWorldWeapon ?? null,
     slashArcs: arcs,
     activeGlint: p.activeGlint,
     equipGlint: p.equipGlint,

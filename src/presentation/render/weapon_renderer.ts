@@ -1,4 +1,4 @@
-import { type DualBufferCompositor, FLOOR_Y } from './compositor.ts';
+import { type DualBufferCompositor, FLOOR_Y, snapPx } from './compositor.ts';
 import type { MeleeWeaponId } from './melee_poses.ts';
 import type {
   FacingDirection,
@@ -24,6 +24,7 @@ export {
   AXE_GRIP_RAIL_BOUNDS,
   BACK_HOLSTER_BRIGHTNESS,
   BACK_HOLSTER_SCALE,
+  GREATSWORD_GRIP_RAIL_BOUNDS,
   HAFT_DARK_HEX,
   HAFT_LIT_HEX,
   SWORD_GRIP_RAIL_BOUNDS,
@@ -82,6 +83,23 @@ export interface MeleeWeaponRenderOptions {
   readonly glowMixHex?: string | null | undefined;
   readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined;
+  readonly allowFloorBurial?: boolean | undefined;
+  readonly burialFloorY?: number | undefined;
+}
+
+export interface PinnedWorldWeaponRenderOptions {
+  readonly weaponId: MeleeWeaponId;
+  readonly worldX: number;
+  readonly worldY: number;
+  readonly angleRad: number;
+  readonly facing: FacingDirection;
+  readonly biomeRimHex: string;
+  readonly allowFloorBurial?: boolean | undefined;
+  readonly floorY?: number | undefined;
+  readonly pryTremorPx?: number | undefined;
+  readonly offsetX?: number | undefined;
+  readonly offsetY?: number | undefined;
+  readonly hitFlashHex?: string | null | undefined;
 }
 
 // Parametric standoff formula honoring Portrait 320x210 and Desktop 480x270 lanes
@@ -139,7 +157,7 @@ function getBaseWeaponAngle(weaponId: MeleeWeaponId, hand: SocketPoint, facing: 
   const localHandAngle = facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   if (weaponId === 'sword') return localHandAngle - 0.55;
   if (weaponId === 'axe') return localHandAngle - 0.92;
-  if (weaponId === 'greatsword') return localHandAngle - 1.12;
+  if (weaponId === 'greatsword') return 0;
   if (weaponId === 'spear') return -0.04;
   return localHandAngle;
 }
@@ -240,6 +258,8 @@ export function renderMeleeWeapon(
     } else {
       rasterizeAxeState(axis.angleRad, state, axis.gripLenPx, 1.0);
     }
+    const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
+    const clipY = options.allowFloorBurial === true ? snapPx(floorY + oy) : floorY + oy + 2;
     flushWeaponBuffer(
       compositor,
       axis.originX + ox,
@@ -250,7 +270,7 @@ export function renderMeleeWeapon(
       hitFlash,
       ghostTint,
       ghostAlpha,
-      (options.frame?.floorY ?? FLOOR_Y) + oy + 2,
+      clipY,
       opacity,
       glowMixHex,
       glowMixAmount,
@@ -273,6 +293,11 @@ export function renderMeleeWeapon(
   else if (options.weaponId === 'greatsword') rasterizeGreatswordState(angleRad, state, 10, 1.0);
   else rasterizeSpearState(angleRad, state, 1.0);
 
+  const clipY =
+    options.allowFloorBurial === true
+      ? snapPx((options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y) + oy)
+      : null;
+
   flushWeaponBuffer(
     compositor,
     originX + ox,
@@ -283,10 +308,38 @@ export function renderMeleeWeapon(
     hitFlash,
     ghostTint,
     ghostAlpha,
-    null,
+    clipY,
     opacity,
     glowMixHex,
     glowMixAmount,
+  );
+}
+
+export function renderPinnedWorldWeapon(
+  compositor: DualBufferCompositor,
+  options: PinnedWorldWeaponRenderOptions,
+): void {
+  const ox = (options.offsetX ?? 0) + (options.pryTremorPx ?? 0);
+  const oy = options.offsetY ?? 0;
+  const floorY = options.floorY ?? FLOOR_Y;
+  const clipY = options.allowFloorBurial === true ? snapPx(floorY + oy) : null;
+  resetWeaponBuffer();
+  if (options.weaponId === 'sword') rasterizeSwordState(options.angleRad, 'profile', 1.0);
+  else if (options.weaponId === 'axe') rasterizeAxeState(options.angleRad, 'profile', 10, 1.0);
+  else if (options.weaponId === 'greatsword') rasterizeGreatswordState(options.angleRad, 'profile', 10, 1.0);
+  else if (options.weaponId === 'spear') rasterizeSpearState(options.angleRad, 'profile', 1.0);
+  else rasterizeFittedGauntlet(options.angleRad, false, 1.0);
+  flushWeaponBuffer(
+    compositor,
+    options.worldX + ox,
+    options.worldY + oy,
+    options.facing,
+    options.biomeRimHex,
+    1.0,
+    options.hitFlashHex ?? null,
+    null,
+    0,
+    clipY,
   );
 }
 

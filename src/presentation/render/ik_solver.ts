@@ -126,14 +126,14 @@ function resolveShoulderBounds(
   const isBack = options?.isBackArm === true;
   const overhead = options?.allowOverheadReach === true;
   const profile = options?.anatomyProfile;
-  const defaultMin = overhead
-    ? (isBack ? BACK_SHOULDER_COMBAT_MIN : FRONT_SHOULDER_COMBAT_MIN)
-    : (isBack ? 0.2 : -0.82);
-  const defaultMax = overhead
-    ? (isBack ? BACK_SHOULDER_COMBAT_MAX : FRONT_SHOULDER_COMBAT_MAX)
-    : (isBack ? 2.12 : 1.98);
   const anatMin = profile ? -profile.shoulderRangeRad[1] : -1.25;
   const anatMax = profile ? -profile.shoulderRangeRad[0] : 2.95;
+  const defaultMin = overhead
+    ? (profile ? anatMin : isBack ? BACK_SHOULDER_COMBAT_MIN : FRONT_SHOULDER_COMBAT_MIN)
+    : (isBack ? 0.2 : -0.82);
+  const defaultMax = overhead
+    ? (profile ? anatMax : isBack ? BACK_SHOULDER_COMBAT_MAX : FRONT_SHOULDER_COMBAT_MAX)
+    : (isBack ? 2.12 : 1.98);
   const hardMin = profile ? anatMin : -1.25;
   const hardMax = profile ? anatMax : 2.95;
   const minS = clamp(options?.minShoulderRad ?? defaultMin, hardMin, hardMax);

@@ -39,6 +39,30 @@ export type LanePreset = 'desktop' | 'portrait';
 
 export type DeathBeat = 'none' | 'freeze' | 'reel' | 'kneel_hang' | 'flat';
 
+export type FloorSlamPancakePhase = 'none' | 'slam_down' | 'grounded_pancake' | 'kneel_rise' | 'stand_up';
+
+export interface FloorBurialVisualState {
+  readonly active: boolean;
+  readonly allowFloorBurial: boolean;
+  readonly entryX: number;
+  readonly floorY: number;
+  readonly buriedDepthPx: number;
+  readonly pryTremorPx: number;
+  readonly slitHalfWidthPx: number;
+}
+
+export interface PinnedWorldWeaponState {
+  readonly weaponId: MeleeWeaponId;
+  readonly worldX: number;
+  readonly worldY: number;
+  readonly angleRad: number;
+  readonly facing: FacingDirection;
+  readonly allowFloorBurial: boolean;
+  readonly buriedDepthPx: number;
+  readonly pryTremorPx: number;
+  readonly floorY: number;
+}
+
 export interface DodgeGhostState {
   readonly frame: SolvedSkeletonFrame;
   readonly weaponId: MeleeWeaponId | null;
@@ -162,6 +186,9 @@ export interface BattleSceneSnapshot {
   readonly defender: FighterRenderState;
   readonly activeDefenderCue: DefenderCueVisualState | null;
   readonly defenderSkidDistancePx: number;
+  readonly defenderPancakePhase?: FloorSlamPancakePhase | undefined;
+  readonly floorBurial?: FloorBurialVisualState | null | undefined;
+  readonly pinnedWorldWeapon?: PinnedWorldWeaponState | null | undefined;
   readonly slashArcs: readonly ActiveSlashArc[];
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;

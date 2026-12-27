@@ -10,6 +10,8 @@ import {
   renderAxeFlourishFx,
   renderControlledFinisherGlint,
   renderCrackingWardPane,
+  renderFloorBurialEntrySlit,
+  renderGreatswordFlourishFx,
   renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
 import {
@@ -37,6 +39,7 @@ import {
   renderEquipGlint,
   renderMeleeSlashArc,
   renderMeleeWeapon,
+  renderPinnedWorldWeapon,
 } from '../render/weapon_renderer.ts';
 import type {
   BattleDrawLayer,
@@ -254,6 +257,8 @@ function drawFighterBody(
               offsetX: ox,
               offsetY: oy,
               hitFlashHex: flashHex,
+              allowFloorBurial: fighter.collapseProgress >= 0.45,
+              burialFloorY: FLOOR_Y,
             });
           }
         : undefined,
@@ -309,12 +314,35 @@ function emitFighterAdditiveGlow(
 function renderAttackerFlourishFx(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
-  elapsedMs: number,
-  durationMs: number,
+  snapshot: BattleSceneSnapshot,
   ox: number,
   oy: number,
 ): void {
-  const weaponId = fighter.weaponId;
+  const elapsedMs = snapshot.victoryFlourishElapsedMs;
+  const durationMs = snapshot.victoryFlourishDurationMs;
+  const weaponId = fighter.weaponId ?? snapshot.pinnedWorldWeapon?.weaponId ?? null;
+  if (weaponId === 'greatsword') {
+    const s = fighter.frame.sockets;
+    const pinned = snapshot.pinnedWorldWeapon;
+    const bladeAnchorX = pinned ? pinned.worldX : s.hand_main.x;
+    const bladeAnchorY = pinned ? pinned.worldY + 12 : s.hand_main.y - 6;
+    renderGreatswordFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        handsCenterX: (s.hand_main.x + s.hand_off.x) * 0.5,
+        handsCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
+        bladeAnchorX,
+        bladeAnchorY,
+        facing: fighter.facing,
+        glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return;
+  }
   if (weaponId !== 'sword' && weaponId !== 'axe') return;
   const hand = fighter.frame.sockets.hand_main;
   const bladeAngle = resolveFighterWeaponAngleRad(fighter);
@@ -414,7 +442,29 @@ export function renderBattleScene(
   drawFighterBody(compositor, attacker, rimHex, worldX, worldY, false, deferAttackerFrontArm);
   onLayerDrawn?.('attackerBody');
 
+  const burial = snapshot.floorBurial ?? null;
+  if (burial && burial.active && burial.buriedDepthPx > 0.2) {
+    renderFloorBurialEntrySlit(compositor, burial.entryX, burial.floorY, burial.slitHalfWidthPx, worldX, worldY);
+  }
+  const pinned = snapshot.pinnedWorldWeapon ?? null;
+  if (pinned) {
+    renderPinnedWorldWeapon(compositor, {
+      weaponId: pinned.weaponId,
+      worldX: pinned.worldX,
+      worldY: pinned.worldY,
+      angleRad: pinned.angleRad,
+      facing: pinned.facing,
+      biomeRimHex: rimHex,
+      allowFloorBurial: pinned.allowFloorBurial,
+      floorY: pinned.floorY,
+      pryTremorPx: pinned.pryTremorPx,
+      offsetX: worldX,
+      offsetY: worldY,
+      hitFlashHex: attacker.hitFlashHex,
+    });
+  }
   if (attacker.weaponId) {
+    const tremorX = burial && burial.active ? burial.pryTremorPx : 0;
     renderMeleeWeapon(compositor, {
       weaponId: attacker.weaponId,
       sockets: attacker.frame.sockets,
@@ -428,12 +478,14 @@ export function renderBattleScene(
       customOriginY: attacker.customWeaponOrigin?.y,
       aimElevationRad: attacker.aimElevationRad,
       swingAngleOffsetRad: attacker.swingAngleOffsetRad,
-      offsetX: worldX,
+      offsetX: worldX + tremorX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
       opacity: attacker.weaponOpacity,
       glowMixHex: attacker.weaponGlowHex,
       glowMixAmount: attacker.weaponGlowMix,
+      allowFloorBurial: burial?.allowFloorBurial === true,
+      burialFloorY: burial?.floorY,
     });
     if (deferAttackerFrontArm) {
       const frontOpts = {
@@ -452,15 +504,9 @@ export function renderBattleScene(
       compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
-  if (snapshot.victoryFlourishRunning && (attacker.weaponId === 'sword' || attacker.weaponId === 'axe')) {
-    renderAttackerFlourishFx(
-      compositor,
-      attacker,
-      snapshot.victoryFlourishElapsedMs,
-      snapshot.victoryFlourishDurationMs,
-      worldX,
-      worldY,
-    );
+  const flourishWeapon = attacker.weaponId ?? pinned?.weaponId ?? null;
+  if (snapshot.victoryFlourishRunning && (flourishWeapon === 'sword' || flourishWeapon === 'axe' || flourishWeapon === 'greatsword')) {
+    renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
   } else if (snapshot.activeGlint) {
     renderControlledFinisherGlint(
       compositor,
@@ -498,7 +544,7 @@ export function renderBattleScene(
   onLayerDrawn?.('slashArcs');
 
   if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {
-    const isOverhead = snapshot.activeDefenderCue.kind === 'x_guard_clash';
+    const isOverhead = snapshot.activeDefenderCue.kind === 'x_guard_clash' || snapshot.activeDefenderCue.contactY < defender.frame.sockets.head.y;
     const defAnchor = isOverhead ? defender.frame.sockets.head : defender.frame.sockets.torso;
     renderCrackingWardPane(compositor, {
       centerX: defAnchor.x,

@@ -45,6 +45,30 @@ export const AXE_GRIT_FLICK_START_MS = 300;
 export const AXE_GRIT_FLICK_END_MS = 680;
 export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1220;
 export const AXE_SHOULDER_SETTLE_GLINT_END_MS = 1600;
+export const GREATSWORD_HAND_DUST_CLAP1_MS = 720;
+export const GREATSWORD_HAND_DUST_CLAP2_MS = 1080;
+export const GREATSWORD_HAND_DUST_SPAN_MS = 320;
+export const GREATSWORD_FLOURISH_GLINT_START_MS = 1140;
+export const GREATSWORD_FLOURISH_GLINT_END_MS = 1480;
+
+export interface GreatswordFlourishFxInput {
+  readonly elapsedMs: number;
+  readonly durationMs: number;
+  readonly handsCenterX: number;
+  readonly handsCenterY: number;
+  readonly bladeAnchorX: number;
+  readonly bladeAnchorY: number;
+  readonly facing: FacingDirection;
+  readonly glintHex?: string | undefined;
+}
+
+export interface HandDustMoteSample {
+  readonly x: number;
+  readonly y: number;
+  readonly sizePx: number;
+  readonly colorHex: string;
+  readonly alpha: number;
+}
 
 function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
@@ -292,4 +316,92 @@ export function renderCrackingWardPane(
     }
   }
   compositor.drawQuantizedGlow(cx, cy, 8, '#3fd2e8', 0.32 * fade, 2);
+}
+
+// Temporary 1-2px dark stone-seam entry shadow right on ARENA_FLOOR_Y while buried (strictly y <= floorY)
+export function renderFloorBurialEntrySlit(
+  compositor: DualBufferCompositor,
+  entryX: number,
+  floorY: number,
+  halfWidthPx = 4,
+  offsetX = 0,
+  offsetY = 0,
+): void {
+  const cx = snapPx(entryX + offsetX);
+  const fy = snapPx(floorY + offsetY);
+  const hw = Math.max(2, snapPx(halfWidthPx));
+  const ink = hexToAbgr(INK_CONTOUR_HEX);
+  const rim = hexToAbgr('#2b2738');
+  compositor.fillRect(cx - hw, fy, hw * 2 + 1, 1, ink);
+  compositor.fillRect(cx - Math.max(1, hw - 1), fy - 1, Math.max(3, (hw - 1) * 2 + 1), 1, rim);
+}
+
+export function sampleGreatswordHandDustMotes(
+  input: GreatswordFlourishFxInput,
+): readonly HandDustMoteSample[] {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  const result: HandDustMoteSample[] = [];
+  const claps = [GREATSWORD_HAND_DUST_CLAP1_MS, GREATSWORD_HAND_DUST_CLAP2_MS] as const;
+  const palette = ['#e4e0d8', '#c8c3ba', '#a39d96', '#f0ece4'] as const;
+
+  for (let c = 0; c < claps.length; c += 1) {
+    const start = claps[c] ?? 0;
+    if (elapsed < start || elapsed > start + GREATSWORD_HAND_DUST_SPAN_MS) continue;
+    const u = clamp01((elapsed - start) / GREATSWORD_HAND_DUST_SPAN_MS);
+    const fade = Math.max(0, 1 - u);
+    if (fade <= 0.04) continue;
+    for (let i = 0; i < 8; i += 1) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const spreadX = (3 + i * 1.45) * side * (0.4 + u * 0.95);
+      const driftY = (-4 - (i % 4) * 2.1) * u + 7 * u * u;
+      result.push({
+        x: input.handsCenterX + spreadX,
+        y: input.handsCenterY + driftY,
+        sizePx: i % 3 === 0 ? 2 : 1,
+        colorHex: palette[(i + c) % palette.length] ?? '#e4e0d8',
+        alpha: clamp01(fade * (i % 3 === 0 ? 0.92 : 0.78)),
+      });
+    }
+  }
+  return result;
+}
+
+export function renderGreatswordFlourishFx(
+  compositor: DualBufferCompositor,
+  input: GreatswordFlourishFxInput,
+  offsetX = 0,
+  offsetY = 0,
+): void {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2300);
+  if (elapsed < 0 || elapsed > duration) return;
+
+  const motes = sampleGreatswordHandDustMotes(input);
+  for (let i = 0; i < motes.length; i += 1) {
+    const m = motes[i];
+    if (!m) continue;
+    const abgr = hexToAbgr(m.colorHex);
+    const sx = snapPx(m.x + offsetX);
+    const sy = snapPx(m.y + offsetY);
+    if (m.sizePx >= 2) {
+      compositor.fillRectAlpha(sx, sy, 2, 2, abgr, m.alpha);
+    } else {
+      compositor.ditherPixel(sx, sy, abgr, m.alpha);
+    }
+  }
+
+  if (elapsed >= GREATSWORD_FLOURISH_GLINT_START_MS && elapsed <= GREATSWORD_FLOURISH_GLINT_END_MS) {
+    const u =
+      (elapsed - GREATSWORD_FLOURISH_GLINT_START_MS) /
+      (GREATSWORD_FLOURISH_GLINT_END_MS - GREATSWORD_FLOURISH_GLINT_START_MS);
+    renderControlledFinisherGlint(
+      compositor,
+      input.bladeAnchorX,
+      input.bladeAnchorY,
+      u,
+      offsetX,
+      offsetY,
+      input.glintHex ?? '#f2c14e',
+    );
+  }
 }

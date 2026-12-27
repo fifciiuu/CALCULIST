@@ -226,6 +226,7 @@
         "src/presentation/render/clips/clip_contracts.ts",
         "src/presentation/render/clips/sword_clips.ts",
         "src/presentation/render/clips/axe_clips.ts",
+        "src/presentation/render/clips/greatsword_clips.ts",
         "src/presentation/render/clips/clip_registry.ts",
         "src/presentation/render/skeleton_poses.ts",
         "src/presentation/render/skeleton_painter.ts",
@@ -255,10 +256,11 @@
         "tests/combat_plumbing.test.ts",
         "tests/sword_clips.test.ts",
         "tests/pass2b_m1b_sword.test.ts",
-        "tests/pass2b_m2_axe.test.ts"
+        "tests/pass2b_m2_axe.test.ts",
+        "tests/pass2b_m3_greatsword.test.ts"
       ],
-      "status": "implemented_pass_2b_m2",
-      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword + Bearded Executioner's Axe with handSlide & leg-pelvis sag tracking), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), flourish/ward FX (`flourish_fx.ts`), Sword & Axe 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_m3",
+      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword, Axe, Greatsword with allowFloorBurial y <= ARENA_FLOOR_Y scissor clip & detached pinnedWorldWeapon upright rendering), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), flourish/ward/entry-slit FX (`flourish_fx.ts`), Sword/Axe/Greatsword 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -304,6 +306,8 @@
         "src/presentation/battle/combat_fx_emitters.ts",
         "src/presentation/battle/dodge_death.ts",
         "src/presentation/battle/choreographer_fx.ts",
+        "src/presentation/battle/defender_knockdown.ts",
+        "src/presentation/battle/floor_burial_runtime.ts",
         "src/presentation/battle/defender_cue_runner.ts",
         "src/presentation/battle/snapshot_builder.ts",
         "src/presentation/battle/equip_and_arcs.ts",
@@ -316,9 +320,10 @@
         "tests/sword_clips.test.ts",
         "tests/physics_footwork.test.ts",
         "tests/pass2b_m1b_sword.test.ts",
-        "tests/pass2b_m2_axe.test.ts"
+        "tests/pass2b_m2_axe.test.ts",
+        "tests/pass2b_m3_greatsword.test.ts"
       ],
-      "status": "implemented_pass_2b_m2"
+      "status": "implemented_pass_2b_m3"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

@@ -1,5 +1,6 @@
 import {
   type DualBufferCompositor,
+  FLOOR_Y,
   INK_CONTOUR_HEX,
   hexToAbgr,
   snapPx,
@@ -208,14 +209,39 @@ export function renderMeleeSlashArc(
 
   const isWhiff = arc.style === 'whiff_air';
   const isGraze = arc.style === 'graze_clip';
+  const isGreatswordOverhead = arc.style === 'greatsword_overhead';
   const edgeCol = hexToAbgr(isWhiff ? '#8e889c' : isGraze ? '#d49a52' : '#ffffff');
   const midCol = hexToAbgr(
-    isWhiff ? '#5c586b' : isGraze ? '#a36f33' : arc.isCrit ? '#e8eef7' : '#c6d4e1',
+    isWhiff
+      ? '#5c586b'
+      : isGraze
+        ? '#a36f33'
+        : isGreatswordOverhead && arc.isCrit
+          ? '#48d6ff'
+          : arc.isCrit
+            ? '#e8eef7'
+            : '#c6d4e1',
   );
   const trailCol = hexToAbgr(
-    isWhiff ? '#2e2b3b' : isGraze ? '#69441e' : arc.isCrit ? '#f2c14e' : '#5e6b85',
+    isWhiff
+      ? '#2e2b3b'
+      : isGraze
+        ? '#69441e'
+        : isGreatswordOverhead && arc.isCrit
+          ? '#29b6f6'
+          : arc.isCrit
+            ? '#f2c14e'
+            : '#5e6b85',
   );
-  const glowHex = isWhiff ? '#8e889c' : isGraze ? '#d49a52' : arc.isCrit ? '#f2c14e' : '#c6d4e1';
+  const glowHex = isWhiff
+    ? '#8e889c'
+    : isGraze
+      ? '#d49a52'
+      : isGreatswordOverhead && arc.isCrit
+        ? '#29b6f6'
+        : arc.isCrit
+          ? '#f2c14e'
+          : '#c6d4e1';
 
   let startA = -0.68;
   let endA = 0.68;
@@ -253,10 +279,11 @@ export function renderMeleeSlashArc(
     squashY = 0.88;
     bandPx = 10;
   } else if (arc.style === 'greatsword_overhead') {
-    startA = -1.86;
-    endA = 0.62;
-    squashY = 1.04;
-    bandPx = 13;
+    startA = -1.78;
+    endA = 0.88;
+    squashY = 1.08;
+    bandPx = 14;
+    radiusX = arc.radiusPx * 1.05;
   } else if (arc.style === 'axe_chop' || arc.style === 'axe_cleave') {
     startA = -1.38;
     endA = 0.56;
@@ -288,26 +315,32 @@ export function renderMeleeSlashArc(
   const steps = Math.max(96, Math.ceil(radiusX * arcSpan * 2.8));
   const leadCut = p * 0.38;
   const inkCol = hexToAbgr(INK_CONTOUR_HEX);
+  const maxFloorY = isGreatswordOverhead ? snapPx(FLOOR_Y + offsetY) : Number.POSITIVE_INFINITY;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
     if (u < leadCut) continue;
     const normU = (u - leadCut) / Math.max(0.05, 1 - leadCut);
-    const ang = startA + (endA - startA) * u + aim * 0.55;
+    const ang = startA + (endA - startA) * u + aim * (isGreatswordOverhead ? 0.18 : 0.55);
     const taper = Math.sin(normU * Math.PI);
     const thickness = Math.max(1, snapPx(bandPx * Math.pow(taper, 0.72) * fade));
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang) * squashY;
 
     if (!isWhiff && thickness >= 2 && fade > 0.35) {
-      compositor.putPixel(ox + cosA * (radiusX + 1) * f, oy + sinA * (radiusX + 1), inkCol);
+      const outY = oy + sinA * (radiusX + 1);
+      if (snapPx(outY) <= maxFloorY) {
+        compositor.putPixel(ox + cosA * (radiusX + 1) * f, outY, inkCol);
+      }
     }
 
     for (let b = 0; b < thickness; b += 1) {
       const r = radiusX - b;
+      const wy = oy + sinA * r;
+      if (snapPx(wy) > maxFloorY) continue;
       const col = b <= 1 ? edgeCol : b <= thickness * 0.55 ? midCol : trailCol;
       const alpha = b <= 1 ? Math.min(1, fade * 1.25) : Math.min(1, fade * (1.05 - (b / Math.max(1, thickness)) * 0.35));
-      compositor.ditherPixel(ox + cosA * r * f, oy + sinA * r, col, alpha);
+      compositor.ditherPixel(ox + cosA * r * f, wy, col, alpha);
     }
   }
 

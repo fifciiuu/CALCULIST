@@ -233,7 +233,7 @@ export function getScriptForVerdict(weaponId: MeleeWeaponId, verdict: MeleeVerdi
 }
 
 export function getFinisherGlintDurationMs(weaponId: MeleeWeaponId): number {
-  if (weaponId === 'greatsword') return 410;
+  if (weaponId === 'greatsword') return 500;
   if (weaponId === 'axe') return 400;
   if (weaponId === 'gauntlets') return 390;
   return 380;

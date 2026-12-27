@@ -22,6 +22,8 @@ export type PerspectiveSlashPlane =
   | 'axe_diag_down'
   | 'axe_diag_up'
   | 'axe_vertical_crush'
+  | 'greatsword_horizontal_z'
+  | 'greatsword_rising_z'
   | 'graze_skim'
   | 'whiff_z';
 
@@ -104,6 +106,26 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
     bandPx: 12,
     nearSign: 1,
   },
+  greatsword_horizontal_z: {
+    plane: 'greatsword_horizontal_z',
+    perspectiveTiltRad: 0.05,
+    depthSquash: 0.3,
+    startThetaRad: -2.34,
+    endThetaRad: 1.24,
+    radiusScale: 1.34,
+    bandPx: 13,
+    nearSign: 1,
+  },
+  greatsword_rising_z: {
+    plane: 'greatsword_rising_z',
+    perspectiveTiltRad: -0.34,
+    depthSquash: 0.38,
+    startThetaRad: -2.18,
+    endThetaRad: 1.22,
+    radiusScale: 1.3,
+    bandPx: 13,
+    nearSign: 1,
+  },
   graze_skim: {
     plane: 'graze_skim',
     perspectiveTiltRad: 0.36,
@@ -138,6 +160,8 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
     style === 'axe_diag_down' ||
     style === 'axe_diag_up' ||
     style === 'axe_cleave' ||
+    style === 'greatsword_sweep' ||
+    style === 'greatsword_rising' ||
     style === 'graze_clip' ||
     style === 'whiff_air'
   );
@@ -149,6 +173,8 @@ export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): Perspecti
   if (style === 'axe_diag_down') return PERSPECTIVE_SWING_SPECS.axe_diag_down;
   if (style === 'axe_diag_up') return PERSPECTIVE_SWING_SPECS.axe_diag_up;
   if (style === 'axe_cleave') return PERSPECTIVE_SWING_SPECS.axe_vertical_crush;
+  if (style === 'greatsword_sweep') return PERSPECTIVE_SWING_SPECS.greatsword_horizontal_z;
+  if (style === 'greatsword_rising') return PERSPECTIVE_SWING_SPECS.greatsword_rising_z;
   if (style === 'graze_clip') return PERSPECTIVE_SWING_SPECS.graze_skim;
   if (style === 'whiff_air') return PERSPECTIVE_SWING_SPECS.whiff_z;
   return PERSPECTIVE_SWING_SPECS.diagonal_down;
@@ -312,7 +338,13 @@ export function renderPerspectiveSlash(
   const glowIntensity = (isWhiff ? 0.16 : isGraze ? 0.34 : tier === 'hero_overdrive' ? 0.58 : 0.34) * fade;
   compositor.drawQuantizedGlow(glowPt.x, glowPt.y, glowRadius, pal.glowHex, glowIntensity, tier === 'hero_overdrive' ? 3 : 2);
 
-  if (tier === 'hero_overdrive' && (geom.plane === 'horizontal_z' || geom.plane === 'axe_vertical_crush') && fade > 0.35) {
+  if (
+    tier === 'hero_overdrive' &&
+    (geom.plane === 'horizontal_z' ||
+      geom.plane === 'axe_vertical_crush' ||
+      geom.plane === 'greatsword_rising_z') &&
+    fade > 0.35
+  ) {
     const tipPt = samplePerspectiveEllipsePoint(
       ox,
       oy,

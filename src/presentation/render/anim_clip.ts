@@ -41,6 +41,7 @@ export interface WeaponAnimKeyframe {
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
   readonly allowFloorContact?: boolean | undefined;
+  readonly allowFloorBurial?: boolean | undefined;
   readonly allowOverheadReach?: boolean | undefined;
   readonly allowFullExtension?: boolean | undefined;
   readonly clothSwayBias: number;
@@ -73,6 +74,7 @@ export interface SampledWeaponAnimClip {
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
   readonly allowFloorContact: boolean;
+  readonly allowFloorBurial: boolean;
   readonly allowOverheadReach: boolean;
   readonly allowFullExtension: boolean;
   readonly clothSwayBias: number;
@@ -122,7 +124,8 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     handSlide: kf.handSlide,
     perspectiveState: kf.perspectiveState,
     trailActive: kf.trailActive,
-    allowFloorContact: kf.allowFloorContact === true,
+    allowFloorContact: kf.allowFloorContact === true || kf.allowFloorBurial === true,
+    allowFloorBurial: kf.allowFloorBurial === true,
     allowOverheadReach: kf.allowOverheadReach !== false,
     allowFullExtension: kf.allowFullExtension !== false,
     clothSwayBias: kf.clothSwayBias,
@@ -150,6 +153,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       perspectiveState: 'profile',
       trailActive: false,
       allowFloorContact: false,
+      allowFloorBurial: false,
       allowOverheadReach: true,
       allowFullExtension: true,
       clothSwayBias: 0,
@@ -197,7 +201,11 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     handSlide: lerp(a.handSlide, b.handSlide, easedU),
     perspectiveState: rawU < 0.5 ? a.perspectiveState : b.perspectiveState,
     trailActive: a.trailActive || (rawU >= 0.999 && b.trailActive),
-    allowFloorContact: a.allowFloorContact === true || (rawU >= 0.5 && b.allowFloorContact === true),
+    allowFloorContact:
+      a.allowFloorContact === true ||
+      a.allowFloorBurial === true ||
+      (rawU >= 0.5 && (b.allowFloorContact === true || b.allowFloorBurial === true)),
+    allowFloorBurial: a.allowFloorBurial === true || (rawU >= 0.5 && b.allowFloorBurial === true),
     allowOverheadReach: a.allowOverheadReach !== false || b.allowOverheadReach !== false,
     allowFullExtension: a.allowFullExtension !== false || b.allowFullExtension !== false,
     clothSwayBias: lerp(a.clothSwayBias, b.clothSwayBias, easedU),

@@ -1,6 +1,7 @@
 import type { DamageType } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { getWeaponById } from '../../data/weapons.ts';
+import { BIOME_SURFACE_PROFILES, type SurfaceMaterialId } from '../physics/physics_types.ts';
 import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
 import type { MeleeWeaponId } from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
@@ -296,7 +297,7 @@ export function emitHitFeedbackFx(
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );
-  if ((weaponId === 'sword' || weaponId === 'axe') && verdict === 'Graze') {
+  if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Graze') {
     for (let s = 0; s < 4; s += 1) {
       pools.spawnCombatFx({
         priority: POOL_PRIORITY.NORMAL,
@@ -315,7 +316,11 @@ export function emitHitFeedbackFx(
     }
   }
   if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
-    spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, isFinalHit && verdict === 'Crit' ? 16 : 9, '#c6d4e1');
+    if (verdict === 'Crit' && isFinalHit) {
+      spawnFloorBurialTwinVDebris(pools, rng, defenderHomeX - 10, FLOOR_Y, 'ashlar_stone', false);
+    } else {
+      spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, 9, '#c6d4e1');
+    }
   } else if (weaponId === 'axe' && verdict === 'Crit' && isFinalHit) {
     spawnGroundDustFx(pools, rng, defenderHomeX - 6, FLOOR_Y, 14, '#c6d4e1');
     pools.spawnCombatFx({
@@ -390,4 +395,85 @@ export function spawnBacklashFeedback(
     y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
   });
+}
+
+// Twin-V angled biome dig debris + wide two-layer outward ground dust wave on floor burial / pry-out
+export function spawnFloorBurialTwinVDebris(
+  pools: RenderPools,
+  rng: SeededRng,
+  entryX: number,
+  floorY: number,
+  surfaceId: SurfaceMaterialId,
+  isPryOut: boolean,
+): void {
+  const surface = BIOME_SURFACE_PROFILES[surfaceId];
+  const clodCount = isPryOut ? 6 : 12;
+  const chipHex = surface.emitsMetalSparks ? '#9fa7ba' : '#6e5847';
+  const dustHex = surface.emitsMetalSparks ? '#c6d4e1' : '#9b8d7a';
+
+  for (let i = 0; i < clodCount; i += 1) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const speedX = side * (22 + rng.next() * (isPryOut ? 26 : 48));
+    const speedY = -(36 + rng.next() * (isPryOut ? 34 : 58));
+    pools.spawnCombatFx({
+      priority: i < 4 ? POOL_PRIORITY.HIGH : POOL_PRIORITY.NORMAL,
+      maxLifeMs: (isPryOut ? 220 : 320) + rng.nextInt(0, 140),
+      layer: 'front',
+      shape: i % 3 === 0 ? 'shard' : 'pixel',
+      x: entryX + side * (1 + rng.next() * 3),
+      y: floorY - 1,
+      vx: speedX,
+      vy: speedY,
+      gravityPxPerSec2: 260,
+      dragPerSec: 1.4,
+      sizePx: i % 3 === 0 ? 2 : 1,
+      colorHex: i % 2 === 0 ? chipHex : dustHex,
+    });
+  }
+
+  if (surface.emitsMetalSparks) {
+    const sparkCount = isPryOut ? 3 : 6;
+    for (let s = 0; s < sparkCount; s += 1) {
+      const side = s % 2 === 0 ? -1 : 1;
+      pools.spawnCombatFx({
+        priority: POOL_PRIORITY.HIGH,
+        maxLifeMs: 140 + rng.nextInt(0, 90),
+        layer: 'front',
+        shape: 'spark_line',
+        x: entryX + side * 2,
+        y: floorY - 1,
+        vx: side * (36 + rng.next() * 44),
+        vy: -(40 + rng.next() * 42),
+        gravityPxPerSec2: 240,
+        dragPerSec: 1.6,
+        sizePx: 1,
+        colorHex: s % 2 === 0 ? '#fff3b0' : '#f2c14e',
+        lightColorHex: '#f2c14e',
+        lightRadiusPx: 5,
+        lightIntensity: 0.34,
+        glowBands: 2,
+      });
+    }
+  }
+
+  if (!isPryOut) {
+    for (let w = 0; w < 10; w += 1) {
+      const side = w % 2 === 0 ? -1 : 1;
+      const tier = w < 6 ? 1 : 2;
+      pools.spawnCombatFx({
+        priority: POOL_PRIORITY.NORMAL,
+        maxLifeMs: (tier === 1 ? 260 : 360) + rng.nextInt(0, 100),
+        layer: 'back',
+        shape: 'pixel',
+        x: entryX + side * (tier === 1 ? 4 : 9),
+        y: floorY - (tier === 1 ? 1 : 3),
+        vx: side * (tier === 1 ? 52 + rng.next() * 26 : 30 + rng.next() * 18),
+        vy: -(tier === 1 ? 10 + rng.next() * 14 : 20 + rng.next() * 16),
+        gravityPxPerSec2: 95,
+        dragPerSec: 3.2,
+        sizePx: tier === 1 ? 2 : 1,
+        colorHex: tier === 1 ? dustHex : '#9b93a8',
+      });
+    }
+  }
 }
