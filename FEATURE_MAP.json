@@ -262,10 +262,11 @@
         "src/presentation/physics/anatomy_constraints.ts",
         "src/presentation/physics/footwork_solver.ts",
         "src/presentation/physics/contact_solver.ts",
-        "src/presentation/physics/ranged_contact_solver.ts"
+        "src/presentation/physics/ranged_contact_solver.ts",
+        "src/presentation/physics/secondary_springs.ts",
+        "src/presentation/physics/secondary_motion.ts"
       ],
       "plannedModules": [
-        "src/presentation/physics/secondary_motion.ts",
         "src/presentation/physics/env_field.ts"
       ],
       "tests": [
@@ -273,10 +274,11 @@
         "tests/physics_anatomy.test.ts",
         "tests/physics_footwork.test.ts",
         "tests/physics_contact.test.ts",
-        "tests/physics_ranged_contact.test.ts"
+        "tests/physics_ranged_contact.test.ts",
+        "tests/physics_secondary.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_5",
-      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 AnatomyProfile caps / wrist-lock / whip-lag & overshoot / 600ms vs 85ms glow-swap / #devlab [Y] telemetry, Pass 2B-PHYS-3 dynamic footwork / 4-stage dodge / 2-bone Leg IK / Contact Shadow solver, Pass 2B-PHYS-4 pure contact_solver.ts Part 1 (10-cue bidirectional clash engine, floor-burial, shaft twang, melee parry rebound, spark bounce), and Pass 2B-PHYS-5 pure ranged_contact_solver.ts Part 2 (quadratic bowstring flex & standing-wave/snapped release, ballistic tangent/spin projectiles, dome-normal block ricochets & 3-4 arcane shatter shards, Coulomb-clamped cast recoil, and comRatio dropped prop clatter / Astral Orb shatter / Tome flutter pages)."
+      "status": "implemented_pass_2b_phys_6a",
+      "description": "Parametric Tier 1 physics foundation, Pass 2B-PHYS-2 AnatomyProfile caps / wrist-lock / whip-lag & overshoot / 600ms vs 85ms glow-swap / #devlab [Y] telemetry, Pass 2B-PHYS-3 dynamic footwork / 4-stage dodge / 2-bone Leg IK / Contact Shadow solver, Pass 2B-PHYS-4 pure contact_solver.ts Part 1 (10-cue bidirectional clash engine, floor-burial, shaft twang, melee parry rebound, spark bounce), Pass 2B-PHYS-5 pure ranged_contact_solver.ts Part 2 (quadratic bowstring flex & standing-wave/snapped release, ballistic tangent/spin projectiles, dome-normal block ricochets & 3-4 arcane shatter shards, Coulomb-clamped cast recoil, and comRatio dropped prop clatter / Astral Orb shatter / Tome flutter pages), and Pass 2B-PHYS-6a headless secondary_motion.ts + secondary_springs.ts (pre-allocated <= 16 nodes/fighter Float32Array pool, 12 FPS Verlet cloth + FLOOR_Y draping + tattered split-hem wear, 1-3 link rigid pendulums, 2-3 node micro-ribbons, 0.08x hitstop creep, ambientPhysics toggle, critically-damped 2D prop springs, FloatingCaster 8-12px hover & 240ms Arcane Re-Ignition Lift, and velocity-gated stepped pixel motion blur)."
     },
     "vfx": {
       "entry": "src/presentation/vfx/pixelfx_bridge.ts",
