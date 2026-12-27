@@ -13,6 +13,7 @@ import {
 } from '../melee_poses.ts';
 import type { SkeletonRig } from '../skeletons.ts';
 import { AXE_BACKLASH_CLIP, AXE_CLIP_SET } from './axe_clips.ts';
+import { BOW_BACKLASH_CLIP, BOW_CLIP_SET } from './bow_clips.ts';
 import {
   type ActionScriptId,
   type ScriptOverrideMap,
@@ -189,6 +190,10 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('tome', {
   ...TOME_CLIP_SET,
   backlash: TOME_BACKLASH_CLIP,
+});
+DEFAULT_WEAPON_CLIP_REGISTRY.register('bow', {
+  ...BOW_CLIP_SET,
+  backlash: BOW_BACKLASH_CLIP,
 });
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {

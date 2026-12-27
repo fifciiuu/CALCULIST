@@ -640,16 +640,16 @@ const TOME_WHIFF: ActionScript = {
 
 const BOW_NORMAL: ActionScript = {
   id: 'bow_normal',
-  windupMs: 150,
+  windupMs: 280,
   dashMs: 0,
-  activeMs: 200,
-  recoveryMs: 140,
+  activeMs: 560,
+  recoveryMs: 460,
   isContinuousRanged: false,
   hits: [
     {
-      t: 155,
-      freezeMs: 45,
-      shakePx: 2,
+      t: 320,
+      freezeMs: 100,
+      shakePx: 3,
       impactFlash: false,
       dmgWeight: 1.0,
       vfxId: 'bow_arrow',
@@ -660,18 +660,36 @@ const BOW_NORMAL: ActionScript = {
 
 const BOW_CRIT: ActionScript = {
   id: 'bow_crit',
-  windupMs: 215,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 240,
-  recoveryMs: 170,
+  activeMs: 1400,
+  recoveryMs: 920,
   isContinuousRanged: false,
   hits: [
     {
-      t: 180,
-      freezeMs: 90,
-      shakePx: 5,
+      t: 220,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.18,
+      vfxId: 'bow_arrow',
+      sfxId: 'bow_loose',
+    },
+    {
+      t: 380,
+      freezeMs: 70,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.18,
+      vfxId: 'bow_arrow',
+      sfxId: 'bow_loose',
+    },
+    {
+      t: 790,
+      freezeMs: 220,
+      shakePx: 6,
       impactFlash: true,
-      dmgWeight: 1.0,
+      dmgWeight: 0.64,
       vfxId: 'bow_heavy_arrow',
       sfxId: 'bow_heavy_loose',
     },
@@ -680,14 +698,14 @@ const BOW_CRIT: ActionScript = {
 
 const BOW_GRAZE: ActionScript = {
   id: 'bow_graze',
-  windupMs: 140,
+  windupMs: 210,
   dashMs: 0,
-  activeMs: 190,
-  recoveryMs: 135,
+  activeMs: 520,
+  recoveryMs: 420,
   isContinuousRanged: false,
   hits: [
     {
-      t: 160,
+      t: 270,
       freezeMs: 0,
       shakePx: 1,
       impactFlash: false,
@@ -700,26 +718,26 @@ const BOW_GRAZE: ActionScript = {
 
 const BOW_WHIFF: ActionScript = {
   id: 'bow_whiff',
-  windupMs: 135,
+  windupMs: 200,
   dashMs: 0,
-  activeMs: 130,
-  recoveryMs: 130,
+  activeMs: 520,
+  recoveryMs: 400,
   isContinuousRanged: false,
   hits: [],
 };
 
 const BOW_BACKLASH: ActionScript = {
   id: 'bow_backlash',
-  windupMs: 110,
+  windupMs: 180,
   dashMs: 0,
-  activeMs: 120,
-  recoveryMs: 140,
+  activeMs: 280,
+  recoveryMs: 360,
   isContinuousRanged: false,
   hits: [
     {
-      t: 55,
-      freezeMs: 45,
-      shakePx: 3,
+      t: 90,
+      freezeMs: 100,
+      shakePx: 4,
       impactFlash: false,
       dmgWeight: 1.0,
       vfxId: 'bow_snap',

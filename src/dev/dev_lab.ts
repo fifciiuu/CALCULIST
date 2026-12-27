@@ -208,7 +208,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function resolvePairedWeapon(active: WeaponId): WeaponId {
     if (active === 'axe') return 'gauntlets';
     if (active === 'gauntlets') return 'axe';
-    if (active === 'wand' || active === 'tome') return 'sword';
+    if (active === 'wand' || active === 'tome' || active === 'bow') return 'sword';
     if (active === 'sword') return 'greatsword';
     if (active === 'greatsword') return 'sword';
     return 'sword';
@@ -499,6 +499,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'Digit5') { setWeapon('gauntlets'); return; }
     if (code === 'Digit6') { setWeapon('wand'); return; }
     if (code === 'Digit7') { setWeapon('tome'); return; }
+    if (code === 'Digit8') { setWeapon('bow'); return; }
     if (code === 'KeyQ') { setVerdict('Normal', true); return; }
     if (code === 'KeyW') { setVerdict('Crit', true); return; }
     if (code === 'KeyE') { setVerdict('Graze', true); return; }

@@ -612,7 +612,7 @@ export class BattleChoreographer {
 
     if (freezeMs > 0) this.clock.triggerHitstop(freezeMs);
     if (shakePx > 0) this.camera.triggerShake(shakePx, triggerLethalNow ? 260 : isHeavyImpact ? 200 : 125);
-    triggerHitFlash(this.defenderHitFlash, act.damageType, freezeMs > 0, isRapidSetupHit);
+    if (!(request.weaponId === 'bow' && request.verdict === 'Graze')) triggerHitFlash(this.defenderHitFlash, act.damageType, freezeMs > 0, isRapidSetupHit);
     emitHitFeedbackFx(this.pools, this.rng, request.weaponId, request.verdict, act.damageType, hitIndex, script.hits.length, damage, isFinalHit, triggerLethalNow, this.defenderRig, this.defenderHomeX);
 
     if (isRanged) {

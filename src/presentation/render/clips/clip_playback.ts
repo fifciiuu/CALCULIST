@@ -136,6 +136,10 @@ export function applySampledClipToRig(
     weaponId === 'tome' && !isNeutralPhase
       ? Math.max(-0.38, Math.min(0.22, aimElevationRad * 0.65))
       : 0;
+  const bowAimRad =
+    weaponId === 'bow' && !isNeutralPhase
+      ? Math.max(-0.46, Math.min(0.24, aimElevationRad))
+      : 0;
   const legPelvisSagY = spec.isFloating
     ? 0
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
@@ -151,7 +155,9 @@ export function applySampledClipToRig(
         ? gauntletAimRad
         : weaponId === 'wand'
           ? wandAimRad
-          : tomeAimRad;
+          : weaponId === 'tome'
+            ? tomeAimRad
+            : bowAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -169,7 +175,9 @@ export function applySampledClipToRig(
             ? sample.weaponAngleRad + wandAimRad
             : weaponId === 'tome'
               ? sample.weaponAngleRad + tomeAimRad
-              : sample.weaponAngleRad) + overshootRad;
+              : weaponId === 'bow'
+                ? sample.weaponAngleRad + bowAimRad
+                : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 28
@@ -183,7 +191,9 @@ export function applySampledClipToRig(
               ? 17
               : weaponId === 'tome'
                 ? 12
-                : getWeaponById(weaponId).reachPx;
+                : weaponId === 'bow'
+                  ? 15
+                  : getWeaponById(weaponId).reachPx;
 
   const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
   const grip = solveWeaponGripHands({
@@ -220,9 +230,11 @@ export function applySampledClipToRig(
     const offAimRad =
       weaponId === 'gauntlets'
         ? gauntletAimRad
-        : weaponId === 'wand' && Math.hypot(rawOffX - rawPivotX, rawOffY - rawPivotY) <= 6.5
-          ? wandAimRad
-          : 0;
+        : weaponId === 'bow'
+          ? bowAimRad
+          : weaponId === 'wand' && Math.hypot(rawOffX - rawPivotX, rawOffY - rawPivotY) <= 6.5
+            ? wandAimRad
+            : 0;
     if (Math.abs(offAimRad) > 1e-4) {
       const shRef = weaponId === 'wand' ? solved.frontArmLocal : solved.backArmLocal;
       const bShX = rootX + shRef.shoulderX * facing;

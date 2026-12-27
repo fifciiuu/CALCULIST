@@ -4,6 +4,12 @@ import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } fr
 import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import {
+  type BowSceneSnapshot,
+  type BowWeaponVisual,
+  renderBowBattleLayer,
+  renderBowWeapon,
+} from './bow_fx.ts';
+import {
   TOME_BASE_PALETTE, type TomeGrimoireVisual, type TomeSceneSnapshot,
   renderTomeBattleLayer, renderTomeWeapon,
 } from './tome_fx.ts';
@@ -79,6 +85,7 @@ export interface RangedSceneSnapshot {
   readonly shatterShards: readonly RangedShatterShardVisual[];
   readonly tipSmoke: RangedTipSmokeVisual | null;
   readonly tome?: TomeSceneSnapshot | null | undefined;
+  readonly bow?: BowSceneSnapshot | null | undefined;
 }
 export interface RangedWeaponRenderOptions {
   readonly weaponId: RangedWeaponId; readonly sockets: SkeletonSockets;
@@ -93,6 +100,7 @@ export interface RangedWeaponRenderOptions {
   readonly holsterSwayPx?: number | undefined;
   readonly tipEmberIntensity?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
   readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
+  readonly bowState?: BowWeaponVisual | null | undefined;
 }
 export interface WandFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -160,6 +168,16 @@ export function rasterizeWandState(
 }
 
 export function renderRangedWeapon(compositor: DualBufferCompositor, options: RangedWeaponRenderOptions): void {
+  if (options.weaponId === 'bow') {
+    renderBowWeapon(compositor, {
+      sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
+      bowState: options.bowState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
+      hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
+      opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+    });
+    return;
+  }
   if (options.weaponId === 'tome') {
     renderTomeWeapon(compositor, {
       sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
@@ -413,6 +431,7 @@ export function renderRangedBattleLayer(
     if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile);
   }
   if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile);
+  if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);

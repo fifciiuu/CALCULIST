@@ -5,6 +5,7 @@ import {
   renderSpearFlourishFx,
   renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
+import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
   getWandMuzzleWorld,
@@ -85,6 +86,27 @@ export function renderAttackerFlourishFx(
         bladeAnchorY,
         facing: fighter.facing,
         glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'bow') {
+    const bw = snapshot.ranged?.bow?.weapon;
+    const handOff = fighter.frame.sockets.hand_off;
+    const midX = bw ? (bw.upperTipX + bw.lowerTipX) * 0.5 : handOff.x - 3 * fighter.facing;
+    const midY = bw ? (bw.upperTipY + bw.lowerTipY) * 0.5 : handOff.y;
+    renderBowFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        stringMidX: midX,
+        stringMidY: midY,
+        aimAngleRad: bw ? bw.aimAngleRad : 0,
+        facing: fighter.facing,
       },
       ox,
       oy,

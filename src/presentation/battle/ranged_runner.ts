@@ -8,7 +8,7 @@ import {
   type ArcaneShatterProjectileKind,
   type BallisticProjectileParams, type BallisticProjectileSample,
   type CastRecoilParams, type CastRecoilSample, DESKTOP_RUNWAY_BOUNDS,
-  type DomeRicochetParams, type DomeRicochetSample, PORTRAIT_RUNWAY_BOUNDS,
+  type DomeProjectileKind, type DomeRicochetParams, type DomeRicochetSample, PORTRAIT_RUNWAY_BOUNDS,
   type RangedWeaponId, sampleArcaneDomeShatterShard, sampleBallisticProjectile,
   sampleCastRecoil, solveBallisticProjectileParams, solveCastRecoilParams, solveDomeRicochetParams,
 } from '../physics/ranged_contact_solver.ts';
@@ -25,6 +25,10 @@ import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import type { LiveActionState } from './choreographer_fx.ts';
 import { spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
+import {
+  type BowRunnerState, buildBowSceneSnapshot, clearBowRunnerState, createBowRunnerState,
+  onBowImpactGate, spawnBowBacklashForearmSnapFx, stepBowRunner, triggerBowDomeRicochet,
+} from './bow_runner.ts';
 import {
   type TomeRunnerState, buildTomeSceneSnapshot, clearTomeRunnerState, createTomeRunnerState,
   onTomeImpactGate, spawnTomeBacklashPageFlareFx, stepTomeRunner,
@@ -75,7 +79,7 @@ export interface RangedRunnerState {
   beam: ActiveRangedBeam | null; tipSmoke: ActiveTipSmoke | null;
   readonly projectiles: ActiveRangedProjectile[]; readonly targetRings: ActiveTargetRing[];
   readonly shatters: ActiveArcaneShatter[]; readonly recoil: ActiveCastRecoil;
-  readonly tome: TomeRunnerState;
+  readonly tome: TomeRunnerState; readonly bow: BowRunnerState;
 }
 
 export function createRangedRunnerState(): RangedRunnerState {
@@ -90,6 +94,7 @@ export function createRangedRunnerState(): RangedRunnerState {
       scratch: { offsetX: 0, worldX: 0, vx: 0, bootDigInActive: false, settled: true, totalDurationMs: 0 },
     },
     tome: createTomeRunnerState(),
+    bow: createBowRunnerState(),
   };
 }
 
@@ -102,6 +107,7 @@ export function clearRangedRunnerState(state: RangedRunnerState): void {
   state.recoil.returnElapsedMs = 0; state.recoil.fromOffsetX = 0;
   state.recoil.currentOffsetX = 0; state.recoil.peakDistancePx = 0; state.recoil.params = null;
   clearTomeRunnerState(state.tome);
+  clearBowRunnerState(state.bow);
 }
 
 // Aims directly along muzzle -> target hurtbox center (upward for bosses, downward symmetrically for boss->hero)
@@ -143,15 +149,20 @@ export function triggerRangedCastRecoil(
 export function triggerArcaneDomeShatter(
   state: RangedRunnerState,
   input: {
-    readonly projectileKind?: ArcaneShatterProjectileKind | undefined;
+    readonly projectileKind?: DomeProjectileKind | undefined;
     readonly impactX: number; readonly impactY: number; readonly incomingVx: number; readonly incomingVy: number;
     readonly normalX: number; readonly normalY: number; readonly shardCount?: 3 | 4 | undefined;
     readonly surfaceId?: SurfaceMaterialId | undefined; readonly impactSeed?: number | undefined;
-    readonly isCritOverdrive?: boolean | undefined;
+    readonly isCritOverdrive?: boolean | undefined; readonly isHeavyCrit?: boolean | undefined;
   },
 ): DomeRicochetParams {
+  if (input.projectileKind === 'arrow' || (input.projectileKind === undefined && state.weaponId === 'bow')) {
+    return triggerBowDomeRicochet(state.bow, input);
+  }
   const kind: ArcaneShatterProjectileKind =
-    input.projectileKind ?? (state.weaponId === 'tome' ? 'tome_rune' : 'wand_bolt');
+    input.projectileKind === 'tome_rune' || (input.projectileKind === undefined && state.weaponId === 'tome')
+      ? 'tome_rune'
+      : 'wand_bolt';
   const params = solveDomeRicochetParams({
     projectileKind: kind, impactX: input.impactX, impactY: input.impactY,
     incomingVx: input.incomingVx, incomingVy: input.incomingVy, normalX: input.normalX, normalY: input.normalY,
@@ -252,6 +263,10 @@ export function spawnRangedBacklashFx(
   weaponId: WeaponId, state: RangedRunnerState, pools: RenderPools, rng: SeededRng,
   muzzleX: number, muzzleY: number, attackerRig: SkeletonRig, damage: number,
 ): void {
+  if (weaponId === 'bow') {
+    spawnBowBacklashForearmSnapFx(state.bow, pools, rng, attackerRig, damage);
+    return;
+  }
   if (weaponId === 'tome') {
     const bx = state.tome.springInitialized ? state.tome.spring.x : muzzleX;
     const by = state.tome.springInitialized ? state.tome.spring.y : muzzleY;
@@ -320,10 +335,24 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     }
   }
 
+  const bowActive =
+    attackerWeapon === 'bow' || state.bow.arrows.length > 0 || state.bow.pinnedArrow !== null ||
+    state.bow.groundArrows.length > 0 || state.bow.ricochetArrows.length > 0;
+  if (bowActive) {
+    const bowMuzzle = stepBowRunner({
+      state: state.bow, liveAction, attackerRig, defenderRig, simDtMs,
+      victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1, pools, rng,
+      onTriggerRecoil: (tier, impulse) => triggerRangedCastRecoil(state, 'bow', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', impulse),
+    });
+    if (attackerWeapon === 'bow') {
+      state.muzzleX = bowMuzzle.muzzleX; state.muzzleY = bowMuzzle.muzzleY; state.aimAngleRad = bowMuzzle.aimAngleRad;
+    }
+  }
+
   stepActiveProjectilesAndVfx(state, simDtMs, pools, rng);
   stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng);
 
-  if (!liveAction || !isRangedWeaponId(liveAction.request.weaponId) || liveAction.request.weaponId === 'tome') {
+  if (!liveAction || !isRangedWeaponId(liveAction.request.weaponId) || liveAction.request.weaponId === 'tome' || liveAction.request.weaponId === 'bow') {
     state.vortex = null;
     return;
   }
@@ -479,6 +508,14 @@ export function onRangedImpactGate(input: {
   readonly pools: RenderPools; readonly rng: SeededRng;
 }): void {
   const { state, weaponId, verdict, hitIndex, isFinalHit, triggerLethalNow, hitDodged, defenderRig, pools, rng } = input;
+  if (weaponId === 'bow') {
+    onBowImpactGate({
+      state: state.bow, verdict, hitIndex, isFinalHit, triggerLethalNow, hitDodged, defenderRig,
+      defenderHomeX: input.defenderHomeX, lanePreset: input.lanePreset, defenderWeapon: input.defenderWeapon,
+      skidTracker: input.skidTracker, pools, rng,
+    });
+    return;
+  }
   if (weaponId === 'tome') {
     onTomeImpactGate({
       state: state.tome, verdict, hitIndex, isFinalHit, triggerLethalNow, hitDodged, defenderRig,
@@ -521,10 +558,13 @@ export function buildRangedSceneSnapshot(state: RangedRunnerState, attackerWeapo
     state.tome.seals.length > 0 ||
     state.tome.mandala !== null ||
     state.tome.bursts.length > 0;
+  const bowHasVisual =
+    activeWeapon === 'bow' || state.bow.arrows.length > 0 || state.bow.pinnedArrow !== null ||
+    state.bow.groundArrows.length > 0 || state.bow.ricochetArrows.length > 0;
   const hasVisual =
     state.projectiles.length > 0 || state.vortex !== null || state.beam !== null ||
     state.targetRings.length > 0 || state.shatters.length > 0 || state.tipSmoke !== null ||
-    tomeHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
+    tomeHasVisual || bowHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
   if (!activeWeapon || (!isRangedWeaponId(attackerWeapon ?? '') && !hasVisual)) return null;
 
   const projectiles: RangedProjectileVisual[] = state.projectiles.map((p) => ({
@@ -561,6 +601,7 @@ export function buildRangedSceneSnapshot(state: RangedRunnerState, attackerWeapo
     muzzleX: state.muzzleX, muzzleY: state.muzzleY,
     projectiles, vortex: state.vortex, beamBolt, targetRings, shatterShards, tipSmoke,
     tome: tomeHasVisual ? buildTomeSceneSnapshot(state.tome) : null,
+    bow: bowHasVisual ? buildBowSceneSnapshot(state.bow) : null,
   };
 }
 
