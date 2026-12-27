@@ -411,7 +411,9 @@ export function renderBattleScene(
       snapshot.victoryFlourishRunning &&
       snapshot.victoryFlourishElapsedMs >= WAND_FLOURISH_SMOKE_START_MS;
     const wandOverdrive =
-      attacker.weaponId === 'wand' && snapshot.activeVerdict === 'Crit' && snapshot.actionRunning;
+      (attacker.weaponId === 'wand' || attacker.weaponId === 'tome') &&
+      snapshot.activeVerdict === 'Crit' &&
+      snapshot.actionRunning;
     renderMeleeWeapon(compositor, {
       weaponId: attacker.weaponId,
       sockets: attacker.frame.sockets,
@@ -435,6 +437,7 @@ export function renderBattleScene(
       burialFloorY: burial?.floorY,
       tipEmberIntensity: wandTipCooling ? 0.15 : 1,
       isCritOverdrive: wandOverdrive,
+      tomeGrimoire: snapshot.ranged?.tome?.grimoire ?? null,
     });
     if (deferAttackerFrontArm) {
       const frontOpts = {
@@ -444,7 +447,7 @@ export function renderBattleScene(
         hitFlashHex: attacker.hitFlashHex,
       };
       renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
-      if ((attacker.weaponOpacity ?? 1) > 0.2) {
+      if ((attacker.weaponOpacity ?? 1) > 0.2 && attacker.weaponId !== 'tome') {
         renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
       }
     }

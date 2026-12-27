@@ -208,7 +208,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function resolvePairedWeapon(active: WeaponId): WeaponId {
     if (active === 'axe') return 'gauntlets';
     if (active === 'gauntlets') return 'axe';
-    if (active === 'wand') return 'sword';
+    if (active === 'wand' || active === 'tome') return 'sword';
     if (active === 'sword') return 'greatsword';
     if (active === 'greatsword') return 'sword';
     return 'sword';
@@ -358,7 +358,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function setBenchMode(next: DevLabBenchMode): void { mode = next; syncUiState(); renderFrame(); }
   function setWeapon(next: WeaponId): void {
     weaponId = next;
-    damageType = next === 'wand' ? 'MAGIC' : 'PHYSICAL';
+    damageType = next === 'wand' || next === 'tome' ? 'MAGIC' : 'PHYSICAL';
     choreographer.setAttackerWeapon(next);
     choreographer.setHolsterWeapon(resolveHolsterWeapon(next));
     syncUiState();
@@ -498,6 +498,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'Digit4') { setWeapon('spear'); return; }
     if (code === 'Digit5') { setWeapon('gauntlets'); return; }
     if (code === 'Digit6') { setWeapon('wand'); return; }
+    if (code === 'Digit7') { setWeapon('tome'); return; }
     if (code === 'KeyQ') { setVerdict('Normal', true); return; }
     if (code === 'KeyW') { setVerdict('Crit', true); return; }
     if (code === 'KeyE') { setVerdict('Graze', true); return; }

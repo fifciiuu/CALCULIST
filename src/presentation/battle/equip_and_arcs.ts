@@ -424,7 +424,10 @@ export function applyDefenderHitReaction(
   flinch.elapsedMs = 0;
   flinch.durationMs = durationMs;
   flinch.remainingMs = durationMs;
-  flinch.knockbackDir = defenderRig.getFacing() === -1 ? 1 : -1;
+  flinch.knockbackDir =
+    weaponId === 'tome' && verdict === 'Crit' && !isFinalHit
+      ? hitIndex === 0 ? -1 : 1
+      : defenderRig.getFacing() === -1 ? 1 : -1;
   flinch.totalMassKg = defMassKg;
   flinch.basePose = basePose;
   flinch.soleDustFired = false;

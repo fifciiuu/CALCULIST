@@ -58,7 +58,7 @@ import {
 import {
   buildRangedSceneSnapshot, clearRangedRunnerState, computeRangedAimAngle, createRangedRunnerState,
   onRangedImpactGate, resolveLiveRangedMuzzle, resolveRangedDefaultDamageType,
-  spawnWandBacklashMuzzleFx, stepRangedRunner, triggerArcaneDomeShatter,
+  spawnRangedBacklashFx, stepRangedRunner, triggerArcaneDomeShatter,
 } from './ranged_runner.ts';
 import {
   buildBattleSceneSnapshot, injectSampleAnatomyViolations, syncChoreoPhysicsTelemetry,
@@ -318,7 +318,8 @@ export class BattleChoreographer {
     stepRangedRunner({
       state: this.ranged, liveAction: this.liveAction, attackerWeapon: this.attackerWeapon,
       attackerRig: this.attackerRig, defenderRig: this.defenderRig, attackerHomeX: this.attackerHomeX,
-      lanePreset: this.lanePreset, weaponAngleRad: this.attackerSwingAngleRad, simDtMs: simDt, pools: this.pools, rng: this.rng,
+      lanePreset: this.lanePreset, weaponAngleRad: this.attackerSwingAngleRad, simDtMs: simDt,
+      simTimeMs: tick.simTimeMs, victoryFlourishElapsedMs: this.victoryFlourishElapsedMs, pools: this.pools, rng: this.rng,
     });
     const activeClip = this.victoryFlourishElapsedMs >= 0
       ? this.clipRegistry.getClip(this.attackerWeapon, 'victory_flourish')
@@ -574,8 +575,7 @@ export class BattleChoreographer {
       this.clock.triggerHitstop(hit.freezeMs); this.camera.triggerShake(hit.shakePx, 150);
       if (isRanged) {
         const m = resolveLiveRangedMuzzle(this.attackerRig, request.weaponId, this.attackerSwingAngleRad);
-        spawnWandBacklashMuzzleFx(this.pools, this.rng, m.x, m.y, this.attackerRig, damage);
-        this.ranged.tipSmoke = { elapsedMs: 0, durationMs: 420 };
+        spawnRangedBacklashFx(request.weaponId, this.ranged, this.pools, this.rng, m.x, m.y, this.attackerRig, damage);
       } else {
         spawnBacklashFeedback(this.pools, this.rng, this.attackerRig, damage);
       }

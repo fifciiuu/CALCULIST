@@ -3,6 +3,10 @@ import type { RangedWeaponId } from '../physics/ranged_contact_solver.ts';
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import {
+  TOME_BASE_PALETTE, type TomeGrimoireVisual, type TomeSceneSnapshot,
+  renderTomeBattleLayer, renderTomeWeapon,
+} from './tome_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE, type WeaponGripRailBounds,
@@ -59,6 +63,7 @@ export interface RangedTargetRingVisual {
 export interface RangedShatterShardVisual {
   readonly x: number; readonly y: number; readonly angleRad: number;
   readonly alpha: number; readonly isCritOverdrive: boolean;
+  readonly isTomeRune?: boolean | undefined;
 }
 export interface RangedTipSmokeVisual {
   readonly x: number; readonly y: number; readonly progress: number;
@@ -73,6 +78,7 @@ export interface RangedSceneSnapshot {
   readonly targetRings: readonly RangedTargetRingVisual[];
   readonly shatterShards: readonly RangedShatterShardVisual[];
   readonly tipSmoke: RangedTipSmokeVisual | null;
+  readonly tome?: TomeSceneSnapshot | null | undefined;
 }
 export interface RangedWeaponRenderOptions {
   readonly weaponId: RangedWeaponId; readonly sockets: SkeletonSockets;
@@ -86,6 +92,7 @@ export interface RangedWeaponRenderOptions {
   readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined;
   readonly tipEmberIntensity?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
+  readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
 }
 export interface WandFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -153,6 +160,17 @@ export function rasterizeWandState(
 }
 
 export function renderRangedWeapon(compositor: DualBufferCompositor, options: RangedWeaponRenderOptions): void {
+  if (options.weaponId === 'tome') {
+    renderTomeWeapon(compositor, {
+      sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
+      grimoire: options.tomeGrimoire, customOriginX: options.customOriginX, customOriginY: options.customOriginY,
+      offsetX: options.offsetX, offsetY: options.offsetY, hitFlashHex: options.hitFlashHex,
+      ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha, opacity: options.opacity,
+      glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+    });
+    return;
+  }
   const ox = options.offsetX ?? 0; const oy = options.offsetY ?? 0;
   const opacity = options.opacity ?? 1;
   if (opacity <= 0.02) return;
@@ -358,13 +376,14 @@ export function renderRangedShatterShard(
   if (alpha <= 0.04) return;
   const sx = snapPx(shard.x + ox); const sy = snapPx(shard.y + oy);
   const pal = resolveSlashPalette(profile, shard.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const col = hexToAbgr(shard.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
-  const core = hexToAbgr(shard.isCritOverdrive ? '#ffffff' : WAND_BASE_PALETTE.hotCoreHex);
-  const dx = Math.cos(shard.angleRad) * 2; const dy = Math.sin(shard.angleRad) * 2;
+  const col = hexToAbgr(shard.isCritOverdrive ? pal.rimHex : shard.isTomeRune ? TOME_BASE_PALETTE.sigilCoreHex : WAND_BASE_PALETTE.coreHex);
+  const core = hexToAbgr(shard.isCritOverdrive ? '#ffffff' : shard.isTomeRune ? TOME_BASE_PALETTE.sigilGoldHex : WAND_BASE_PALETTE.hotCoreHex);
+  const glow = shard.isCritOverdrive ? pal.glowHex : shard.isTomeRune ? TOME_BASE_PALETTE.sigilGlowHex : WAND_BASE_PALETTE.glowHex;
+  const dx = Math.cos(shard.angleRad) * (shard.isTomeRune ? 2.5 : 2); const dy = Math.sin(shard.angleRad) * (shard.isTomeRune ? 2.5 : 2);
   compositor.blendPixel(sx, sy + 1, hexToAbgr(INK_CONTOUR_HEX), alpha);
   compositor.drawLineAlpha(sx - dx, sy - dy, sx + dx, sy + dy, col, alpha);
   compositor.blendPixel(sx, sy, core, alpha);
-  compositor.drawQuantizedGlow(sx, sy, 5, shard.isCritOverdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex, 0.28 * alpha, 2);
+  compositor.drawQuantizedGlow(sx, sy, 5, glow, 0.28 * alpha, 2);
 }
 
 export function renderRangedTipSmoke(compositor: DualBufferCompositor, smoke: RangedTipSmokeVisual, ox = 0, oy = 0): void {
@@ -393,6 +412,7 @@ export function renderRangedBattleLayer(
     const ring = ranged.targetRings[i];
     if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile);
   }
+  if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);

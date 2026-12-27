@@ -35,6 +35,7 @@ import { GAUNTLETS_BACKLASH_CLIP, GAUNTLETS_CLIP_SET } from './gauntlets_clips.t
 import { GREATSWORD_BACKLASH_CLIP, GREATSWORD_CLIP_SET } from './greatsword_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
+import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
 import { WAND_BACKLASH_CLIP, WAND_CLIP_SET } from './wand_clips.ts';
 
 export {
@@ -184,6 +185,10 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
   ...WAND_CLIP_SET,
   backlash: WAND_BACKLASH_CLIP,
+});
+DEFAULT_WEAPON_CLIP_REGISTRY.register('tome', {
+  ...TOME_CLIP_SET,
+  backlash: TOME_BACKLASH_CLIP,
 });
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {

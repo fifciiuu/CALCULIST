@@ -132,6 +132,10 @@ export function applySampledClipToRig(
     weaponId === 'wand' && !isNeutralPhase
       ? Math.max(-0.46, Math.min(0.28, aimElevationRad))
       : 0;
+  const tomeAimRad =
+    weaponId === 'tome' && !isNeutralPhase
+      ? Math.max(-0.38, Math.min(0.22, aimElevationRad * 0.65))
+      : 0;
   const legPelvisSagY = spec.isFloating
     ? 0
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
@@ -141,7 +145,13 @@ export function applySampledClipToRig(
 
   let weaponPivot = { x: rawPivotX, y: rawPivotY };
   const shoulderAimRad =
-    weaponId === 'spear' ? spearAimRad : weaponId === 'gauntlets' ? gauntletAimRad : wandAimRad;
+    weaponId === 'spear'
+      ? spearAimRad
+      : weaponId === 'gauntlets'
+        ? gauntletAimRad
+        : weaponId === 'wand'
+          ? wandAimRad
+          : tomeAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -157,7 +167,9 @@ export function applySampledClipToRig(
           ? sample.weaponAngleRad + gauntletAimRad
           : weaponId === 'wand'
             ? sample.weaponAngleRad + wandAimRad
-            : sample.weaponAngleRad) + overshootRad;
+            : weaponId === 'tome'
+              ? sample.weaponAngleRad + tomeAimRad
+              : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 28
@@ -169,7 +181,9 @@ export function applySampledClipToRig(
             ? 5
             : weaponId === 'wand'
               ? 17
-              : getWeaponById(weaponId).reachPx;
+              : weaponId === 'tome'
+                ? 12
+                : getWeaponById(weaponId).reachPx;
 
   const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
   const grip = solveWeaponGripHands({

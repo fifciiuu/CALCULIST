@@ -9,6 +9,7 @@ import {
   isRangedWeaponId,
   renderRangedWeapon,
 } from './ranged_renderer.ts';
+import type { TomeGrimoireVisual } from './tome_fx.ts';
 import type {
   FacingDirection,
   SkeletonSockets,
@@ -133,6 +134,7 @@ export interface MeleeWeaponRenderOptions {
   readonly offhandProp?: OffhandPropSpec | null | undefined;
   readonly tipEmberIntensity?: number | undefined;
   readonly isCritOverdrive?: boolean | undefined;
+  readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -282,6 +284,7 @@ export function renderMeleeWeapon(
       holsterSwayPx: options.holsterSwayPx,
       tipEmberIntensity: options.tipEmberIntensity,
       isCritOverdrive: options.isCritOverdrive,
+      tomeGrimoire: options.tomeGrimoire,
     });
     return;
   }

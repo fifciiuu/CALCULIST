@@ -11,6 +11,7 @@ import {
   isRangedWeaponId,
   renderWandFlourishFx,
 } from '../render/ranged_renderer.ts';
+import { renderTomeFlourishFx } from '../render/tome_fx.ts';
 import {
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
@@ -84,6 +85,24 @@ export function renderAttackerFlourishFx(
         bladeAnchorY,
         facing: fighter.facing,
         glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'tome') {
+    const grimoire = snapshot.ranged?.tome?.grimoire;
+    const handOff = fighter.frame.sockets.hand_off;
+    renderTomeFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        bookX: grimoire ? grimoire.x : handOff.x + 2 * fighter.facing,
+        bookY: grimoire ? grimoire.y : handOff.y - 2.5,
+        facing: fighter.facing,
       },
       ox,
       oy,

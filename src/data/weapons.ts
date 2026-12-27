@@ -552,16 +552,16 @@ const WAND_WHIFF: ActionScript = {
 
 const TOME_NORMAL: ActionScript = {
   id: 'tome_normal',
-  windupMs: 145,
+  windupMs: 250,
   dashMs: 0,
-  activeMs: 210,
-  recoveryMs: 145,
+  activeMs: 700,
+  recoveryMs: 490,
   isContinuousRanged: false,
   hits: [
     {
-      t: 155,
-      freezeMs: 45,
-      shakePx: 2,
+      t: 380,
+      freezeMs: 110,
+      shakePx: 3,
       impactFlash: false,
       dmgWeight: 1.0,
       vfxId: 'tome_seal',
@@ -572,36 +572,36 @@ const TOME_NORMAL: ActionScript = {
 
 const TOME_CRIT: ActionScript = {
   id: 'tome_crit',
-  windupMs: 180,
+  windupMs: 240,
   dashMs: 0,
-  activeMs: 360,
-  recoveryMs: 175,
+  activeMs: 1620,
+  recoveryMs: 680,
   isContinuousRanged: true,
   hits: [
     {
-      t: 90,
-      freezeMs: 35,
+      t: 260,
+      freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
-      dmgWeight: 0.25,
+      dmgWeight: 0.2,
       vfxId: 'tome_seal',
       sfxId: 'tome_chime',
     },
     {
-      t: 185,
-      freezeMs: 45,
+      t: 440,
+      freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
-      dmgWeight: 0.3,
+      dmgWeight: 0.2,
       vfxId: 'tome_volley',
       sfxId: 'tome_volley',
     },
     {
-      t: 350,
-      freezeMs: 115,
-      shakePx: 5,
+      t: 850,
+      freezeMs: 220,
+      shakePx: 6,
       impactFlash: true,
-      dmgWeight: 0.45,
+      dmgWeight: 0.6,
       vfxId: 'tome_volley',
       sfxId: 'impact_crit',
     },
@@ -610,14 +610,14 @@ const TOME_CRIT: ActionScript = {
 
 const TOME_GRAZE: ActionScript = {
   id: 'tome_graze',
-  windupMs: 130,
+  windupMs: 240,
   dashMs: 0,
-  activeMs: 195,
-  recoveryMs: 135,
+  activeMs: 560,
+  recoveryMs: 440,
   isContinuousRanged: false,
   hits: [
     {
-      t: 165,
+      t: 360,
       freezeMs: 0,
       shakePx: 1,
       impactFlash: false,
@@ -630,10 +630,10 @@ const TOME_GRAZE: ActionScript = {
 
 const TOME_WHIFF: ActionScript = {
   id: 'tome_whiff',
-  windupMs: 125,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 120,
-  recoveryMs: 130,
+  activeMs: 480,
+  recoveryMs: 420,
   isContinuousRanged: false,
   hits: [],
 };
