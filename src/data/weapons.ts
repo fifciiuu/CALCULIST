@@ -367,9 +367,9 @@ const SPEAR_WHIFF: ActionScript = {
 
 const GAUNTLETS_NORMAL: ActionScript = {
   id: 'gauntlets_normal',
-  windupMs: 240,
+  windupMs: 180,
   dashMs: 200,
-  activeMs: 280,
+  activeMs: 340,
   recoveryMs: 580,
   isContinuousRanged: false,
   hits: [
@@ -387,14 +387,14 @@ const GAUNTLETS_NORMAL: ActionScript = {
 
 const GAUNTLETS_CRIT: ActionScript = {
   id: 'gauntlets_crit',
-  windupMs: 220,
+  windupMs: 160,
   dashMs: 200,
-  activeMs: 1320,
-  recoveryMs: 640,
+  activeMs: 1280,
+  recoveryMs: 580,
   isContinuousRanged: false,
   hits: [
     {
-      t: 100,
+      t: 90,
       freezeMs: 90,
       shakePx: 2,
       impactFlash: false,
@@ -403,7 +403,7 @@ const GAUNTLETS_CRIT: ActionScript = {
       sfxId: 'gauntlet_punch',
     },
     {
-      t: 300,
+      t: 310,
       freezeMs: 90,
       shakePx: 2,
       impactFlash: false,
@@ -412,7 +412,7 @@ const GAUNTLETS_CRIT: ActionScript = {
       sfxId: 'gauntlet_punch',
     },
     {
-      t: 520,
+      t: 530,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
@@ -421,7 +421,7 @@ const GAUNTLETS_CRIT: ActionScript = {
       sfxId: 'gauntlet_punch',
     },
     {
-      t: 1010,
+      t: 980,
       freezeMs: 220,
       shakePx: 5,
       impactFlash: true,
@@ -434,9 +434,9 @@ const GAUNTLETS_CRIT: ActionScript = {
 
 const GAUNTLETS_GRAZE: ActionScript = {
   id: 'gauntlets_graze',
-  windupMs: 200,
+  windupMs: 170,
   dashMs: 170,
-  activeMs: 240,
+  activeMs: 260,
   recoveryMs: 540,
   isContinuousRanged: false,
   hits: [
@@ -454,9 +454,9 @@ const GAUNTLETS_GRAZE: ActionScript = {
 
 const GAUNTLETS_WHIFF: ActionScript = {
   id: 'gauntlets_whiff',
-  windupMs: 190,
+  windupMs: 170,
   dashMs: 150,
-  activeMs: 240,
+  activeMs: 280,
   recoveryMs: 540,
   isContinuousRanged: false,
   hits: [],
@@ -980,7 +980,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     category: 'MELEE',
     handedness: 'PAIRED',
     reachPx: 26,
-    grazeTipOffsetPx: 17,
+    grazeTipOffsetPx: 22,
     hasCritOutline2px: false,
     normalScript: GAUNTLETS_NORMAL,
     critScript: GAUNTLETS_CRIT,

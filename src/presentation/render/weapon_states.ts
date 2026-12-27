@@ -51,16 +51,16 @@ const STEEL_LIT = hexToAbgr('#e6edf7');
 const STEEL_MID = hexToAbgr('#9aa5ba');
 const STEEL_DARK = hexToAbgr('#586278');
 const STEEL_DEEP = hexToAbgr('#2e3342');
-const REAR_STEEL_LIT = hexToAbgr('#8994ab');
-const REAR_STEEL_MID = hexToAbgr('#555f73');
-const REAR_STEEL_DARK = hexToAbgr('#323847');
+const REAR_STEEL_LIT = hexToAbgr('#6f7a91');
+const REAR_STEEL_MID = hexToAbgr('#464f63');
+const REAR_STEEL_DARK = hexToAbgr('#282e3d');
 const IRON_GUARD = hexToAbgr('#3b4152');
 const IRON_DARK = hexToAbgr('#222633');
+const BRONZE_RIVET = hexToAbgr('#b8894c');
 export const HAFT_DARK_HEX = '#3d2f26';
 export const HAFT_LIT_HEX = '#6e5847';
 const HAFT_LIT = hexToAbgr(HAFT_LIT_HEX);
 const HAFT_DARK = hexToAbgr(HAFT_DARK_HEX);
-const RUNE_EDGE = hexToAbgr('#78b8d6');
 
 export interface WeaponGripRailBounds {
   readonly gripMinX: number;
@@ -460,18 +460,20 @@ export function rasterizeFittedGauntlet(
   const mid = isLeadFist ? STEEL_MID : REAR_STEEL_MID;
   const dark = isLeadFist ? STEEL_DARK : REAR_STEEL_DARK;
 
-  plotRotRect(c, s, -7.2, -1.2, -1.85, 1.85, dark, scale);
-  plotRotRect(c, s, -6.8, -1.6, -1.85, -0.2, mid, scale);
-  plotRotRect(c, s, -6.4, -2.0, -1.85, -1.0, lit, scale);
-  plotRotRect(c, s, -4.6, -3.8, -2.0, 2.0, IRON_DARK, scale, false);
-  plotRotRect(c, s, -1.2, 2.2, -2.0, 2.0, dark, scale);
-  plotRotRect(c, s, -0.8, 2.4, -1.9, -0.1, mid, scale);
-  plotRotRect(c, s, 1.8, 3.6, -2.1, 2.1, lit, scale);
-  plotRotRect(c, s, 2.8, 4.3, -1.9, -0.95, lit, scale);
-  plotRotRect(c, s, 3.0, 4.5, -0.4, 0.4, lit, scale);
-  plotRotRect(c, s, 2.8, 4.3, 0.95, 1.9, lit, scale);
+  plotRotRect(c, s, -7.4, -1.0, -1.9, 1.9, dark, scale);
+  plotRotRect(c, s, -7.0, -1.4, -1.9, -0.15, mid, scale);
+  plotRotRect(c, s, -6.6, -1.8, -1.9, -1.05, lit, scale);
+  plotRotRect(c, s, -5.0, -4.3, -2.0, 2.0, IRON_DARK, scale, false);
+  plotRotRect(c, s, -2.2, -1.5, -2.0, 2.0, IRON_DARK, scale, false);
+  plotRotRect(c, s, -1.2, 2.2, -2.05, 2.05, dark, scale);
+  plotRotRect(c, s, -0.8, 2.4, -1.95, -0.1, mid, scale);
+  plotRotRect(c, s, 1.7, 3.6, -2.15, 2.15, lit, scale);
+  plotRotRect(c, s, 2.7, 4.3, -1.95, -0.95, lit, scale);
+  plotRotRect(c, s, 2.9, 4.6, -0.45, 0.45, lit, scale);
+  plotRotRect(c, s, 2.7, 4.3, 0.95, 1.95, lit, scale);
   if (isLeadFist) {
-    plotRotRect(c, s, -4.2, 0.8, -0.35, 0.35, RUNE_EDGE, scale);
+    plotRotRect(c, s, -3.6, -2.8, -0.45, 0.45, BRONZE_RIVET, scale);
+    plotRotRect(c, s, 0.6, 1.6, -1.85, -1.0, STEEL_LIT, scale);
   }
 }
 

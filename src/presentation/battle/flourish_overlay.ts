@@ -1,0 +1,126 @@
+import { type DualBufferCompositor, FLOOR_Y } from '../render/compositor.ts';
+import {
+  renderAxeFlourishFx,
+  renderGreatswordFlourishFx,
+  renderSpearFlourishFx,
+  renderSwordFlourishFx,
+} from '../render/flourish_fx.ts';
+import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
+import {
+  computePolearmShaftAxis,
+  computeTwoHandPommelAxis,
+  getSpearButtWorld,
+  getWeaponTipWorld,
+} from '../render/weapon_renderer.ts';
+import type { BattleSceneSnapshot, FighterRenderState } from './battle_types.ts';
+
+export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
+  const hand = fighter.frame.sockets.hand_main;
+  if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
+    return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
+  }
+  if (fighter.weaponId === 'spear') {
+    return computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
+  }
+  const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+  if (fighter.weaponId === 'sword') {
+    return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  }
+  return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+}
+
+export function renderAttackerFlourishFx(
+  compositor: DualBufferCompositor,
+  fighter: FighterRenderState,
+  snapshot: BattleSceneSnapshot,
+  ox: number,
+  oy: number,
+): boolean {
+  const elapsedMs = snapshot.victoryFlourishElapsedMs;
+  const durationMs = snapshot.victoryFlourishDurationMs;
+  const weaponId = fighter.weaponId ?? snapshot.pinnedWorldWeapon?.weaponId ?? null;
+
+  if (weaponId === 'gauntlets') {
+    const s = fighter.frame.sockets;
+    renderGauntletFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        clashCenterX: (s.hand_main.x + s.hand_off.x) * 0.5,
+        clashCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
+        leadKnuckleX: s.hand_main.x + 2 * fighter.facing,
+        leadKnuckleY: s.hand_main.y - 1,
+        facing: fighter.facing,
+        glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'greatsword') {
+    const s = fighter.frame.sockets;
+    const pinned = snapshot.pinnedWorldWeapon;
+    const bladeAnchorX = pinned ? pinned.worldX : s.hand_main.x;
+    const bladeAnchorY = pinned ? pinned.worldY + 12 : s.hand_main.y - 6;
+    renderGreatswordFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        handsCenterX: (s.hand_main.x + s.hand_off.x) * 0.5,
+        handsCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
+        bladeAnchorX,
+        bladeAnchorY,
+        facing: fighter.facing,
+        glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'spear') {
+    const hand = fighter.frame.sockets.hand_main;
+    const axis = computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing);
+    const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
+    const butt = getSpearButtWorld(hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
+    renderSpearFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        buttX: butt.x,
+        floorY: FLOOR_Y,
+        tipX: tip.x,
+        tipY: tip.y,
+        facing: fighter.facing,
+        glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId !== 'sword' && weaponId !== 'axe') return false;
+  const hand = fighter.frame.sockets.hand_main;
+  const bladeAngle = resolveFighterWeaponAngleRad(fighter);
+  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
+  const fxInput = {
+    elapsedMs,
+    durationMs,
+    tipX: tip.x,
+    tipY: tip.y,
+    guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
+    guardY: hand.y + Math.sin(bladeAngle) * 2,
+    facing: fighter.facing,
+    glintHex: '#f2c14e',
+  };
+  if (weaponId === 'axe') renderAxeFlourishFx(compositor, fxInput, ox, oy);
+  else renderSwordFlourishFx(compositor, fxInput, ox, oy);
+  return true;
+}

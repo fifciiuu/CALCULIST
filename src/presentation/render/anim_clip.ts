@@ -34,6 +34,8 @@ export interface WeaponAnimKeyframe {
   readonly headNodRad: number;
   readonly weaponPivotLocalX: number;
   readonly weaponPivotLocalY: number;
+  readonly offHandLocalX?: number | undefined;
+  readonly offHandLocalY?: number | undefined;
   readonly weaponAngleRad: number;
   readonly gripMainDist: number;
   readonly gripOffDist: number | null;
@@ -67,6 +69,8 @@ export interface SampledWeaponAnimClip {
   readonly headNodRad: number;
   readonly weaponPivotLocalX: number;
   readonly weaponPivotLocalY: number;
+  readonly offHandLocalX: number | null;
+  readonly offHandLocalY: number | null;
   readonly weaponAngleRad: number;
   readonly gripMainDist: number;
   readonly gripOffDist: number | null;
@@ -118,6 +122,8 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     headNodRad: kf.headNodRad,
     weaponPivotLocalX: kf.weaponPivotLocalX,
     weaponPivotLocalY: kf.weaponPivotLocalY,
+    offHandLocalX: kf.offHandLocalX ?? null,
+    offHandLocalY: kf.offHandLocalY ?? null,
     weaponAngleRad: kf.weaponAngleRad,
     gripMainDist: kf.gripMainDist,
     gripOffDist: kf.gripOffDist,
@@ -146,6 +152,8 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       headNodRad: 0,
       weaponPivotLocalX: 0,
       weaponPivotLocalY: -18,
+      offHandLocalX: null,
+      offHandLocalY: null,
       weaponAngleRad: 0,
       gripMainDist: 0,
       gripOffDist: null,
@@ -185,6 +193,15 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       ? lerp(a.gripOffDist, b.gripOffDist, easedU)
       : b.gripOffDist ?? a.gripOffDist;
 
+  const offHandLocalX =
+    a.offHandLocalX !== undefined && b.offHandLocalX !== undefined
+      ? lerp(a.offHandLocalX, b.offHandLocalX, easedU)
+      : (b.offHandLocalX ?? a.offHandLocalX ?? null);
+  const offHandLocalY =
+    a.offHandLocalY !== undefined && b.offHandLocalY !== undefined
+      ? lerp(a.offHandLocalY, b.offHandLocalY, easedU)
+      : (b.offHandLocalY ?? a.offHandLocalY ?? null);
+
   return {
     tMs: safeT,
     phase: rawU < 0.999 ? a.phase : b.phase,
@@ -195,6 +212,8 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     headNodRad: lerp(a.headNodRad, b.headNodRad, easedU),
     weaponPivotLocalX: lerp(a.weaponPivotLocalX, b.weaponPivotLocalX, easedU),
     weaponPivotLocalY: lerp(a.weaponPivotLocalY, b.weaponPivotLocalY, easedU),
+    offHandLocalX,
+    offHandLocalY,
     weaponAngleRad: lerp(a.weaponAngleRad, b.weaponAngleRad, easedU),
     gripMainDist: lerp(a.gripMainDist, b.gripMainDist, easedU),
     gripOffDist,

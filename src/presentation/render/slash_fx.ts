@@ -5,6 +5,10 @@ import {
   hexToAbgr,
   snapPx,
 } from './compositor.ts';
+import {
+  renderGauntletKnuckleCone,
+  renderGauntletUppercutArc,
+} from './gauntlet_fx.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 import { renderSpearThrustFx } from './thrust_fx.ts';
 
@@ -102,36 +106,6 @@ export function renderEquipGlint(
   );
 }
 
-function drawKnuckleShockCone(
-  compositor: DualBufferCompositor,
-  ox: number,
-  oy: number,
-  f: FacingDirection,
-  aim: number,
-  p: number,
-  fade: number,
-  isCrit: boolean,
-): void {
-  const dx = Math.cos(aim) * f;
-  const dy = Math.sin(aim);
-  const px = -dy;
-  const py = dx;
-  const coneLen = isCrit ? 14 : 11;
-  const halfSpread = isCrit ? 5.2 : 4.2;
-  const core = hexToAbgr('#ffffff');
-  const silver = hexToAbgr('#d5e1f0');
-  const edge = hexToAbgr('#7889a6');
-
-  const frontX = ox + dx * (coneLen * (0.75 + p * 0.25));
-  const frontY = oy + dy * (coneLen * (0.75 + p * 0.25));
-  for (let s = -halfSpread; s <= halfSpread; s += 0.65) {
-    const r = Math.abs(s) / halfSpread;
-    const col = r < 0.35 ? core : r < 0.72 ? silver : edge;
-    compositor.drawLine(ox + px * (s * 0.45), oy + py * (s * 0.45), frontX + px * s - dx * (r * 4.5), frontY + py * s - dy * (r * 4.5), col);
-  }
-  compositor.drawQuantizedGlow(ox + dx * 6, oy + dy * 6, 8, '#dce8f8', 0.42 * fade, 2);
-}
-
 export function renderMeleeSlashArc(
   compositor: DualBufferCompositor,
   arc: ActiveSlashArc,
@@ -163,7 +137,30 @@ export function renderMeleeSlashArc(
   }
 
   if (arc.style === 'gauntlet_jab') {
-    drawKnuckleShockCone(compositor, ox, oy, f, aim, p, fade, arc.isCrit);
+    renderGauntletKnuckleCone(compositor, {
+      originX: arc.originX,
+      originY: arc.originY,
+      facing: f,
+      aimElevationRad: aim,
+      progress: p,
+      isCrit: arc.isCrit,
+      offsetX,
+      offsetY,
+    });
+    return;
+  }
+
+  if (arc.style === 'gauntlet_uppercut') {
+    renderGauntletUppercutArc(compositor, {
+      originX: arc.originX,
+      originY: arc.originY,
+      facing: f,
+      aimElevationRad: aim,
+      progress: p,
+      radiusPx: arc.radiusPx,
+      offsetX,
+      offsetY,
+    });
     return;
   }
 
@@ -254,11 +251,6 @@ export function renderMeleeSlashArc(
     endA = -1.06;
     squashY = 0.82;
     bandPx = 8;
-  } else if (arc.style === 'gauntlet_uppercut') {
-    startA = 0.72;
-    endA = -1.68;
-    squashY = 1.04;
-    bandPx = 10;
   } else if (isGraze) {
     startA = -0.46;
     endA = 0.38;

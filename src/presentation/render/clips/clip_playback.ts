@@ -1,0 +1,319 @@
+import type { WeaponId } from '../../../core/combat/combat_types.ts';
+import { getWeaponById } from '../../../data/weapons.ts';
+import type { AnatomyViolation } from '../../physics/anatomy_constraints.ts';
+import { SKELETON_ANATOMY_PROFILES } from '../../physics/physics_types.ts';
+import type { SampledWeaponAnimClip } from '../anim_clip.ts';
+import { solveTwoBoneIK, solveWeaponGripHands } from '../ik_solver.ts';
+import {
+  type MeleePosePhase,
+  type MeleeWeaponId,
+  evaluateMeleeStancePose,
+} from '../melee_poses.ts';
+import { ARCHETYPE_SPECS, type SkeletonRig } from '../skeletons.ts';
+import type { WeaponPerspectiveState } from '../weapon_states.ts';
+import type { VerdictClipKey } from './clip_contracts.ts';
+
+export type ClipVerdictKind = 'Normal' | 'Crit' | 'Graze' | 'Whiff' | 'Backlash';
+
+export interface ClipPlaybackResult {
+  readonly usedClip: boolean;
+  readonly sample: SampledWeaponAnimClip | null;
+  readonly perspectiveState: WeaponPerspectiveState;
+  readonly weaponAngleRad: number;
+  readonly trailActive: boolean;
+  readonly clampedToFloor: boolean;
+  readonly violations?: readonly AnatomyViolation[] | undefined;
+  readonly activeWhipLagMs?: number | undefined;
+  readonly activeOvershootRad?: number | undefined;
+}
+
+export interface VictoryClipPlaybackResult extends ClipPlaybackResult {
+  readonly durationMs: number;
+}
+
+export interface LegacyPhaseStyle {
+  readonly perspectiveState: WeaponPerspectiveState;
+  readonly weaponAngleRad: number;
+}
+
+export function verdictToClipSlot(verdict: ClipVerdictKind): VerdictClipKey | null {
+  if (verdict === 'Normal') return 'normal';
+  if (verdict === 'Crit') return 'crit';
+  if (verdict === 'Graze') return 'graze';
+  if (verdict === 'Whiff') return 'whiff';
+  if (verdict === 'Backlash') return 'backlash';
+  return null;
+}
+
+export function defaultPerspectiveFor(weaponId: WeaponId): WeaponPerspectiveState {
+  return weaponId === 'gauntlets' ? 'fitted_gauntlet' : 'profile';
+}
+
+export function isMeleeWeapon(weaponId: WeaponId): weaponId is MeleeWeaponId {
+  return (
+    weaponId === 'sword' ||
+    weaponId === 'axe' ||
+    weaponId === 'greatsword' ||
+    weaponId === 'spear' ||
+    weaponId === 'gauntlets'
+  );
+}
+
+function rotatePointAroundShoulder(
+  rawX: number,
+  rawY: number,
+  shoulderX: number,
+  shoulderY: number,
+  angleRad: number,
+  facing: 1 | -1,
+): { readonly x: number; readonly y: number } {
+  const lx = (rawX - shoulderX) * facing;
+  const ly = rawY - shoulderY;
+  const ca = Math.cos(angleRad);
+  const sa = Math.sin(angleRad);
+  return {
+    x: shoulderX + (lx * ca - ly * sa) * facing,
+    y: shoulderY + lx * sa + ly * ca,
+  };
+}
+
+export function applySampledClipToRig(
+  rig: SkeletonRig,
+  weaponId: WeaponId,
+  sample: SampledWeaponAnimClip,
+  idleIdx: number,
+  blendMs: number,
+  aimElevationRad = 0,
+  extraPelvisSagPx = 0,
+  overshootRad = 0,
+  outViolations?: AnatomyViolation[],
+): ClipPlaybackResult {
+  const archId = rig.getArchetypeId();
+  const spec = ARCHETYPE_SPECS[archId];
+  const anatomyProfile = SKELETON_ANATOMY_PROFILES[archId];
+  const basePose = evaluateMeleeStancePose(archId, isMeleeWeapon(weaponId) ? weaponId : 'sword', idleIdx);
+  const offHandPose =
+    weaponId === 'sword' && sample.gripOffDist === null
+      ? {
+          backShoulderRad: Math.max(0.22, Math.min(1.15, 0.32 - sample.torsoLeanRad * 0.7)),
+          backElbowFlexRad: Math.max(0.95, Math.min(1.85, 1.38 + sample.torsoLeanRad * 0.55)),
+        }
+      : {};
+  rig.setIKOverride(null);
+  rig.setCustomPose(
+    {
+      ...basePose,
+      ...offHandPose,
+      rootOffsetX: sample.rootOffsetX,
+      pelvisDropPx: sample.pelvisDropPx + extraPelvisSagPx,
+      torsoLeanRad: sample.torsoLeanRad,
+      headNodRad: sample.headNodRad,
+      clothSwayBias: sample.clothSwayBias,
+    },
+    blendMs,
+  );
+
+  const solved = rig.getSolvedFrame();
+  const rootX = rig.getRootX();
+  const floorY = rig.getFloorY();
+  const facing = rig.getFacing();
+  const scaleY = spec.pelvisHeightPx / 18;
+  const aimLiftY = weaponId === 'sword' && aimElevationRad < 0 ? aimElevationRad * 8 : 0;
+  const isNeutralPhase = sample.phase === 'land' || sample.phase === 'backHop';
+  const spearAimRad =
+    weaponId === 'spear' && !isNeutralPhase
+      ? Math.max(-0.36, Math.min(0.06, aimElevationRad))
+      : 0;
+  const gauntletAimRad =
+    weaponId === 'gauntlets' && !isNeutralPhase
+      ? Math.max(-0.34, Math.min(0.08, aimElevationRad))
+      : 0;
+  const legPelvisSagY = spec.isFloating
+    ? 0
+    : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
+  const liftY = floorY - rig.getAirborneLiftPx();
+  const rawPivotX = rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing;
+  const rawPivotY = liftY + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY + aimLiftY;
+
+  let weaponPivot = { x: rawPivotX, y: rawPivotY };
+  const shoulderAimRad = weaponId === 'spear' ? spearAimRad : gauntletAimRad;
+  if (Math.abs(shoulderAimRad) > 1e-4) {
+    const shX = rootX + solved.frontArmLocal.shoulderX * facing;
+    const shY = liftY + solved.frontArmLocal.shoulderY;
+    weaponPivot = rotatePointAroundShoulder(rawPivotX, rawPivotY, shX, shY, shoulderAimRad, facing);
+  }
+
+  const targetBladeAngle =
+    (weaponId === 'sword'
+      ? sample.weaponAngleRad + aimElevationRad
+      : weaponId === 'spear'
+        ? sample.weaponAngleRad + spearAimRad
+        : weaponId === 'gauntlets'
+          ? sample.weaponAngleRad + gauntletAimRad
+          : sample.weaponAngleRad) + overshootRad;
+  const bladeLengthPx =
+    weaponId === 'sword'
+      ? 28
+      : weaponId === 'axe'
+        ? 25
+        : weaponId === 'greatsword'
+          ? 38
+          : weaponId === 'gauntlets'
+            ? 5
+            : getWeaponById(weaponId).reachPx;
+
+  const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
+  const grip = solveWeaponGripHands({
+    weaponPivot,
+    weaponAngleRad: targetBladeAngle,
+    gripMainDist: sample.gripMainDist,
+    gripOffDist: hasIndependentOffHand ? null : sample.gripOffDist,
+    handSlide: sample.handSlide,
+    facing,
+    rootX,
+    floorY,
+    frontShoulderLocal: { x: solved.frontArmLocal.shoulderX, y: solved.frontArmLocal.shoulderY },
+    backShoulderLocal: { x: solved.backArmLocal.shoulderX, y: solved.backArmLocal.shoulderY },
+    spec,
+    bladeLengthPx,
+    maxFloorY: floorY - 2,
+    allowFloorContact: sample.allowFloorContact,
+    anatomyProfile,
+    weaponId,
+    enforceWristLock: true,
+    outViolations,
+    ikOptions: {
+      allowOverheadReach: sample.allowOverheadReach,
+      allowFullExtension: sample.allowFullExtension,
+    },
+  });
+
+  let offTargetWorld = grip.offTargetWorld;
+  const combinedViolations: AnatomyViolation[] = [...grip.violations];
+  if (hasIndependentOffHand) {
+    const rawOffX = rootX + (sample.rootOffsetX + (sample.offHandLocalX ?? 0) * scaleY) * facing;
+    const rawOffY = liftY + (sample.offHandLocalY ?? -22) * scaleY + extraPelvisSagPx + legPelvisSagY;
+    let offPt = { x: rawOffX, y: rawOffY };
+    if (Math.abs(gauntletAimRad) > 1e-4) {
+      const bShX = rootX + solved.backArmLocal.shoulderX * facing;
+      const bShY = liftY + solved.backArmLocal.shoulderY;
+      offPt = rotatePointAroundShoulder(rawOffX, rawOffY, bShX, bShY, gauntletAimRad, facing);
+    }
+    const backIk = solveTwoBoneIK({
+      shoulderX: solved.backArmLocal.shoulderX,
+      shoulderY: solved.backArmLocal.shoulderY,
+      targetX: (offPt.x - rootX) * facing,
+      targetY: offPt.y - floorY,
+      upperLen: spec.upperArmLengthPx,
+      foreLen: spec.foreArmLengthPx,
+      options: {
+        allowOverheadReach: sample.allowOverheadReach,
+        allowFullExtension: sample.allowFullExtension,
+        isBackArm: true,
+        anatomyProfile,
+        weaponId,
+        outViolations,
+      },
+    });
+    for (let i = 0; i < backIk.violations.length; i += 1) {
+      const v = backIk.violations[i];
+      if (v) combinedViolations.push(v);
+    }
+    offTargetWorld = offPt;
+  }
+
+  rig.setIKOverride({
+    weaponId,
+    handMain: {
+      worldX: grip.mainTargetWorld.x,
+      worldY: grip.mainTargetWorld.y,
+      allowOverheadReach: sample.allowOverheadReach,
+      allowFullExtension: sample.allowFullExtension,
+    },
+    handOff: offTargetWorld
+      ? {
+          worldX: offTargetWorld.x,
+          worldY: offTargetWorld.y,
+          allowOverheadReach: sample.allowOverheadReach,
+          allowFullExtension: sample.allowFullExtension,
+        }
+      : null,
+  });
+
+  let resolvedAngleRad = grip.weaponAngleRad;
+  if (weaponId === 'sword') {
+    const solvedHand = rig.getSockets().hand_main;
+    const localHandAngle = facing === 1 ? solvedHand.angleRad : Math.PI - solvedHand.angleRad;
+    resolvedAngleRad = grip.weaponAngleRad - (localHandAngle - 0.55) - aimElevationRad;
+  }
+
+  return {
+    usedClip: true,
+    sample,
+    perspectiveState: sample.perspectiveState,
+    weaponAngleRad: resolvedAngleRad,
+    trailActive: sample.trailActive,
+    clampedToFloor: grip.clampedToFloor,
+    violations: combinedViolations,
+    activeOvershootRad: overshootRad,
+  };
+}
+
+export function resolveLegacyPhaseStyle(
+  weaponId: MeleeWeaponId,
+  verdict: ClipVerdictKind,
+  phase: MeleePosePhase,
+  hitIndex: number,
+  phaseProgress = 1,
+): LegacyPhaseStyle {
+  const isTwoHandLocked = weaponId === 'spear' || weaponId === 'greatsword' || weaponId === 'axe';
+  if (phase === 'windup') {
+    return {
+      perspectiveState: defaultPerspectiveFor(weaponId),
+      weaponAngleRad: isTwoHandLocked ? 0 : -0.78 * phaseProgress,
+    };
+  }
+  if (phase === 'dash') {
+    return {
+      perspectiveState: defaultPerspectiveFor(weaponId),
+      weaponAngleRad: isTwoHandLocked ? 0 : -0.62,
+    };
+  }
+  if (phase === 'whiff') {
+    const persp: WeaponPerspectiveState = weaponId === 'sword' ? 'horizontal_forehand' : defaultPerspectiveFor(weaponId);
+    return { perspectiveState: persp, weaponAngleRad: 0.65 };
+  }
+  if (phase === 'glint') {
+    const persp: WeaponPerspectiveState =
+      weaponId === 'greatsword' || weaponId === 'axe' ? 'overhead_hoist' : defaultPerspectiveFor(weaponId);
+    return { perspectiveState: persp, weaponAngleRad: weaponId === 'sword' ? -0.82 : 0 };
+  }
+  if (phase === 'backlash') {
+    return { perspectiveState: defaultPerspectiveFor(weaponId), weaponAngleRad: -0.95 };
+  }
+  if (phase === 'strike' || phase === 'graze') {
+    const persp: WeaponPerspectiveState =
+      weaponId === 'gauntlets'
+        ? 'fitted_gauntlet'
+        : weaponId === 'spear'
+          ? 'thrust_lunge'
+          : weaponId === 'sword'
+            ? verdict === 'Crit' && hitIndex === 1
+              ? 'horizontal_backhand'
+              : 'horizontal_forehand'
+            : weaponId === 'greatsword' && verdict === 'Normal'
+              ? 'horizontal_forehand'
+              : 'profile';
+    const angle = isTwoHandLocked
+      ? 0
+      : weaponId === 'gauntlets'
+        ? verdict === 'Crit' && hitIndex === 3
+          ? -0.9
+          : 0
+        : weaponId === 'sword' && verdict === 'Crit' && hitIndex === 1
+          ? -0.35
+          : 0.62;
+    return { perspectiveState: persp, weaponAngleRad: angle };
+  }
+  return { perspectiveState: defaultPerspectiveFor(weaponId), weaponAngleRad: 0 };
+}

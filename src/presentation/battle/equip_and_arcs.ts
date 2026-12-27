@@ -8,7 +8,6 @@ import {
 } from '../physics/anatomy_constraints.ts';
 import type { FlinchHitWeight } from '../physics/footwork_solver.ts';
 import {
-  computeLandingKineticEnergy,
   computeTotalMassKg,
 } from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
@@ -33,7 +32,7 @@ import type {
 import {
   type FlinchTracker,
   type VerticalLaunchTracker,
-  getLaunchProfile,
+  solveGauntletVerticalLaunchParams,
 } from './choreographer_fx.ts';
 import {
   type ActiveSlashEntry,
@@ -280,7 +279,8 @@ export function stepBladeLockedSlashEntries(
       arc.originY = defSockets.head.y + 6;
     }
     const snapSpearEarly = arc.anchorMode === 'spear_tip' && !clipTrailActive && arc.ageMs > 0;
-    if (arc.ageMs >= arc.maxLifeMs || snapSpearEarly) {
+    const snapGauntletEarly = arc.style === 'gauntlet_jab' && !clipTrailActive && arc.ageMs >= 42;
+    if (arc.ageMs >= arc.maxLifeMs || snapSpearEarly || snapGauntletEarly) {
       slashArcs.splice(i, 1);
       if (arc.style !== 'whiff_air') spawnBladeDissolveSparks(pools, rng, arc.originX, arc.originY, arc.isCrit);
     }
@@ -331,11 +331,11 @@ export function resolveFinisherGlintAnchor(
     const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'profile');
     return { x: tip.x, y: tip.y };
   }
-  const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
-  return {
-    x: anchor.x + (weaponId === 'gauntlets' ? 2 : 8),
-    y: anchor.y - 2,
-  };
+  if (weaponId === 'gauntlets') {
+    const f = attackerRig.getFacing();
+    return { x: sockets.hand_main.x + 2 * f, y: sockets.hand_main.y - 1 };
+  }
+  return { x: sockets.hand_main.x + 8, y: sockets.hand_main.y - 2 };
 }
 
 export function resolveFlinchHitWeight(
@@ -373,16 +373,16 @@ export function applyDefenderHitReaction(
   const defMassKg = computeTotalMassKg(defArch, 'medium', defenderWeapon ?? undefined);
 
   if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex === 3) {
-    const profile = getLaunchProfile(defArch);
-    const impactVy = Math.sqrt(2 * 680 * 1.35 * Math.max(1, profile.peakHeightPx));
+    const airParams = solveGauntletVerticalLaunchParams(defArch, defMassKg);
     flinch.remainingMs = 0;
     flinch.basePose = null;
     launch.active = true;
     launch.phase = 'air';
     launch.elapsedMs = 0;
-    launch.airDurationMs = profile.airDurationMs;
-    launch.peakHeightPx = profile.peakHeightPx;
-    launch.landingEk = computeLandingKineticEnergy(defMassKg, impactVy);
+    launch.airborneParams = airParams;
+    launch.airDurationMs = Math.max(120, airParams.totalDurationMs);
+    launch.peakHeightPx = airParams.peakHeightPx;
+    launch.landingEk = airParams.landingEk;
     launch.postReturnWaitMs = 0;
     launch.standUpDurationMs = 185;
     launch.lethal = triggerLethalNow;

@@ -48,7 +48,6 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
 export function computeHitHeightOffsetY(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
   if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
   if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
-  if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex < 3) return hitIndex === 1 ? 4 : -9;
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
   return 0;
 }
@@ -297,7 +296,7 @@ export function emitHitFeedbackFx(
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );
-  if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear') && verdict === 'Graze') {
+  if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets') && verdict === 'Graze') {
     for (let s = 0; s < 4; s += 1) {
       pools.spawnCombatFx({
         priority: POOL_PRIORITY.NORMAL,

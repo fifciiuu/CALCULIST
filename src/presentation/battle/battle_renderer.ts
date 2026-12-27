@@ -7,13 +7,9 @@ import {
   snapPx,
 } from '../render/compositor.ts';
 import {
-  renderAxeFlourishFx,
   renderControlledFinisherGlint,
   renderCrackingWardPane,
   renderFloorBurialEntrySlit,
-  renderGreatswordFlourishFx,
-  renderSpearFlourishFx,
-  renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
 import {
   isPerspectiveSlashStyle,
@@ -34,10 +30,6 @@ import {
   renderSolvedSkeleton,
 } from '../render/skeletons.ts';
 import {
-  computePolearmShaftAxis,
-  computeTwoHandPommelAxis,
-  getSpearButtWorld,
-  getWeaponTipWorld,
   renderDroppedMeleeWeapon,
   renderEquipGlint,
   renderMeleeSlashArc,
@@ -49,6 +41,10 @@ import type {
   BattleSceneSnapshot,
   FighterRenderState,
 } from './battle_types.ts';
+import {
+  renderAttackerFlourishFx,
+  resolveFighterWeaponAngleRad,
+} from './flourish_overlay.ts';
 import {
   type BattleCameraSnapshot,
   CAMERA_PARALLAX_FAR,
@@ -188,21 +184,6 @@ function drawCombatFxParticle(
   }
 }
 
-function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
-  const hand = fighter.frame.sockets.hand_main;
-  if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
-    return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
-  }
-  if (fighter.weaponId === 'spear') {
-    return computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
-  }
-  const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
-  if (fighter.weaponId === 'sword') {
-    return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
-  }
-  return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
-}
-
 function drawFighterBody(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
@@ -314,64 +295,6 @@ function emitFighterAdditiveGlow(
     compositor.drawQuantizedGlow(sockets.torso.x + fighter.facing * 2 + ox, sockets.torso.y - 2 + oy, 15, pal.coreGlowHex, 0.55, 3);
     compositor.drawQuantizedGlow(sockets.head.x + ox, sockets.head.y - 3 + oy, 13, pal.eyeGlowHex, 0.38, 2);
   }
-}
-
-function renderAttackerFlourishFx(
-  compositor: DualBufferCompositor,
-  fighter: FighterRenderState,
-  snapshot: BattleSceneSnapshot,
-  ox: number,
-  oy: number,
-): void {
-  const elapsedMs = snapshot.victoryFlourishElapsedMs;
-  const durationMs = snapshot.victoryFlourishDurationMs;
-  const weaponId = fighter.weaponId ?? snapshot.pinnedWorldWeapon?.weaponId ?? null;
-  if (weaponId === 'greatsword') {
-    const s = fighter.frame.sockets;
-    const pinned = snapshot.pinnedWorldWeapon;
-    const bladeAnchorX = pinned ? pinned.worldX : s.hand_main.x;
-    const bladeAnchorY = pinned ? pinned.worldY + 12 : s.hand_main.y - 6;
-    renderGreatswordFlourishFx(
-      compositor,
-      {
-        elapsedMs,
-        durationMs,
-        handsCenterX: (s.hand_main.x + s.hand_off.x) * 0.5,
-        handsCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
-        bladeAnchorX,
-        bladeAnchorY,
-        facing: fighter.facing,
-        glintHex: '#f2c14e',
-      },
-      ox,
-      oy,
-    );
-    return;
-  }
-  if (weaponId === 'spear') {
-    const hand = fighter.frame.sockets.hand_main;
-    const axis = computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing);
-    const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
-    const butt = getSpearButtWorld(hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
-    renderSpearFlourishFx(compositor, { elapsedMs, durationMs, buttX: butt.x, floorY: FLOOR_Y, tipX: tip.x, tipY: tip.y, facing: fighter.facing, glintHex: '#f2c14e' }, ox, oy);
-    return;
-  }
-  if (weaponId !== 'sword' && weaponId !== 'axe') return;
-  const hand = fighter.frame.sockets.hand_main;
-  const bladeAngle = resolveFighterWeaponAngleRad(fighter);
-  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
-  const fxInput = {
-    elapsedMs,
-    durationMs,
-    tipX: tip.x,
-    tipY: tip.y,
-    guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
-    guardY: hand.y + Math.sin(bladeAngle) * 2,
-    facing: fighter.facing,
-    glintHex: '#f2c14e',
-  };
-  if (weaponId === 'axe') renderAxeFlourishFx(compositor, fxInput, ox, oy);
-  else renderSwordFlourishFx(compositor, fxInput, ox, oy);
 }
 
 export function renderBattleScene(
@@ -517,10 +440,10 @@ export function renderBattleScene(
       compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
-  const flourishWeapon = attacker.weaponId ?? pinned?.weaponId ?? null;
-  if (snapshot.victoryFlourishRunning && (flourishWeapon === 'sword' || flourishWeapon === 'axe' || flourishWeapon === 'greatsword' || flourishWeapon === 'spear')) {
+  const drewCustomFlourish =
+    snapshot.victoryFlourishRunning &&
     renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
-  } else if (snapshot.activeGlint) {
+  if (!drewCustomFlourish && snapshot.activeGlint) {
     renderControlledFinisherGlint(
       compositor,
       snapshot.activeGlint.x,

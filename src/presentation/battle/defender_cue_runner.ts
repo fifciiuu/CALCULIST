@@ -13,6 +13,7 @@ import {
 import type { DefenderCue } from '../physics/physics_types.ts';
 import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
+import { spawnAnvilDropDustPlume } from '../render/gauntlet_fx.ts';
 import {
   type MeleeWeaponId,
   evaluateMeleeStancePose,
@@ -150,6 +151,23 @@ function buildCuePose(
   let backSh = basePose.backShoulderRad;
   let backEl = basePose.backElbowFlexRad;
 
+  if (cue.kind === 'air_flail_catch') {
+    const flailWave = Math.sin(sample.normalizedT * Math.PI * 4) * 0.3;
+    return {
+      ...basePose,
+      rootOffsetX: localX * 0.3,
+      pelvisDropPx: 0,
+      hoverOffsetPx: isFloating ? basePose.hoverOffsetPx : 0,
+      torsoLeanRad: -0.22 + sample.torsoPitchRad * 0.45,
+      headNodRad: -0.26,
+      frontShoulderRad: 1.88 + flailWave,
+      frontElbowFlexRad: 0.52,
+      backShoulderRad: 1.72 - flailWave,
+      backElbowFlexRad: 0.58,
+      clothSwayBias: 2.2,
+    };
+  }
+
   if (cue.kind === 'failed_sidestep') {
     if (sample.archetypeAdapter === 'hover_ward_pane') {
       frontSh = 0.42;
@@ -220,13 +238,17 @@ function buildCuePose(
           : 4.0
       : 0;
 
+  const isHighShellBodyBreak =
+    cue.kind === 'desperate_guard_break' && cue.targetSocket === 'overhead' && sample.guardBroken;
+  const breakDrop = isHighShellBodyBreak && !isFloating ? 3.0 : 0;
+
   return {
     ...basePose,
     rootOffsetX: localX,
-    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + sample.kneeSinkPx,
+    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + sample.kneeSinkPx,
     hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
-    torsoLeanRad: sample.torsoPitchRad,
-    headNodRad: sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
+    torsoLeanRad: isHighShellBodyBreak ? 0.34 : sample.torsoPitchRad,
+    headNodRad: isHighShellBodyBreak ? 0.24 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
     backShoulderRad: backSh,
@@ -467,7 +489,7 @@ export interface DefenderLifecycleInput {
   readonly collapse: TragicCollapseTracker;
   readonly dodgeGhosts: DodgeGhostState[];
   readonly onCameraShake: (ampPx: number, durationMs: number) => void;
-  readonly onStartCollapse: () => void;
+  readonly onStartCollapse: (groundedFlat?: boolean) => void;
 }
 
 export function triggerDefenderFinisherPostEffect(
@@ -501,14 +523,20 @@ export function triggerDefenderFinisherPostEffect(
 
 export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const act = input.liveAction;
-  const blocked = input.collapse.active || input.launch.active || input.dodge.active;
+  const hardBlocked = input.collapse.active || input.dodge.active;
+  const blocked = hardBlocked || input.launch.active;
   let cueActive = false;
 
-  if (act && act.clipSlot !== null && act.request.forceDodge !== true && !blocked) {
+  if (act && act.clipSlot !== null && act.request.forceDodge !== true && !hardBlocked) {
     const activeClip = input.clipRegistry.getClip(act.request.weaponId, act.clipSlot);
+    const cues = input.launch.active
+      ? input.launch.phase === 'air'
+        ? activeClip?.defenderCues?.filter((c) => c.kind === 'air_flail_catch')
+        : undefined
+      : activeClip?.defenderCues;
     cueActive = stepActiveDefenderCues(
       input.cueTracker,
-      activeClip?.defenderCues,
+      cues,
       act.elapsedMs,
       input.simDtMs,
       input.defenderRig,
@@ -525,6 +553,8 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
 
   const onGroundDust = (x: number, count: number, colorHex: string): void =>
     spawnGroundDustFx(input.pools, input.rng, x, FLOOR_Y, count, colorHex);
+  const onAnvilDust = (x: number, landingEk: number): void =>
+    spawnAnvilDropDustPlume(input.pools, input.rng, x, FLOOR_Y, landingEk);
   const heroReturned = act === null || act.heroReturnedHome;
 
   const pancakeActive =
@@ -554,7 +584,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
         )
       : false;
 
-  if (!cueActive && !pancakeActive && !crushActive) {
+  if ((!cueActive || input.launch.active) && !pancakeActive && !crushActive) {
     stepDefenderReactionState(
       {
         rig: input.defenderRig,
@@ -569,6 +599,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
         collapse: input.collapse,
         dodgeGhosts: input.dodgeGhosts,
         onGroundDust,
+        onAnvilDust,
         onCameraShake: input.onCameraShake,
         onStartCollapse: input.onStartCollapse,
       },

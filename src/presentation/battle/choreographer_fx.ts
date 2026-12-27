@@ -8,10 +8,22 @@ import {
   sampleFlinchFootwork,
 } from '../physics/footwork_solver.ts';
 import {
+  type AirborneParams,
+  type AirborneSample,
   computeLandingFeedback,
   computeLandingKineticEnergy,
   computeTotalMassKg,
+  sampleAirborneTrajectory,
+  solveAirborneParams,
 } from '../physics/kinematics_solver.ts';
+import {
+  APEX_STALL_GRAVITY_SCALE,
+  APEX_STALL_VELOCITY_PX_S,
+  FORCE_TIER_BETA,
+  HEROIC_GRAVITY_PX_S2,
+  LAUNCH_MASS_EXPONENT,
+  REFERENCE_MASS_KG,
+} from '../physics/physics_types.ts';
 import type { WeaponClipRegistrySlot } from '../render/clips/clip_registry.ts';
 import { snapPx } from '../render/compositor.ts';
 import {
@@ -99,6 +111,8 @@ export interface VerticalLaunchTracker {
   postReturnWaitMs: number;
   standUpDurationMs: number;
   lethal: boolean;
+  airborneParams: AirborneParams | null;
+  readonly airborneScratch: AirborneSample;
 }
 
 export function createHitFlashTracker(): HitFlashTracker {
@@ -133,11 +147,21 @@ export function createVerticalLaunchTracker(): VerticalLaunchTracker {
     phase: 'air',
     elapsedMs: 0,
     airDurationMs: 480,
-    peakHeightPx: 48,
+    peakHeightPx: 18,
     landingEk: 0,
     postReturnWaitMs: 0,
     standUpDurationMs: 180,
     lethal: false,
+    airborneParams: null,
+    airborneScratch: {
+      offsetY: 0,
+      vy: 0,
+      phase: 'landed',
+      bodyPitchRad: 0,
+      impactVelocityPxS: 0,
+      landingEk: 0,
+      totalDurationMs: 0,
+    },
   };
 }
 
@@ -268,10 +292,29 @@ export function getHopHeightForArchetype(archetypeId: SkeletonArchetypeId): numb
 export function getLaunchProfile(
   archetypeId: SkeletonArchetypeId,
 ): { readonly peakHeightPx: number; readonly airDurationMs: number } {
-  if (archetypeId === 'ColossalPinnacle') return { peakHeightPx: 9, airDurationMs: 310 };
-  if (archetypeId === 'HeavyBrute') return { peakHeightPx: 26, airDurationMs: 400 };
-  if (archetypeId === 'ClockworkConstruct') return { peakHeightPx: 38, airDurationMs: 460 };
-  return { peakHeightPx: 48, airDurationMs: 520 };
+  if (archetypeId === 'ColossalPinnacle') return { peakHeightPx: 4, airDurationMs: 250 };
+  if (archetypeId === 'HeavyBrute') return { peakHeightPx: 11, airDurationMs: 390 };
+  return { peakHeightPx: 18, airDurationMs: 510 };
+}
+
+export function solveGauntletVerticalLaunchParams(
+  archetypeId: SkeletonArchetypeId,
+  totalMassKg: number,
+): AirborneParams {
+  const targetPeak = getLaunchProfile(archetypeId).peakHeightPx;
+  const gAscent = HEROIC_GRAVITY_PX_S2;
+  const gApexUp = APEX_STALL_GRAVITY_SCALE * gAscent;
+  const hApex = (APEX_STALL_VELOCITY_PX_S * APEX_STALL_VELOCITY_PX_S) / (2 * gApexUp);
+  const vy0Mag =
+    targetPeak > hApex
+      ? Math.sqrt(
+          APEX_STALL_VELOCITY_PX_S * APEX_STALL_VELOCITY_PX_S + 2 * gAscent * (targetPeak - hApex),
+        )
+      : Math.sqrt(2 * gApexUp * Math.max(0.5, targetPeak));
+  const liftImpulsePxS =
+    (vy0Mag * Math.pow(Math.max(1, totalMassKg) / REFERENCE_MASS_KG, LAUNCH_MASS_EXPONENT)) /
+    FORCE_TIER_BETA.crit;
+  return solveAirborneParams({ totalMassKg, liftImpulsePxS, tier: 'crit' });
 }
 
 export function resolveHitFlashHex(tracker: HitFlashTracker): string | null {
@@ -384,8 +427,9 @@ export interface DefenderReactionContext {
   readonly collapse: TragicCollapseTracker;
   readonly dodgeGhosts: DodgeGhostState[];
   readonly onGroundDust: (x: number, count: number, colorHex: string) => void;
+  readonly onAnvilDust?: ((x: number, landingEk: number) => void) | undefined;
   readonly onCameraShake: (ampPx: number, durationMs: number) => void;
-  readonly onStartCollapse: () => void;
+  readonly onStartCollapse: (groundedFlat?: boolean) => void;
 }
 
 export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: number): void {
@@ -411,31 +455,46 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
     rig.setRootX(homeX);
     const arch = rig.getArchetypeId();
     if (launch.phase === 'air') {
-      const u = Math.min(1, launch.elapsedMs / launch.airDurationMs);
-      rig.setAirborneLiftPx(4 * u * (1 - u) * launch.peakHeightPx);
-      if (u < 0.18) {
-        rig.setLegOverride({ phase: 'toe_off', phaseProgress: u / 0.18 });
-      } else if (u < 0.72) {
-        rig.setLegOverride({ phase: 'air_tuck', phaseProgress: (u - 0.18) / 0.54 });
-      } else {
-        rig.setLegOverride({ phase: 'landing_reach', phaseProgress: (u - 0.72) / 0.28 });
-      }
-      if (u >= 1) {
-        rig.setAirborneLiftPx(0);
-        const feedback = computeLandingFeedback(launch.landingEk);
-        ctx.onGroundDust(homeX, Math.max(8, snapPx(8 + feedback.dustIntensity * 6)), '#c6d4e1');
-        ctx.onCameraShake(Math.max(2, feedback.cameraThudPx), 100);
-        if (launch.lethal) {
-          launch.active = false;
-          rig.setLegOverride(null);
-          ctx.onStartCollapse();
-          return;
+      const airSample = launch.airborneParams
+        ? sampleAirborneTrajectory(launch.airborneParams, launch.elapsedMs, launch.airborneScratch)
+        : null;
+      const u = Math.min(1, launch.elapsedMs / Math.max(1, launch.airDurationMs));
+      const liftPx = airSample ? Math.max(0, -airSample.offsetY) : 4 * u * (1 - u) * launch.peakHeightPx;
+      rig.setAirborneLiftPx(liftPx);
+      const landed = airSample ? airSample.phase === 'landed' : u >= 1;
+      if (!landed) {
+        if (airSample) {
+          if (airSample.phase === 'ascent') {
+            rig.setLegOverride({ phase: 'toe_off', phaseProgress: Math.min(1, u / 0.35) });
+          } else if (airSample.phase === 'apex') {
+            rig.setLegOverride({ phase: 'air_tuck', phaseProgress: Math.min(1, Math.max(0, (u - 0.2) / 0.5)) });
+          } else {
+            rig.setLegOverride({ phase: 'landing_reach', phaseProgress: Math.min(1, Math.max(0, (u - 0.65) / 0.35)) });
+          }
+        } else if (u < 0.18) {
+          rig.setLegOverride({ phase: 'toe_off', phaseProgress: u / 0.18 });
+        } else if (u < 0.72) {
+          rig.setLegOverride({ phase: 'air_tuck', phaseProgress: (u - 0.18) / 0.54 });
+        } else {
+          rig.setLegOverride({ phase: 'landing_reach', phaseProgress: (u - 0.72) / 0.28 });
         }
-        launch.phase = 'landing_compress';
-        launch.elapsedMs = 0;
-        launch.postReturnWaitMs = 0;
-        rig.setLegOverride({ phase: 'landing_compress', phaseProgress: 0, landingEk: launch.landingEk });
+        return;
       }
+      rig.setAirborneLiftPx(0);
+      const feedback = computeLandingFeedback(launch.landingEk);
+      if (ctx.onAnvilDust) ctx.onAnvilDust(homeX, launch.landingEk);
+      else ctx.onGroundDust(homeX, Math.max(8, snapPx(8 + feedback.dustIntensity * 6)), '#c6d4e1');
+      ctx.onCameraShake(Math.max(2, feedback.cameraThudPx), 100);
+      if (launch.lethal) {
+        launch.active = false;
+        rig.setLegOverride(null);
+        ctx.onStartCollapse(true);
+        return;
+      }
+      launch.phase = 'landing_compress';
+      launch.elapsedMs = 0;
+      launch.postReturnWaitMs = 0;
+      rig.setLegOverride({ phase: 'landing_compress', phaseProgress: 0, landingEk: launch.landingEk });
       return;
     }
     if (launch.phase === 'landing_compress') {

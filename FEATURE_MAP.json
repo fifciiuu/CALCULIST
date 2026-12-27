@@ -224,10 +224,12 @@
         "src/presentation/render/ik_solver.ts",
         "src/presentation/render/anim_clip.ts",
         "src/presentation/render/clips/clip_contracts.ts",
+        "src/presentation/render/clips/clip_playback.ts",
         "src/presentation/render/clips/sword_clips.ts",
         "src/presentation/render/clips/axe_clips.ts",
         "src/presentation/render/clips/greatsword_clips.ts",
         "src/presentation/render/clips/spear_clips.ts",
+        "src/presentation/render/clips/gauntlets_clips.ts",
         "src/presentation/render/clips/clip_registry.ts",
         "src/presentation/render/skeleton_poses.ts",
         "src/presentation/render/skeleton_painter.ts",
@@ -237,6 +239,7 @@
         "src/presentation/render/weapon_states.ts",
         "src/presentation/render/slash_fx.ts",
         "src/presentation/render/thrust_fx.ts",
+        "src/presentation/render/gauntlet_fx.ts",
         "src/presentation/render/perspective_slash.ts",
         "src/presentation/render/flourish_fx.ts",
         "src/presentation/render/weapon_renderer.ts",
@@ -260,10 +263,11 @@
         "tests/pass2b_m1b_sword.test.ts",
         "tests/pass2b_m2_axe.test.ts",
         "tests/pass2b_m3_greatsword.test.ts",
-        "tests/pass2b_m4_spear.test.ts"
+        "tests/pass2b_m4_spear.test.ts",
+        "tests/pass2b_m5_gauntlets.test.ts"
       ],
-      "status": "implemented_pass_2b_m4",
-      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword, Axe, Greatsword with allowFloorBurial y <= ARENA_FLOOR_Y scissor clip & detached pinnedWorldWeapon upright rendering, Spear 2D polearm grip rail with hand_off sliding lead guide & Update 1.1 optional offhandProp socket seam), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), Sword/Axe/Greatsword/Spear 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_m5",
+      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword, Axe, Greatsword with allowFloorBurial y <= ARENA_FLOOR_Y scissor clip & detached pinnedWorldWeapon upright rendering, Spear 2D polearm grip rail with hand_off sliding lead guide & Update 1.1 optional offhandProp socket seam, Gauntlets independent dual-hand IK with 0.05 rad Humanoid elbow unlock & lead/rear bracer depth contrast), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), forged iron-umber vs HERO_OVERDRIVE knuckle shock-cones, rising uppercut arc, 12-spark #08070d-backed chest knuckle-slam & two-layer anvil-drop dust plume (`gauntlet_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), Sword/Axe/Greatsword/Spear/Gauntlets 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -315,6 +319,7 @@
         "src/presentation/battle/snapshot_builder.ts",
         "src/presentation/battle/equip_and_arcs.ts",
         "src/presentation/battle/choreographer.ts",
+        "src/presentation/battle/flourish_overlay.ts",
         "src/presentation/battle/battle_renderer.ts"
       ],
       "tests": [
@@ -325,9 +330,10 @@
         "tests/pass2b_m1b_sword.test.ts",
         "tests/pass2b_m2_axe.test.ts",
         "tests/pass2b_m3_greatsword.test.ts",
-        "tests/pass2b_m4_spear.test.ts"
+        "tests/pass2b_m4_spear.test.ts",
+        "tests/pass2b_m5_gauntlets.test.ts"
       ],
-      "status": "implemented_pass_2b_m4"
+      "status": "implemented_pass_2b_m5"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

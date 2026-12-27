@@ -333,7 +333,7 @@ export class BattleChoreographer {
       flinch: this.defenderFlinch, launch: this.defenderLaunch, dodge: this.defenderDodge,
       collapse: this.defenderCollapse, dodgeGhosts: this.defenderDodgeGhosts,
       onCameraShake: (amp, dur) => this.camera.triggerShake(amp, dur),
-      onStartCollapse: () => this.startDefenderCollapse(),
+      onStartCollapse: (groundedFlat) => this.startDefenderCollapse(groundedFlat),
     });
 
     this.attackerRig.step(simDt, tick.simTimeMs);
@@ -627,9 +627,9 @@ export class BattleChoreographer {
     this.triggeredGates.push({ hitIndex, scriptHitT: hit.t, firedAtActionMs: act.elapsedMs, freezeMs, shakePx, impactFlash: false, damage, dodged: false, lethal: triggerLethalNow });
   }
 
-  private startDefenderCollapse(): void {
+  private startDefenderCollapse(groundedFlat = false): void {
     const prevActive = this.defenderCollapse.active;
-    this.defenderDroppedWeapon = beginTragicCollapse(this.defenderCollapse, this.defenderRig, this.defenderWeapon, this.defenderDroppedWeapon);
+    this.defenderDroppedWeapon = beginTragicCollapse(this.defenderCollapse, this.defenderRig, this.defenderWeapon, this.defenderDroppedWeapon, groundedFlat);
     if (!prevActive) spawnGroundDustFx(this.pools, this.rng, this.defenderHomeX, FLOOR_Y, 8, '#9b93a8');
   }
 }

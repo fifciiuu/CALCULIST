@@ -411,11 +411,21 @@ export function beginTragicCollapse(
   rig: SkeletonRig,
   defenderWeapon: MeleeWeaponId | null,
   currentDropped: DroppedWeaponState | null,
+  startGroundedFlat = false,
 ): DroppedWeaponState | null {
   if (collapse.active) return currentDropped;
   collapse.active = true;
-  collapse.elapsedMs = 0;
-  collapse.beat = 'reel';
+  if (startGroundedFlat) {
+    collapse.elapsedMs = DEATH_REEL_MS + DEATH_KNEE_DROP_MS + DEATH_SLUMP_HANG_MS;
+    collapse.beat = 'flat';
+    collapse.kneelDustFired = true;
+    collapse.lastPoseBeat = 'flat';
+    rig.setCollapseProgress(0.82);
+    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', 0), 35);
+  } else {
+    collapse.elapsedMs = 0;
+    collapse.beat = 'reel';
+  }
   if (defenderWeapon && !currentDropped) {
     const hand = rig.getSockets().hand_main;
     return {
