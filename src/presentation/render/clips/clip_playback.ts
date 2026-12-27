@@ -140,6 +140,10 @@ export function applySampledClipToRig(
     weaponId === 'bow' && !isNeutralPhase
       ? Math.max(-0.46, Math.min(0.24, aimElevationRad))
       : 0;
+  const daggersAimRad =
+    weaponId === 'throwing_daggers' && !isNeutralPhase
+      ? Math.max(-0.48, Math.min(0.22, aimElevationRad))
+      : 0;
   const legPelvisSagY = spec.isFloating
     ? 0
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
@@ -157,7 +161,9 @@ export function applySampledClipToRig(
           ? wandAimRad
           : weaponId === 'tome'
             ? tomeAimRad
-            : bowAimRad;
+            : weaponId === 'bow'
+              ? bowAimRad
+              : daggersAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -177,7 +183,9 @@ export function applySampledClipToRig(
               ? sample.weaponAngleRad + tomeAimRad
               : weaponId === 'bow'
                 ? sample.weaponAngleRad + bowAimRad
-                : sample.weaponAngleRad) + overshootRad;
+                : weaponId === 'throwing_daggers'
+                  ? sample.weaponAngleRad + daggersAimRad
+                  : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 28
@@ -193,7 +201,9 @@ export function applySampledClipToRig(
                 ? 12
                 : weaponId === 'bow'
                   ? 15
-                  : getWeaponById(weaponId).reachPx;
+                  : weaponId === 'throwing_daggers'
+                    ? 11
+                    : getWeaponById(weaponId).reachPx;
 
   const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
   const grip = solveWeaponGripHands({
@@ -232,9 +242,11 @@ export function applySampledClipToRig(
         ? gauntletAimRad
         : weaponId === 'bow'
           ? bowAimRad
-          : weaponId === 'wand' && Math.hypot(rawOffX - rawPivotX, rawOffY - rawPivotY) <= 6.5
-            ? wandAimRad
-            : 0;
+          : weaponId === 'throwing_daggers'
+            ? daggersAimRad
+            : weaponId === 'wand' && Math.hypot(rawOffX - rawPivotX, rawOffY - rawPivotY) <= 6.5
+              ? wandAimRad
+              : 0;
     if (Math.abs(offAimRad) > 1e-4) {
       const shRef = weaponId === 'wand' ? solved.frontArmLocal : solved.backArmLocal;
       const bShX = rootX + shRef.shoulderX * facing;

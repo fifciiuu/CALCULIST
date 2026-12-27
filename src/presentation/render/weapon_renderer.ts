@@ -10,6 +10,7 @@ import {
   renderRangedWeapon,
 } from './ranged_renderer.ts';
 import type { BowWeaponVisual } from './bow_fx.ts';
+import type { DaggersWeaponVisual } from './daggers_fx.ts';
 import type { TomeGrimoireVisual } from './tome_fx.ts';
 import type {
   FacingDirection,
@@ -137,6 +138,7 @@ export interface MeleeWeaponRenderOptions {
   readonly isCritOverdrive?: boolean | undefined;
   readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
   readonly bowState?: BowWeaponVisual | null | undefined;
+  readonly daggersState?: DaggersWeaponVisual | null | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -288,6 +290,7 @@ export function renderMeleeWeapon(
       isCritOverdrive: options.isCritOverdrive,
       tomeGrimoire: options.tomeGrimoire,
       bowState: options.bowState,
+      daggersState: options.daggersState,
     });
     return;
   }

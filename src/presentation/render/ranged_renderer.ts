@@ -10,6 +10,12 @@ import {
   renderBowWeapon,
 } from './bow_fx.ts';
 import {
+  type DaggersSceneSnapshot,
+  type DaggersWeaponVisual,
+  renderDaggersBattleLayer,
+  renderDaggersWeapon,
+} from './daggers_fx.ts';
+import {
   TOME_BASE_PALETTE, type TomeGrimoireVisual, type TomeSceneSnapshot,
   renderTomeBattleLayer, renderTomeWeapon,
 } from './tome_fx.ts';
@@ -86,6 +92,7 @@ export interface RangedSceneSnapshot {
   readonly tipSmoke: RangedTipSmokeVisual | null;
   readonly tome?: TomeSceneSnapshot | null | undefined;
   readonly bow?: BowSceneSnapshot | null | undefined;
+  readonly daggers?: DaggersSceneSnapshot | null | undefined;
 }
 export interface RangedWeaponRenderOptions {
   readonly weaponId: RangedWeaponId; readonly sockets: SkeletonSockets;
@@ -101,6 +108,7 @@ export interface RangedWeaponRenderOptions {
   readonly tipEmberIntensity?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
   readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
   readonly bowState?: BowWeaponVisual | null | undefined;
+  readonly daggersState?: DaggersWeaponVisual | null | undefined;
 }
 export interface WandFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -168,6 +176,16 @@ export function rasterizeWandState(
 }
 
 export function renderRangedWeapon(compositor: DualBufferCompositor, options: RangedWeaponRenderOptions): void {
+  if (options.weaponId === 'throwing_daggers') {
+    renderDaggersWeapon(compositor, {
+      sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
+      daggersState: options.daggersState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
+      hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
+      opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+    });
+    return;
+  }
   if (options.weaponId === 'bow') {
     renderBowWeapon(compositor, {
       sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
@@ -432,6 +450,7 @@ export function renderRangedBattleLayer(
   }
   if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile);
   if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile);
+  if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);

@@ -748,15 +748,15 @@ const BOW_BACKLASH: ActionScript = {
 
 const DAGGERS_NORMAL: ActionScript = {
   id: 'throwing_daggers_normal',
-  windupMs: 105,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 185,
-  recoveryMs: 125,
+  activeMs: 510,
+  recoveryMs: 420,
   isContinuousRanged: false,
   hits: [
     {
-      t: 140,
-      freezeMs: 45,
+      t: 280,
+      freezeMs: 100,
       shakePx: 2,
       impactFlash: false,
       dmgWeight: 1.0,
@@ -768,36 +768,36 @@ const DAGGERS_NORMAL: ActionScript = {
 
 const DAGGERS_CRIT: ActionScript = {
   id: 'throwing_daggers_crit',
-  windupMs: 115,
+  windupMs: 180,
   dashMs: 0,
-  activeMs: 410,
-  recoveryMs: 165,
+  activeMs: 1380,
+  recoveryMs: 680,
   isContinuousRanged: false,
   hits: [
     {
-      t: 85,
-      freezeMs: 35,
+      t: 200,
+      freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
-      dmgWeight: 0.2,
+      dmgWeight: 0.18,
       vfxId: 'dagger_fan',
       sfxId: 'dagger_throw',
     },
     {
-      t: 165,
-      freezeMs: 35,
+      t: 330,
+      freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
-      dmgWeight: 0.25,
+      dmgWeight: 0.18,
       vfxId: 'dagger_fan',
       sfxId: 'dagger_throw',
     },
     {
-      t: 365,
-      freezeMs: 115,
+      t: 730,
+      freezeMs: 220,
       shakePx: 5,
       impactFlash: true,
-      dmgWeight: 0.55,
+      dmgWeight: 0.64,
       vfxId: 'dagger_heavy_blade',
       sfxId: 'dagger_heavy',
     },
@@ -806,14 +806,14 @@ const DAGGERS_CRIT: ActionScript = {
 
 const DAGGERS_GRAZE: ActionScript = {
   id: 'throwing_daggers_graze',
-  windupMs: 100,
+  windupMs: 180,
   dashMs: 0,
-  activeMs: 175,
-  recoveryMs: 120,
+  activeMs: 460,
+  recoveryMs: 380,
   isContinuousRanged: false,
   hits: [
     {
-      t: 145,
+      t: 240,
       freezeMs: 0,
       shakePx: 1,
       impactFlash: false,
@@ -826,26 +826,26 @@ const DAGGERS_GRAZE: ActionScript = {
 
 const DAGGERS_WHIFF: ActionScript = {
   id: 'throwing_daggers_whiff',
-  windupMs: 95,
+  windupMs: 170,
   dashMs: 0,
-  activeMs: 120,
-  recoveryMs: 120,
+  activeMs: 460,
+  recoveryMs: 370,
   isContinuousRanged: false,
   hits: [],
 };
 
 const DAGGERS_BACKLASH: ActionScript = {
   id: 'throwing_daggers_backlash',
-  windupMs: 95,
+  windupMs: 160,
   dashMs: 0,
-  activeMs: 115,
-  recoveryMs: 135,
+  activeMs: 280,
+  recoveryMs: 360,
   isContinuousRanged: false,
   hits: [
     {
-      t: 50,
-      freezeMs: 45,
-      shakePx: 3,
+      t: 80,
+      freezeMs: 90,
+      shakePx: 4,
       impactFlash: false,
       dmgWeight: 1.0,
       vfxId: 'dagger_jolt',

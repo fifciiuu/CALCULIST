@@ -148,6 +148,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     ['wand', '6', 'WAND'],
     ['tome', '7', 'TOME'],
     ['bow', '8', 'BOW'],
+    ['throwing_daggers', '9', 'DAGGER'],
   ];
   for (const [id, key, label] of weaponSpecs) {
     const btn = makeKbdBtn(key, label, `Equip ${label}`, () => cb.onSelectWeapon(id));

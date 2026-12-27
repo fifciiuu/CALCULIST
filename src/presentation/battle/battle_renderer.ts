@@ -411,7 +411,10 @@ export function renderBattleScene(
       snapshot.victoryFlourishRunning &&
       snapshot.victoryFlourishElapsedMs >= WAND_FLOURISH_SMOKE_START_MS;
     const wandOverdrive =
-      (attacker.weaponId === 'wand' || attacker.weaponId === 'tome' || attacker.weaponId === 'bow') &&
+      (attacker.weaponId === 'wand' ||
+        attacker.weaponId === 'tome' ||
+        attacker.weaponId === 'bow' ||
+        attacker.weaponId === 'throwing_daggers') &&
       snapshot.activeVerdict === 'Crit' &&
       snapshot.actionRunning;
     renderMeleeWeapon(compositor, {
@@ -439,6 +442,7 @@ export function renderBattleScene(
       isCritOverdrive: wandOverdrive,
       tomeGrimoire: snapshot.ranged?.tome?.grimoire ?? null,
       bowState: snapshot.ranged?.bow?.weapon ?? null,
+      daggersState: snapshot.ranged?.daggers?.weapon ?? null,
     });
     if (deferAttackerFrontArm) {
       const frontOpts = {
@@ -448,7 +452,12 @@ export function renderBattleScene(
         hitFlashHex: attacker.hitFlashHex,
       };
       renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
-      if ((attacker.weaponOpacity ?? 1) > 0.2 && attacker.weaponId !== 'tome' && attacker.weaponId !== 'bow') {
+      if (
+        (attacker.weaponOpacity ?? 1) > 0.2 &&
+        attacker.weaponId !== 'tome' &&
+        attacker.weaponId !== 'bow' &&
+        attacker.weaponId !== 'throwing_daggers'
+      ) {
         renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
       }
     }

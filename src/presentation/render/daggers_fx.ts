@@ -1,0 +1,431 @@
+import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import type { SteppedMotionBlurSample } from '../physics/secondary_springs.ts';
+import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
+import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
+import {
+  BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE,
+  flushWeaponBuffer, plotWeaponRotRect, resetWeaponBuffer,
+} from './weapon_states.ts';
+
+export const DAGGERS_SUMMON_CONDENSE_MS = 60;
+export const DAGGERS_CRIT_OUTLINE_HEX = '#450a0a';
+export const DAGGERS_CRIT_HEAVY_SCALE = 1.25;
+export const DAGGERS_FLOURISH_DURATION_MS = 1800;
+export const DAGGERS_FLOURISH_TOSS_START_MS = 90;
+export const DAGGERS_FLOURISH_TOSS_END_MS = 850;
+export const DAGGERS_FLOURISH_TOSS_APEX_HEIGHT_PX = 15;
+export const DAGGERS_FLOURISH_CROSS_MS = 1040;
+export const DAGGERS_FLOURISH_CROSS_SPARK_DUR_MS = 340;
+export const DAGGERS_FLOURISH_SPARK_COUNT = 9;
+
+export const DAGGERS_BASE_PALETTE = {
+  bladeHotHex: '#ffffff', bladeLitHex: '#e2e8f0', bladeMidHex: '#94a3b8', bladeDarkHex: '#64748b',
+  hiltHex: '#241d2b', wrapHex: '#3c3248', pommelRingHex: '#cbd5e1',
+  critOutlineHex: DAGGERS_CRIT_OUTLINE_HEX, inkHex: INK_CONTOUR_HEX,
+} as const;
+
+const BLADE_HOT = hexToAbgr(DAGGERS_BASE_PALETTE.bladeHotHex);
+const BLADE_LIT = hexToAbgr(DAGGERS_BASE_PALETTE.bladeLitHex);
+const BLADE_MID = hexToAbgr(DAGGERS_BASE_PALETTE.bladeMidHex);
+const BLADE_DARK = hexToAbgr(DAGGERS_BASE_PALETTE.bladeDarkHex);
+const HILT_DARK = hexToAbgr(DAGGERS_BASE_PALETTE.hiltHex);
+const WRAP_MID = hexToAbgr(DAGGERS_BASE_PALETTE.wrapHex);
+const POMMEL_RING = hexToAbgr(DAGGERS_BASE_PALETTE.pommelRingHex);
+const CRIT_OUTLINE = hexToAbgr(DAGGERS_CRIT_OUTLINE_HEX);
+const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
+
+export type DaggerProjectileKind = 'dagger_normal' | 'dagger_crit_fan' | 'dagger_crit_heavy' | 'dagger_graze' | 'dagger_whiff';
+
+export interface DaggersWeaponVisual {
+  readonly mainVisible: boolean; readonly offVisible: boolean;
+  readonly mainAngleRad: number; readonly offAngleRad: number;
+  readonly mainReverseGrip: boolean; readonly offReverseGrip: boolean;
+  readonly mainSummonProgress: number; readonly offSummonProgress: number;
+  readonly mainIsHeavyCrit: boolean; readonly isCritOverdrive: boolean; readonly heavyGlintProgress: number;
+}
+export interface DaggersProjectileVisual {
+  readonly kind: DaggerProjectileKind; readonly x: number; readonly y: number; readonly vx: number; readonly vy: number;
+  readonly angleRad: number; readonly progress: number; readonly isHeavyCrit: boolean;
+  readonly isCritOverdrive: boolean; readonly blur: SteppedMotionBlurSample;
+}
+export interface DaggersGroundBladeVisual {
+  readonly x: number; readonly y: number; readonly angleRad: number; readonly alpha: number; readonly quiverRad: number;
+}
+export interface DaggersRicochetBladeVisual {
+  readonly x: number; readonly y: number; readonly angleRad: number; readonly alpha: number;
+  readonly isCritOverdrive: boolean; readonly isHeavyCrit: boolean;
+}
+export interface DaggersAcrobaticBlurVisual {
+  readonly active: boolean; readonly centerX: number; readonly centerY: number;
+  readonly facing: FacingDirection; readonly spinRad: number; readonly blur: SteppedMotionBlurSample;
+}
+export interface DaggersSceneSnapshot {
+  readonly weapon: DaggersWeaponVisual | null; readonly projectiles: readonly DaggersProjectileVisual[];
+  readonly groundBlades: readonly DaggersGroundBladeVisual[]; readonly ricochetBlades: readonly DaggersRicochetBladeVisual[];
+  readonly acrobaticBlur: DaggersAcrobaticBlurVisual | null;
+}
+export interface DaggersWeaponRenderOptions {
+  readonly sockets: SkeletonSockets; readonly facing: FacingDirection; readonly biomeRimHex: string;
+  readonly slot: 'equipped' | 'back_holster'; readonly daggersState?: DaggersWeaponVisual | null | undefined;
+  readonly angleRad?: number | undefined; readonly offsetX?: number | undefined; readonly offsetY?: number | undefined;
+  readonly hitFlashHex?: string | null | undefined; readonly ghostTintHex?: string | null | undefined;
+  readonly ghostAlpha?: number | undefined; readonly opacity?: number | undefined;
+  readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
+  readonly holsterSwayPx?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
+}
+export interface DaggersFlourishFxInput {
+  readonly elapsedMs: number; readonly durationMs: number;
+  readonly tossOriginX: number; readonly tossOriginY: number;
+  readonly crossCenterX: number; readonly crossCenterY: number; readonly facing: FacingDirection;
+}
+export interface DaggersFlourishTossSample {
+  readonly active: boolean; readonly x: number; readonly y: number; readonly angleRad: number; readonly apexGlintAlpha: number;
+}
+export interface DaggersCrossSparkSample {
+  readonly x: number; readonly y: number; readonly prevX: number; readonly prevY: number;
+  readonly colorHex: string; readonly glowHex: string; readonly alpha: number;
+}
+
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+function rasterizeSingleHolsterDagger(angleRad: number, scale: number): void {
+  const c = Math.cos(angleRad); const s = Math.sin(angleRad);
+  plotWeaponRotRect(c, s, -4.4, -2.8, -0.9, 0.9, POMMEL_RING, scale);
+  plotWeaponRotRect(c, s, -2.8, 0.4, -0.8, 0.8, HILT_DARK, scale);
+  plotWeaponRotRect(c, s, 0.3, 1.4, -1.6, 1.6, BLADE_DARK, scale);
+  plotWeaponRotRect(c, s, 1.4, 7.6, -1.1, 1.1, BLADE_DARK, scale);
+  plotWeaponRotRect(c, s, 1.8, 7.8, -0.95, 0.1, BLADE_LIT, scale);
+  plotWeaponRotRect(c, s, 7.6, 10.6, -0.65, 0.65, BLADE_MID, scale);
+}
+
+export function rasterizeHolsteredTwinDaggers(baseAngleRad: number, scale = BACK_HOLSTER_SCALE): void {
+  rasterizeSingleHolsterDagger(baseAngleRad - 0.58, scale);
+  rasterizeSingleHolsterDagger(baseAngleRad + 0.58, scale);
+}
+
+// Paints an assassin dagger centered on grip origin; 1px #08070d contour or 2px #450a0a Crit heavy outline
+export function paintDaggerBlade(
+  compositor: DualBufferCompositor, originX: number, originY: number, worldAngleRad: number, scale: number,
+  isHeavyCrit: boolean, isCritOverdrive: boolean, alpha: number, profile: HeroVfxProfile,
+  clipY: number | null, flashAbgr: number | null = null,
+): void {
+  if (alpha <= 0.04) return;
+  const cosA = Math.cos(worldAngleRad); const sinA = Math.sin(worldAngleRad);
+  const perpX = -sinA; const perpY = cosA;
+  const pal = resolveSlashPalette(profile, isCritOverdrive ? 'hero_overdrive' : 'base');
+  const outlineCol = flashAbgr ?? (isHeavyCrit ? CRIT_OUTLINE : INK_ABGR);
+  const outlineThickness = isHeavyCrit ? 2 : 1;
+
+  const minU = -4.2 * scale; const maxU = 10.6 * scale;
+  const span = maxU - minU;
+  const steps = Math.max(12, snapPx(span * 1.45));
+  const halfWidthAt = (uPx: number): number => {
+    const u = uPx / scale;
+    if (u < -2.7) return 0.9 * scale;
+    if (u < 0.2) return 0.72 * scale;
+    if (u < 1.35) return (isHeavyCrit ? 1.95 : 1.55) * scale;
+    if (u < 4.8) return (isHeavyCrit ? 1.55 : 1.18) * scale;
+    return Math.max(0.25, (isHeavyCrit ? 1.5 : 1.12) * clamp01(1 - (u - 4.8) / 5.8) * scale);
+  };
+  const plotSafe = (x: number, y: number, col: number, a: number): void => {
+    const sy = snapPx(y);
+    if (clipY !== null && sy > clipY) return;
+    compositor.blendPixel(snapPx(x), sy, col, a);
+  };
+
+  for (let i = 0; i <= steps; i += 1) {
+    const uPx = minU + (span * i) / steps;
+    const bx = originX + cosA * uPx; const by = originY + sinA * uPx;
+    const hw = halfWidthAt(uPx); const outW = Math.ceil(hw) + outlineThickness;
+    for (let o = -outW; o <= outW; o += 1) {
+      if (Math.abs(o) > hw) plotSafe(bx + perpX * o, by + perpY * o, outlineCol, alpha);
+    }
+    if (i === steps || i === 0) {
+      const dir = i === steps ? 1 : -1;
+      for (let d = 1; d <= outlineThickness; d += 1) {
+        plotSafe(bx + cosA * dir * d, by + sinA * dir * d, outlineCol, alpha);
+        plotSafe(bx + cosA * dir * d + perpX, by + sinA * dir * d + perpY, outlineCol, alpha);
+        plotSafe(bx + cosA * dir * d - perpX, by + sinA * dir * d - perpY, outlineCol, alpha);
+      }
+    }
+  }
+
+  const hotCol = flashAbgr ?? BLADE_HOT;
+  const litCol = flashAbgr ?? (isCritOverdrive ? hexToAbgr('#f8fafc') : BLADE_LIT);
+  const rimCol = flashAbgr ?? (isCritOverdrive ? hexToAbgr(pal.rimHex) : BLADE_MID);
+  const darkCol = flashAbgr ?? (isHeavyCrit ? hexToAbgr(pal.midHex) : BLADE_DARK);
+  const hiltCol = flashAbgr ?? HILT_DARK;
+  const wrapCol = flashAbgr ?? (isCritOverdrive ? hexToAbgr(pal.rimHex) : WRAP_MID);
+  const ringCol = flashAbgr ?? (isCritOverdrive ? BLADE_HOT : POMMEL_RING);
+
+  for (let i = 0; i <= steps; i += 1) {
+    const uPx = minU + (span * i) / steps; const u = uPx / scale;
+    const bx = originX + cosA * uPx; const by = originY + sinA * uPx;
+    const wInt = Math.floor(halfWidthAt(uPx));
+    for (let o = -wInt; o <= wInt; o += 1) {
+      let col = darkCol;
+      if (u < -2.7) col = Math.abs(o) >= 1 ? ringCol : hiltCol;
+      else if (u < 0.2) col = o < 0 ? wrapCol : hiltCol;
+      else if (u < 1.35) col = o <= 0 ? rimCol : darkCol;
+      else if (o === 0 && u > 2.0) col = isCritOverdrive || u > 6.5 ? hotCol : litCol;
+      else if (o < 0) col = litCol;
+      else col = isHeavyCrit ? rimCol : darkCol;
+      plotSafe(bx + perpX * o, by + perpY * o, col, alpha);
+    }
+  }
+  if (flashAbgr === null && (isHeavyCrit || isCritOverdrive)) {
+    compositor.drawQuantizedGlow(
+      originX + cosA * (maxU * 0.72), originY + sinA * (maxU * 0.72),
+      isHeavyCrit ? 11 : 7, pal.glowHex, (isHeavyCrit ? 0.56 : 0.34) * alpha, isHeavyCrit ? 3 : 2,
+    );
+  }
+}
+
+function drawSummonedHandDagger(
+  compositor: DualBufferCompositor, handX: number, handY: number, localAngleRad: number,
+  facing: FacingDirection, reverseGrip: boolean, summonProgress: number, isHeavyCrit: boolean,
+  isCritOverdrive: boolean, alpha: number, ox: number, oy: number, flashAbgr: number | null, profile: HeroVfxProfile,
+): void {
+  const cond = clamp01(summonProgress);
+  if (cond <= 0.02 || alpha <= 0.02) return;
+  const effLocal = reverseGrip ? localAngleRad + Math.PI : localAngleRad;
+  const worldAngle = facing === 1 ? effLocal : Math.PI - effLocal;
+  const baseScale = isHeavyCrit ? DAGGERS_CRIT_HEAVY_SCALE : 1.0;
+  const scale = baseScale * (0.48 + 0.52 * cond);
+
+  paintDaggerBlade(
+    compositor, handX + ox, handY + oy, worldAngle, scale, isHeavyCrit, isCritOverdrive,
+    alpha * (0.4 + 0.6 * cond), profile, snapPx(ARENA_FLOOR_Y - 2 + oy), flashAbgr,
+  );
+  if (flashAbgr === null && cond < 0.98) {
+    const env = Math.sin(cond * Math.PI);
+    const pal = resolveSlashPalette(profile, isCritOverdrive ? 'hero_overdrive' : 'base');
+    const fx = handX + Math.cos(worldAngle) * (5.5 * scale * cond) + ox;
+    const fy = handY + Math.sin(worldAngle) * (5.5 * scale * cond) + oy;
+    const ray = Math.max(3, snapPx(6.0 * env)); const diag = Math.max(2, snapPx(3.5 * env));
+    compositor.drawLineAlpha(fx - ray, fy, fx + ray, fy, BLADE_HOT, env);
+    compositor.drawLineAlpha(fx, fy - ray, fx, fy + ray, hexToAbgr(isCritOverdrive ? pal.rimHex : DAGGERS_BASE_PALETTE.bladeLitHex), env);
+    compositor.drawLineAlpha(fx - diag, fy - diag, fx + diag, fy + diag, BLADE_LIT, env * 0.85);
+    compositor.drawLineAlpha(fx - diag, fy + diag, fx + diag, fy - diag, BLADE_LIT, env * 0.85);
+    compositor.drawQuantizedGlow(fx, fy, isHeavyCrit ? 10 : 8, isCritOverdrive ? pal.glowHex : DAGGERS_BASE_PALETTE.bladeLitHex, 0.56 * env, 2);
+  }
+}
+
+export function renderDaggersWeapon(compositor: DualBufferCompositor, options: DaggersWeaponRenderOptions): void {
+  const ox = options.offsetX ?? 0; const oy = options.offsetY ?? 0;
+  const opacity = options.opacity ?? 1;
+  if (opacity <= 0.02) return;
+
+  if (options.slot === 'back_holster') {
+    const holster = options.sockets.back_holster;
+    const localAng = options.facing === 1 ? holster.angleRad : Math.PI - holster.angleRad;
+    const sway = options.holsterSwayPx ?? 0;
+    const hx = holster.x - 4.2 * options.facing + sway + ox;
+    const hy = holster.y + 1.2 + Math.abs(sway) * 0.25 + oy;
+    resetWeaponBuffer();
+    rasterizeHolsteredTwinDaggers(localAng, BACK_HOLSTER_SCALE);
+    flushWeaponBuffer(
+      compositor, hx, hy, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
+      options.hitFlashHex ?? null, options.ghostTintHex ?? null, options.ghostAlpha ?? 0.5,
+      null, opacity, options.glowMixHex ?? null, options.glowMixAmount ?? 0,
+    );
+    return;
+  }
+
+  const ds = options.daggersState;
+  const flashAbgr = options.hitFlashHex
+    ? hexToAbgr(options.hitFlashHex)
+    : options.ghostTintHex
+      ? hexToAbgr(options.ghostTintHex)
+      : (options.glowMixAmount ?? 0) > 0.35 && options.glowMixHex ? hexToAbgr(options.glowMixHex) : null;
+  const drawAlpha = options.ghostTintHex ? (options.ghostAlpha ?? 0.5) * opacity : opacity;
+  const overdrive = ds ? ds.isCritOverdrive : options.isCritOverdrive === true;
+
+  if (ds ? ds.offVisible : true) {
+    drawSummonedHandDagger(
+      compositor, options.sockets.hand_off.x, options.sockets.hand_off.y,
+      ds ? ds.offAngleRad : 0.62, options.facing, ds ? ds.offReverseGrip : true,
+      ds ? ds.offSummonProgress : 1, false, overdrive, drawAlpha, ox, oy, flashAbgr, DEFAULT_HERO_VFX_PROFILE,
+    );
+  }
+  if (ds ? ds.mainVisible : true) {
+    const mainAng = ds ? ds.mainAngleRad : (options.angleRad ?? -0.28);
+    const mainRev = ds ? ds.mainReverseGrip : false;
+    drawSummonedHandDagger(
+      compositor, options.sockets.hand_main.x, options.sockets.hand_main.y,
+      mainAng, options.facing, mainRev, ds ? ds.mainSummonProgress : 1,
+      ds ? ds.mainIsHeavyCrit : false, overdrive, drawAlpha, ox, oy, flashAbgr, DEFAULT_HERO_VFX_PROFILE,
+    );
+    if (!options.ghostTintHex && ds && ds.heavyGlintProgress > 0.02) {
+      const worldAng = options.facing === 1 ? (mainRev ? mainAng + Math.PI : mainAng) : Math.PI - (mainRev ? mainAng + Math.PI : mainAng);
+      renderControlledFinisherGlint(
+        compositor, options.sockets.hand_main.x + Math.cos(worldAng) * (10.5 * DAGGERS_CRIT_HEAVY_SCALE),
+        options.sockets.hand_main.y + Math.sin(worldAng) * (10.5 * DAGGERS_CRIT_HEAVY_SCALE),
+        clamp01(ds.heavyGlintProgress), ox, oy, '#f2c14e',
+      );
+    }
+  }
+}
+
+export function renderDaggerProjectile(
+  compositor: DualBufferCompositor, proj: DaggersProjectileVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  const sx = proj.x + ox; const sy = proj.y + oy;
+  const scale = proj.isHeavyCrit ? DAGGERS_CRIT_HEAVY_SCALE : 1.0;
+  const pal = resolveSlashPalette(profile, proj.isCritOverdrive ? 'hero_overdrive' : 'base');
+
+  for (let i = 0; i < proj.blur.echoCount; i += 1) {
+    const echo = proj.blur.echoes[i];
+    if (!echo || echo.alpha <= 0.04) continue;
+    const ex = sx + echo.offsetX; const ey = sy + echo.offsetY;
+    const lagAngle = proj.angleRad - (i + 1) * 0.72;
+    const r = (proj.isHeavyCrit ? 7.8 : 6.0) * scale;
+    const col = hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeLitHex);
+    compositor.drawLineAlpha(ex - Math.cos(lagAngle) * r, ey - Math.sin(lagAngle) * r, ex + Math.cos(lagAngle) * r, ey + Math.sin(lagAngle) * r, col, echo.alpha * 0.78);
+    if (proj.isHeavyCrit) {
+      compositor.drawLineAlpha(ex - Math.cos(lagAngle) * (r + 1.5), ey - Math.sin(lagAngle) * (r + 1.5), ex + Math.cos(lagAngle) * (r + 1.5), ey + Math.sin(lagAngle) * (r + 1.5), CRIT_OUTLINE, echo.alpha * 0.65);
+    }
+  }
+  if (proj.isHeavyCrit) {
+    const rimCol = hexToAbgr(pal.rimHex);
+    for (let k = 0; k < 10; k += 1) {
+      const a = proj.angleRad + (k / 10) * Math.PI * 2;
+      const rx = sx + Math.cos(a) * 8.4; const ry = sy + Math.sin(a) * 8.4;
+      compositor.blendPixel(snapPx(rx), snapPx(ry), k % 2 === 0 ? BLADE_HOT : rimCol, 0.72);
+      compositor.blendPixel(snapPx(rx + Math.cos(a)), snapPx(ry + Math.sin(a)), CRIT_OUTLINE, 0.62);
+    }
+  }
+  paintDaggerBlade(compositor, sx, sy, proj.angleRad, scale, proj.isHeavyCrit, proj.isCritOverdrive, 1.0, profile, null);
+}
+
+export function renderDaggersAcrobaticBlur(
+  compositor: DualBufferCompositor, acro: DaggersAcrobaticBlurVisual | null | undefined,
+  ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  if (!acro || !acro.active || acro.blur.echoCount === 0) return;
+  const pal = resolveSlashPalette(profile, 'hero_overdrive');
+  const cx = acro.centerX + ox; const cy = acro.centerY + oy;
+  const rimCol = hexToAbgr(pal.rimHex); const darkCol = hexToAbgr(DAGGERS_BASE_PALETTE.bladeDarkHex);
+  for (let i = 0; i < acro.blur.echoCount; i += 1) {
+    const echo = acro.blur.echoes[i];
+    if (!echo || echo.alpha <= 0.04) continue;
+    const ex = cx + echo.offsetX; const ey = cy + echo.offsetY;
+    const r = 10 + i * 2.5; const a0 = acro.spinRad - 0.9 - i * 0.55;
+    for (let s = 0; s < 10; s += 1) {
+      const t0 = a0 + (1.75 * s) / 10; const t1 = a0 + (1.75 * (s + 1)) / 10;
+      compositor.drawLineAlpha(
+        ex + Math.cos(t0) * r * acro.facing, ey + Math.sin(t0) * r * 0.78,
+        ex + Math.cos(t1) * r * acro.facing, ey + Math.sin(t1) * r * 0.78,
+        s % 3 === 0 ? BLADE_HOT : i === 0 ? rimCol : darkCol, echo.alpha * 0.72,
+      );
+    }
+  }
+}
+
+export function renderDaggersBattleLayer(
+  compositor: DualBufferCompositor, daggers: DaggersSceneSnapshot | null | undefined,
+  ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  if (!daggers) return;
+  const floorClipY = snapPx(ARENA_FLOOR_Y + oy);
+  if (daggers.acrobaticBlur) renderDaggersAcrobaticBlur(compositor, daggers.acrobaticBlur, ox, oy, profile);
+  for (let i = 0; i < daggers.groundBlades.length; i += 1) {
+    const gb = daggers.groundBlades[i];
+    if (gb && gb.alpha > 0.04) paintDaggerBlade(compositor, gb.x + ox, gb.y + oy - 6, gb.angleRad + gb.quiverRad, 0.98, false, false, gb.alpha, profile, floorClipY);
+  }
+  for (let i = 0; i < daggers.ricochetBlades.length; i += 1) {
+    const rb = daggers.ricochetBlades[i];
+    if (rb && rb.alpha > 0.04) {
+      paintDaggerBlade(compositor, rb.x + ox, rb.y + oy, rb.angleRad, rb.isHeavyCrit ? DAGGERS_CRIT_HEAVY_SCALE : 1.0, rb.isHeavyCrit, rb.isCritOverdrive, rb.alpha, profile, floorClipY);
+    }
+  }
+  for (let i = 0; i < daggers.projectiles.length; i += 1) {
+    const proj = daggers.projectiles[i];
+    if (proj) renderDaggerProjectile(compositor, proj, ox, oy, profile);
+  }
+}
+
+export function sampleDaggersFlourishToss(input: DaggersFlourishFxInput): DaggersFlourishTossSample {
+  const t = input.elapsedMs;
+  if (t < DAGGERS_FLOURISH_TOSS_START_MS || t > DAGGERS_FLOURISH_TOSS_END_MS) {
+    return { active: false, x: input.tossOriginX, y: input.tossOriginY, angleRad: 0, apexGlintAlpha: 0 };
+  }
+  const u = clamp01((t - DAGGERS_FLOURISH_TOSS_START_MS) / (DAGGERS_FLOURISH_TOSS_END_MS - DAGGERS_FLOURISH_TOSS_START_MS));
+  const apexDist = Math.abs(u - 0.5);
+  return {
+    active: true,
+    x: input.tossOriginX + Math.sin(u * Math.PI) * 1.5 * input.facing,
+    y: input.tossOriginY - 4 * u * (1 - u) * DAGGERS_FLOURISH_TOSS_APEX_HEIGHT_PX,
+    angleRad: -Math.PI * 0.5 + u * Math.PI * 5.0 * input.facing,
+    apexGlintAlpha: apexDist < 0.22 ? clamp01(1 - apexDist / 0.22) : 0,
+  };
+}
+
+export function sampleDaggersFlourishCrossSparks(input: DaggersFlourishFxInput): readonly DaggersCrossSparkSample[] {
+  const relMs = input.elapsedMs - DAGGERS_FLOURISH_CROSS_MS;
+  if (relMs < 0 || relMs > DAGGERS_FLOURISH_CROSS_SPARK_DUR_MS) return [];
+  const u = clamp01(relMs / DAGGERS_FLOURISH_CROSS_SPARK_DUR_MS);
+  const fade = clamp01(1 - u);
+  if (fade <= 0.04) return [];
+
+  const result: DaggersCrossSparkSample[] = [];
+  const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
+  const posU = easeOut(u); const prevRaw = Math.max(0, u - 0.14); const prevU = easeOut(prevRaw);
+  for (let i = 0; i < DAGGERS_FLOURISH_SPARK_COUNT; i += 1) {
+    const ang = -Math.PI * 0.88 + (i / (DAGGERS_FLOURISH_SPARK_COUNT - 1)) * Math.PI * 1.76;
+    const spd = 22 + (i % 3) * 6.5 + (i % 2) * 3.5;
+    const dx = Math.cos(ang) * spd * input.facing; const dy = Math.sin(ang) * spd;
+    result.push({
+      x: input.crossCenterX + dx * posU, y: input.crossCenterY + dy * posU + 8 * u * u,
+      prevX: input.crossCenterX + dx * prevU, prevY: input.crossCenterY + dy * prevU + 8 * prevRaw * prevRaw,
+      colorHex: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#e2e8f0' : '#f2c14e',
+      glowHex: i % 3 === 2 ? '#f2c14e' : '#e2e8f0', alpha: fade,
+    });
+  }
+  return result;
+}
+
+export function renderDaggersFlourishFx(compositor: DualBufferCompositor, input: DaggersFlourishFxInput, ox = 0, oy = 0): void {
+  const toss = sampleDaggersFlourishToss(input);
+  if (toss.active) {
+    paintDaggerBlade(compositor, toss.x + ox, toss.y + oy, toss.angleRad, 1.0, false, false, 1.0, DEFAULT_HERO_VFX_PROFILE, null);
+    if (toss.apexGlintAlpha > 0.04) {
+      const gx = snapPx(toss.x + ox); const gy = snapPx(toss.y + oy);
+      const ray = Math.max(2, snapPx(5.5 * toss.apexGlintAlpha));
+      compositor.drawLineAlpha(gx - ray, gy, gx + ray, gy, BLADE_HOT, toss.apexGlintAlpha);
+      compositor.drawLineAlpha(gx, gy - ray, gx, gy + ray, BLADE_LIT, toss.apexGlintAlpha);
+      compositor.drawQuantizedGlow(gx, gy, 8, DAGGERS_BASE_PALETTE.bladeLitHex, 0.52 * toss.apexGlintAlpha, 2);
+    }
+  }
+  const sparks = sampleDaggersFlourishCrossSparks(input);
+  if (sparks.length === 0) return;
+
+  // 2-pass #08070d ink backing so steel cross-check sparks pop crisply off dark armor
+  for (let i = 0; i < sparks.length; i += 1) {
+    const sp = sparks[i];
+    if (!sp) continue;
+    const sx = snapPx(sp.x + ox); const sy = snapPx(sp.y + oy);
+    compositor.blendPixel(sx, sy + 1, INK_ABGR, sp.alpha * 0.92);
+    compositor.blendPixel(sx + 1, sy, INK_ABGR, sp.alpha * 0.85);
+    compositor.blendPixel(sx - 1, sy, INK_ABGR, sp.alpha * 0.85);
+    compositor.blendPixel(sx, sy - 1, INK_ABGR, sp.alpha * 0.85);
+  }
+  for (let i = 0; i < sparks.length; i += 1) {
+    const sp = sparks[i];
+    if (!sp) continue;
+    const sx = snapPx(sp.x + ox); const sy = snapPx(sp.y + oy);
+    const col = hexToAbgr(sp.colorHex);
+    if (i % 2 === 0) compositor.drawLineAlpha(sp.prevX + ox, sp.prevY + oy, sx, sy, col, sp.alpha);
+    else compositor.blendPixel(sx, sy, col, sp.alpha);
+  }
+  const flashEnv = Math.sin(clamp01((input.elapsedMs - DAGGERS_FLOURISH_CROSS_MS) / 240) * Math.PI);
+  if (flashEnv > 0.04) {
+    const cx = snapPx(input.crossCenterX + ox); const cy = snapPx(input.crossCenterY + oy);
+    const ray = Math.max(2, snapPx(5 * flashEnv));
+    compositor.drawLineAlpha(cx - ray, cy - ray, cx + ray, cy + ray, BLADE_HOT, flashEnv);
+    compositor.drawLineAlpha(cx - ray, cy + ray, cx + ray, cy - ray, BLADE_LIT, flashEnv);
+    compositor.drawQuantizedGlow(cx, cy, 9, '#e2e8f0', 0.56 * flashEnv, 2);
+  }
+}

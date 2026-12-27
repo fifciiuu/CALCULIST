@@ -68,8 +68,8 @@
       "router": "src/main.ts",
       "queryFlag": "?lab=1",
       "hash": "#devlab",
-      "status": "implemented_pass_2b_r3",
-      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules (Pass 2B-0c adaptive-wide 480–640x270 cosmetic overscan, locked 480-centered anchors, zero backdrop strobe, WeaponClipRegistry seam, Pass 2B-PHYS-2 [Y] Physics Telemetry HUD, red joint-cap violation markers & ephemeral global sliders, Pass 2B-R1 [6] Wand, Pass 2B-R2 [7] Tome, and Pass 2B-R3 [8] Bow ranged bench support)."
+      "status": "implemented_pass_2b_r4",
+      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules (Pass 2B-0c adaptive-wide 480–640x270 cosmetic overscan, locked 480-centered anchors, zero backdrop strobe, WeaponClipRegistry seam, Pass 2B-PHYS-2 [Y] Physics Telemetry HUD, red joint-cap violation markers & ephemeral global sliders, Pass 2B-R1 [6] Wand, Pass 2B-R2 [7] Tome, Pass 2B-R3 [8] Bow, and Pass 2B-R4 [9] Throwing Daggers ranged bench support)."
     }
   },
   "queryFlags": {
@@ -233,6 +233,7 @@
         "src/presentation/render/clips/wand_clips.ts",
         "src/presentation/render/clips/tome_clips.ts",
         "src/presentation/render/clips/bow_clips.ts",
+        "src/presentation/render/clips/daggers_clips.ts",
         "src/presentation/render/clips/clip_registry.ts",
         "src/presentation/render/skeleton_poses.ts",
         "src/presentation/render/skeleton_painter.ts",
@@ -243,6 +244,7 @@
         "src/presentation/render/ranged_renderer.ts",
         "src/presentation/render/tome_fx.ts",
         "src/presentation/render/bow_fx.ts",
+        "src/presentation/render/daggers_fx.ts",
         "src/presentation/render/slash_fx.ts",
         "src/presentation/render/thrust_fx.ts",
         "src/presentation/render/gauntlet_fx.ts",
@@ -273,10 +275,11 @@
         "tests/pass2b_m5_gauntlets.test.ts",
         "tests/pass2b_r1_wand.test.ts",
         "tests/pass2b_r2_tome.test.ts",
-        "tests/pass2b_r3_bow.test.ts"
+        "tests/pass2b_r3_bow.test.ts",
+        "tests/pass2b_r4_daggers.test.ts"
       ],
-      "status": "implemented_pass_2b_r3",
-      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword, Axe, Greatsword with allowFloorBurial y <= ARENA_FLOOR_Y scissor clip & detached pinnedWorldWeapon upright rendering, Spear 2D polearm grip rail with hand_off sliding lead guide & Update 1.1 optional offhandProp socket seam, Gauntlets independent dual-hand IK with 0.05 rad Humanoid elbow unlock & lead/rear bracer depth contrast, Wand Law 1 carved-shaft/ferrule/ember-tip grip rail with 0.68x back holster & shoulder-centered upward boss aim, Tome hovering dark-leather grimoire on damped 2D hover spring with 12 FPS fluttering pages & 0.68x closed back holster, Bow 2-hand warbow with quadratic limb flex, live 2-segment V-string & release standing wave, ~90ms summoned arrow flash, 1.2x 2px #450a0a Crit arrows, 180ms vibrating chest-pin twang + motion blur, 0.68x back holster & 1.85s Taut String-Pluck flourish), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), forged iron-umber vs HERO_OVERDRIVE knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared ranged weapon/projectile/vortex/piercing-beam/arcane-shatter/ember-whip-smoke renderer (`ranged_renderer.ts`), Tome oversized 26px multi-ring seals/4 fluttering parchment strips/38px Grand Mandala/2.0s Book-Snap flourish (`tome_fx.ts`), Bow coupled warbow/V-string/arrows/chest-pin/string-pluck flourish (`bow_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), Sword/Axe/Greatsword/Spear/Gauntlets/Wand/Tome/Bow 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_r4",
+      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword, Axe, Greatsword with allowFloorBurial y <= ARENA_FLOOR_Y scissor clip & detached pinnedWorldWeapon upright rendering, Spear 2D polearm grip rail with hand_off sliding lead guide & Update 1.1 optional offhandProp socket seam, Gauntlets independent dual-hand IK with 0.05 rad Humanoid elbow unlock & lead/rear bracer depth contrast, Wand Law 1 carved-shaft/ferrule/ember-tip grip rail with 0.68x back holster & shoulder-centered upward boss aim, Tome hovering dark-leather grimoire on damped 2D hover spring with 12 FPS fluttering pages & 0.68x closed back holster, Bow 2-hand warbow with quadratic limb flex, live 2-segment V-string & release standing wave, ~90ms summoned arrow flash, 1.2x 2px #450a0a Crit arrows, 180ms vibrating chest-pin twang + motion blur, 0.68x back holster & 1.85s Taut String-Pluck flourish, Throwing Daggers dual-hand summoned icy-silver blades with ~60ms steel-glint condensation, continuous-spin projectiles + stepped motion blur, 1.25x 2px #450a0a Hit 3 heavy blade, acrobatic tuck-spin blur, 0.68x twin crossed back holster & 1.80s Vertical Toss + Twin Cross-Check flourish), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), forged iron-umber vs HERO_OVERDRIVE knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared ranged weapon/projectile/vortex/piercing-beam/arcane-shatter/ember-whip-smoke renderer (`ranged_renderer.ts`), Tome oversized 26px multi-ring seals/4 fluttering parchment strips/38px Grand Mandala/2.0s Book-Snap flourish (`tome_fx.ts`), Bow coupled warbow/V-string/arrows/chest-pin/string-pluck flourish (`bow_fx.ts`), Throwing Daggers dual summoned blades/spinning projectiles/tuck-spin blur/cross-check flourish (`daggers_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), Sword/Axe/Greatsword/Spear/Gauntlets/Wand/Tome/Bow/Throwing Daggers 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -327,8 +330,10 @@
         "src/presentation/battle/defender_cue_runner.ts",
         "src/presentation/battle/snapshot_builder.ts",
         "src/presentation/battle/equip_and_arcs.ts",
+        "src/presentation/battle/wand_runner.ts",
         "src/presentation/battle/tome_runner.ts",
         "src/presentation/battle/bow_runner.ts",
+        "src/presentation/battle/daggers_runner.ts",
         "src/presentation/battle/ranged_runner.ts",
         "src/presentation/battle/choreographer.ts",
         "src/presentation/battle/flourish_overlay.ts",
@@ -346,9 +351,10 @@
         "tests/pass2b_m5_gauntlets.test.ts",
         "tests/pass2b_r1_wand.test.ts",
         "tests/pass2b_r2_tome.test.ts",
-        "tests/pass2b_r3_bow.test.ts"
+        "tests/pass2b_r3_bow.test.ts",
+        "tests/pass2b_r4_daggers.test.ts"
       ],
-      "status": "implemented_pass_2b_r3"
+      "status": "implemented_pass_2b_r4"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

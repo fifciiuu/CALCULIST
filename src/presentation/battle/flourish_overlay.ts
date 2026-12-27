@@ -6,6 +6,7 @@ import {
   renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
 import { renderBowFlourishFx } from '../render/bow_fx.ts';
+import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
   getWandMuzzleWorld,
@@ -86,6 +87,25 @@ export function renderAttackerFlourishFx(
         bladeAnchorY,
         facing: fighter.facing,
         glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'throwing_daggers') {
+    const s = fighter.frame.sockets;
+    renderDaggersFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        tossOriginX: s.hand_main.x,
+        tossOriginY: s.hand_main.y - 2,
+        crossCenterX: (s.hand_main.x + s.hand_off.x) * 0.5,
+        crossCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
+        facing: fighter.facing,
       },
       ox,
       oy,
