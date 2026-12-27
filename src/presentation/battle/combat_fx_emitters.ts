@@ -18,7 +18,7 @@ export interface ActiveSlashEntry {
   originX: number;
   originY: number;
   readonly facing: 1 | -1;
-  readonly aimElevationRad: number;
+  aimElevationRad: number;
   readonly isCrit: boolean;
   readonly radiusPx: number;
   ageMs: number;
@@ -297,7 +297,7 @@ export function emitHitFeedbackFx(
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );
-  if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Graze') {
+  if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear') && verdict === 'Graze') {
     for (let s = 0; s < 4; s += 1) {
       pools.spawnCombatFx({
         priority: POOL_PRIORITY.NORMAL,

@@ -330,25 +330,31 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
   let angle = floorCheck.angleRad;
   const dirX = Math.cos(angle) * input.facing;
   const dirY = Math.sin(angle);
-  const mainDist = input.gripMainDist + clampedHandSlide;
+  const anatomyProfile = input.anatomyProfile ?? input.ikOptions?.anatomyProfile;
+  const weaponId = input.weaponId ?? input.ikOptions?.weaponId;
+  const isPolearmGuide = weaponId === 'spear' && input.gripOffDist !== null;
+  const mainDist = isPolearmGuide ? input.gripMainDist : input.gripMainDist + clampedHandSlide;
+  const offDist =
+    input.gripOffDist !== null
+      ? isPolearmGuide
+        ? input.gripOffDist + clampedHandSlide
+        : input.gripOffDist
+      : null;
 
   const mainTargetWorld: Point2D = {
     x: pivot.x + dirX * mainDist,
     y: pivot.y + dirY * mainDist,
   };
   const offTargetWorld: Point2D | null =
-    input.gripOffDist !== null
+    offDist !== null
       ? {
-          x: pivot.x + dirX * input.gripOffDist,
-          y: pivot.y + dirY * input.gripOffDist,
+          x: pivot.x + dirX * offDist,
+          y: pivot.y + dirY * offDist,
         }
       : null;
 
   const mainLocalX = (mainTargetWorld.x - input.rootX) * input.facing;
   const mainLocalY = mainTargetWorld.y - input.floorY;
-
-  const anatomyProfile = input.anatomyProfile ?? input.ikOptions?.anatomyProfile;
-  const weaponId = input.weaponId ?? input.ikOptions?.weaponId;
 
   const frontArm = solveTwoBoneIK({
     shoulderX: input.frontShoulderLocal.x,

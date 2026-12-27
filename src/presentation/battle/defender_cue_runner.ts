@@ -65,6 +65,8 @@ export {
 };
 
 export const SWORD_CRIT_FINISHER_PUSH_IMPULSE = 140;
+export const SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE = 159;
+export const SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE = 112;
 
 export interface DefenderCueTracker {
   active: boolean;
@@ -147,6 +149,45 @@ function buildCuePose(
   let frontEl = basePose.frontElbowFlexRad;
   let backSh = basePose.backShoulderRad;
   let backEl = basePose.backElbowFlexRad;
+
+  if (cue.kind === 'failed_sidestep') {
+    if (sample.archetypeAdapter === 'hover_ward_pane') {
+      frontSh = 0.42;
+      frontEl = 0.92;
+      backSh = 1.24;
+      backEl = 0.88;
+    } else if (sample.archetypeAdapter === 'colossal_single_knee_brace') {
+      frontSh = 0.34;
+      frontEl = 1.05;
+      backSh = 0.96;
+      backEl = 1.02;
+    } else if (sample.archetypeAdapter === 'clockwork_shield_plate') {
+      frontSh = 0.28;
+      frontEl = 1.18;
+      backSh = 1.08;
+      backEl = 1.12;
+    } else {
+      frontSh = 0.56;
+      frontEl = 0.84;
+      backSh = 1.26;
+      backEl = 1.06;
+    }
+    return {
+      ...basePose,
+      rootOffsetX: localX,
+      pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx,
+      hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
+      torsoLeanRad: sample.torsoPitchRad,
+      headNodRad: -0.14,
+      frontShoulderRad: frontSh,
+      frontElbowFlexRad: frontEl,
+      backShoulderRad: backSh,
+      backElbowFlexRad: backEl,
+      frontFootOffsetX: basePose.frontFootOffsetX + 2.4,
+      backFootOffsetX: basePose.backFootOffsetX - 3.6,
+      clothSwayBias: -1.8,
+    };
+  }
 
   if (sample.archetypeAdapter === 'hover_ward_pane') {
     frontSh = sample.guardBroken ? 0.12 : isOverheadGuard ? 1.58 : 1.08;
@@ -445,6 +486,12 @@ export function triggerDefenderFinisherPostEffect(
   if (verdict !== 'Crit' || !isFinalHit || triggerLethalNow) return;
   if (weaponId === 'sword') {
     triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon);
+  } else if (weaponId === 'spear') {
+    const impulse =
+      lanePreset === 'portrait'
+        ? SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE
+        : SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE;
+    triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon, impulse);
   } else if (weaponId === 'axe') {
     triggerDefenderBriefFloorCrush(cueTracker.crush, defenderRig, idleIdx);
   } else if (weaponId === 'greatsword') {

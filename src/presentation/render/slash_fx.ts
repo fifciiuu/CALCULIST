@@ -6,6 +6,7 @@ import {
   snapPx,
 } from './compositor.ts';
 import type { FacingDirection } from './skeleton_types.ts';
+import { renderSpearThrustFx } from './thrust_fx.ts';
 
 export type SlashArcStyle =
   | 'sword_horiz'
@@ -101,57 +102,6 @@ export function renderEquipGlint(
   );
 }
 
-function drawSpearNeedleCone(
-  compositor: DualBufferCompositor,
-  ox: number,
-  oy: number,
-  f: FacingDirection,
-  aim: number,
-  p: number,
-  fade: number,
-  isImpale: boolean,
-  isCrit: boolean,
-): void {
-  const dx = Math.cos(aim) * f;
-  const dy = Math.sin(aim);
-  const px = -dy;
-  const py = dx;
-  const coreCol = hexToAbgr('#ffffff');
-  const steelCol = hexToAbgr(isCrit ? '#dce8f8' : '#c6d4e1');
-  const rimCol = hexToAbgr(isImpale ? '#f2c14e' : '#7b8ca8');
-
-  const len = isImpale ? 30 : 21;
-  const halfSpread = isImpale ? 4.4 : 3.0;
-  const tipX = ox + dx * (len * 0.42);
-  const tipY = oy + dy * (len * 0.42);
-  const tailX = ox - dx * (len * 0.58);
-  const tailY = oy - dy * (len * 0.58);
-
-  for (let s = -halfSpread; s <= halfSpread; s += 0.65) {
-    const ratio = Math.abs(s) / halfSpread;
-    const col = ratio < 0.28 ? coreCol : ratio < 0.7 ? steelCol : rimCol;
-    const startShift = ratio * 5;
-    compositor.drawLine(
-      tailX + px * s + dx * startShift,
-      tailY + py * s + dy * startShift,
-      tipX + px * (s * 0.14),
-      tipY + py * (s * 0.14),
-      col,
-    );
-  }
-
-  const ringRx = Math.max(2, snapPx((isImpale ? 6.5 : 4.2) * (0.65 + p * 0.55)));
-  const ringRy = Math.max(3, snapPx((isImpale ? 11.5 : 7.5) * (0.65 + p * 0.55)));
-  const ringSteps = 28;
-  for (let i = 0; i < ringSteps; i += 1) {
-    const a = (i / ringSteps) * Math.PI * 2;
-    const rx = ox + Math.cos(a) * ringRx;
-    const ry = oy + Math.sin(a) * ringRy;
-    compositor.ditherPixel(rx, ry, i % 3 === 0 ? coreCol : steelCol, fade);
-  }
-  compositor.drawQuantizedGlow(ox, oy, isImpale ? 14 : 9, isImpale ? '#f2c14e' : '#c6d4e1', 0.48 * fade, 2);
-}
-
 function drawKnuckleShockCone(
   compositor: DualBufferCompositor,
   ox: number,
@@ -198,7 +148,17 @@ export function renderMeleeSlashArc(
   const aim = arc.aimElevationRad;
 
   if (arc.style === 'spear_thrust' || arc.style === 'spear_impale') {
-    drawSpearNeedleCone(compositor, ox, oy, f, aim, p, fade, arc.style === 'spear_impale', arc.isCrit);
+    renderSpearThrustFx(compositor, {
+      originX: arc.originX,
+      originY: arc.originY,
+      facing: f,
+      axisAngleRad: aim,
+      progress: p,
+      isImpale: arc.style === 'spear_impale',
+      isCrit: arc.isCrit,
+      offsetX,
+      offsetY,
+    });
     return;
   }
 

@@ -279,10 +279,10 @@ const GREATSWORD_WHIFF: ActionScript = {
 
 const SPEAR_NORMAL: ActionScript = {
   id: 'spear_normal',
-  windupMs: 260,
-  dashMs: 220,
-  activeMs: 300,
-  recoveryMs: 560,
+  windupMs: 140,
+  dashMs: 250,
+  activeMs: 360,
+  recoveryMs: 600,
   isContinuousRanged: false,
   hits: [
     {
@@ -299,36 +299,36 @@ const SPEAR_NORMAL: ActionScript = {
 
 const SPEAR_CRIT: ActionScript = {
   id: 'spear_crit',
-  windupMs: 240,
-  dashMs: 220,
-  activeMs: 1080,
-  recoveryMs: 600,
+  windupMs: 140,
+  dashMs: 240,
+  activeMs: 1090,
+  recoveryMs: 580,
   isContinuousRanged: false,
   hits: [
     {
-      t: 120,
+      t: 110,
       freezeMs: 90,
       shakePx: 2,
       impactFlash: false,
-      dmgWeight: 0.25,
+      dmgWeight: 0.2,
       vfxId: 'spear_lunge',
       sfxId: 'spear_thrust',
     },
     {
-      t: 280,
+      t: 270,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
-      dmgWeight: 0.3,
+      dmgWeight: 0.2,
       vfxId: 'spear_lunge',
       sfxId: 'spear_thrust',
     },
     {
-      t: 760,
+      t: 730,
       freezeMs: 220,
       shakePx: 5,
       impactFlash: true,
-      dmgWeight: 0.45,
+      dmgWeight: 0.6,
       vfxId: 'spear_triple',
       sfxId: 'impact_crit',
     },
@@ -337,9 +337,9 @@ const SPEAR_CRIT: ActionScript = {
 
 const SPEAR_GRAZE: ActionScript = {
   id: 'spear_graze',
-  windupMs: 220,
-  dashMs: 185,
-  activeMs: 250,
+  windupMs: 140,
+  dashMs: 210,
+  activeMs: 280,
   recoveryMs: 520,
   isContinuousRanged: false,
   hits: [
@@ -357,9 +357,9 @@ const SPEAR_GRAZE: ActionScript = {
 
 const SPEAR_WHIFF: ActionScript = {
   id: 'spear_whiff',
-  windupMs: 200,
-  dashMs: 165,
-  activeMs: 260,
+  windupMs: 140,
+  dashMs: 185,
+  activeMs: 285,
   recoveryMs: 520,
   isContinuousRanged: false,
   hits: [],

@@ -90,6 +90,28 @@ export const GREATSWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
   bladeMinX: 3.0,
 };
 
+export interface PolearmGripRailBounds {
+  readonly buttMinX: number;
+  readonly buttMaxX: number;
+  readonly mainGripX: number;
+  readonly offGuideMinX: number;
+  readonly offGuideMaxX: number;
+  readonly crossLugMinX: number;
+  readonly bladeMinX: number;
+  readonly tipMaxX: number;
+}
+
+export const SPEAR_GRIP_RAIL_BOUNDS: PolearmGripRailBounds = {
+  buttMinX: -25.0,
+  buttMaxX: -22.0,
+  mainGripX: 0,
+  offGuideMinX: 6.0,
+  offGuideMaxX: 20.0,
+  crossLugMinX: 27.0,
+  bladeMinX: 30.0,
+  tipMaxX: 45.5,
+};
+
 function scaleAbgrBrightness(abgr: number, factor: number): number {
   const r = Math.min(255, snapPx((abgr & 255) * factor));
   const g = Math.min(255, snapPx(((abgr >>> 8) & 255) * factor));
@@ -242,6 +264,27 @@ export function computeTwoHandPommelAxis(
   };
 }
 
+// Strict polearm grip rail deriving shaft axis from hand_main (rear piston) -> hand_off (lead guide)
+export function computePolearmShaftAxis(
+  handMain: SocketPoint,
+  handOff: SocketPoint,
+  facing: FacingDirection,
+): TwoHandGripAxis {
+  const dx = (handOff.x - handMain.x) * facing;
+  const dy = handOff.y - handMain.y;
+  const dist = Math.hypot(dx, dy);
+  const angleRad = dist > 1.5 ? Math.atan2(dy, dx) : -0.04;
+  const gripLenPx = Math.max(6, Math.min(20, dist));
+  return {
+    originX: handMain.x,
+    originY: handMain.y,
+    angleRad,
+    gripLenPx,
+    pommelX: handOff.x,
+    pommelY: handOff.y,
+  };
+}
+
 export function rasterizeSwordState(
   angleRad: number,
   state: WeaponPerspectiveState,
@@ -372,19 +415,37 @@ export function rasterizeSpearState(
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
-  const lungeExt = state === 'thrust_lunge' ? 5.5 : 0;
+  const lungeExt = state === 'thrust_lunge' ? 4.5 : 0;
+  const buttStart = -25.0 + lungeExt * 0.25;
+  const buttEnd = -22.0 + lungeExt * 0.25;
 
-  plotRotRect(c, s, -17 + lungeExt * 0.3, 0.0, -0.85, 0.85, HAFT_DARK, scale, false);
-  plotRotRect(c, s, -17 + lungeExt * 0.3, 0.0, -0.85, -0.1, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.2, 1.8, -1.25, 1.25, IRON_GUARD, scale);
-  plotRotRect(c, s, 1.8, 27.5 + lungeExt, -0.85, 0.85, IRON_DARK, scale, false);
-  plotRotRect(c, s, 1.8, 27.5 + lungeExt, -0.85, -0.1, STEEL_DEEP, scale, false);
-  plotRotRect(c, s, -19.5 + lungeExt * 0.3, -16.5 + lungeExt * 0.3, -1.25, 1.25, IRON_GUARD, scale);
-  plotRotRect(c, s, 27 + lungeExt, 30.2 + lungeExt, -2.9, 2.9, IRON_GUARD, scale);
-  plotRotRect(c, s, 30.2 + lungeExt, 40.5 + lungeExt, -1.9, 1.9, STEEL_DARK, scale);
-  plotRotRect(c, s, 30.2 + lungeExt, 40.5 + lungeExt, -1.9, 0.0, STEEL_MID, scale);
-  plotRotRect(c, s, 30.8 + lungeExt, 41.5 + lungeExt, -1.3, -0.35, STEEL_LIT, scale);
-  plotRotRect(c, s, 40.5 + lungeExt, 45.5 + lungeExt, -0.8, 0.8, STEEL_LIT, scale);
+  plotRotRect(c, s, buttStart, buttEnd, -1.25, 1.25, IRON_GUARD, scale);
+  plotRotRect(c, s, buttStart + 0.5, buttEnd - 0.6, -0.75, 0.75, STEEL_MID, scale);
+  plotRotRect(c, s, buttEnd, 27.0 + lungeExt, -0.88, 0.88, HAFT_DARK, scale, false);
+  plotRotRect(c, s, buttEnd, 27.0 + lungeExt, -0.88, -0.1, HAFT_LIT, scale, false);
+  plotRotRect(c, s, 0.8, 2.1, -1.15, 1.15, IRON_GUARD, scale);
+  plotRotRect(c, s, 25.0 + lungeExt, 27.0 + lungeExt, -1.2, 1.2, IRON_DARK, scale);
+  plotRotRect(c, s, 27.0 + lungeExt, 30.0 + lungeExt, -3.2, 3.2, IRON_GUARD, scale);
+  plotRotRect(c, s, 27.5 + lungeExt, 29.4 + lungeExt, -2.6, 2.6, STEEL_MID, scale);
+  plotRotRect(c, s, 30.0 + lungeExt, 38.8 + lungeExt, -2.1, 2.1, STEEL_DARK, scale);
+  plotRotRect(c, s, 30.0 + lungeExt, 38.8 + lungeExt, -2.1, 0.1, STEEL_MID, scale);
+  plotRotRect(c, s, 30.8 + lungeExt, 40.6 + lungeExt, -1.5, -0.35, STEEL_LIT, scale);
+  plotRotRect(c, s, 38.8 + lungeExt, 42.6 + lungeExt, -1.2, 1.2, STEEL_MID, scale);
+  plotRotRect(c, s, 41.2 + lungeExt, 45.5 + lungeExt, -0.65, 0.65, STEEL_LIT, scale);
+}
+
+export function getSpearButtWorld(
+  originX: number,
+  originY: number,
+  angleRad: number,
+  facing: FacingDirection,
+  state: WeaponPerspectiveState,
+): { readonly x: number; readonly y: number } {
+  const buttDist = state === 'thrust_lunge' ? -23.875 : -25.0;
+  return {
+    x: originX + Math.cos(angleRad) * buttDist * facing,
+    y: originY + Math.sin(angleRad) * buttDist,
+  };
 }
 
 // Slim articulated forearm bracer + plated knuckle guard hugging the elbow -> hand bone axis

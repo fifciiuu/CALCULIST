@@ -10,6 +10,7 @@ import {
   BACK_HOLSTER_BRIGHTNESS,
   BACK_HOLSTER_SCALE,
   type WeaponPerspectiveState,
+  computePolearmShaftAxis,
   computeTwoHandPommelAxis,
   flushWeaponBuffer,
   rasterizeAxeState,
@@ -27,12 +28,16 @@ export {
   GREATSWORD_GRIP_RAIL_BOUNDS,
   HAFT_DARK_HEX,
   HAFT_LIT_HEX,
+  SPEAR_GRIP_RAIL_BOUNDS,
   SWORD_GRIP_RAIL_BOUNDS,
   WEAPON_PERSPECTIVE_STATES,
+  type PolearmGripRailBounds,
   type TwoHandGripAxis,
   type WeaponGripRailBounds,
   type WeaponPerspectiveState,
+  computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getSpearButtWorld,
   getWeaponTipWorld,
 } from './weapon_states.ts';
 export {
@@ -61,6 +66,29 @@ export interface GrazeStandoffParams {
   readonly targetBodyHalfW?: number | undefined;
 }
 
+export type OffhandPropSlot = 'hand_off' | 'back_holster';
+
+export interface OffhandPropSpec {
+  readonly id: string;
+  readonly slot: OffhandPropSlot;
+  readonly angleOffsetRad?: number | undefined;
+  readonly offsetX?: number | undefined;
+  readonly offsetY?: number | undefined;
+  readonly scale?: number | undefined;
+  readonly render?:
+    | ((
+        compositor: DualBufferCompositor,
+        socket: SocketPoint,
+        facing: FacingDirection,
+        biomeRimHex: string,
+        slot: OffhandPropSlot,
+        offsetX: number,
+        offsetY: number,
+        opacity: number,
+      ) => void)
+    | undefined;
+}
+
 export interface MeleeWeaponRenderOptions {
   readonly weaponId: MeleeWeaponId;
   readonly sockets: SkeletonSockets;
@@ -85,6 +113,7 @@ export interface MeleeWeaponRenderOptions {
   readonly holsterSwayPx?: number | undefined;
   readonly allowFloorBurial?: boolean | undefined;
   readonly burialFloorY?: number | undefined;
+  readonly offhandProp?: OffhandPropSpec | null | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -175,6 +204,34 @@ function resolveForearmAngle(
   return facing === 1 ? socket.angleRad : Math.PI - socket.angleRad;
 }
 
+// Update 1.1 expansion seam: optional offhandProp socket on hand_off or dual back_holster (strictly no-op when null)
+export function renderOffhandPropSocket(
+  compositor: DualBufferCompositor,
+  offhandProp: OffhandPropSpec | null | undefined,
+  sockets: SkeletonSockets,
+  facing: FacingDirection,
+  biomeRimHex: string,
+  expectedSlot: OffhandPropSlot,
+  holsterSwayPx = 0,
+  offsetX = 0,
+  offsetY = 0,
+  opacity = 1,
+): boolean {
+  if (!offhandProp || offhandProp.slot !== expectedSlot || opacity <= 0.02 || !offhandProp.render) {
+    return false;
+  }
+  const baseSocket = expectedSlot === 'back_holster' ? sockets.back_holster : sockets.hand_off;
+  const swayX = expectedSlot === 'back_holster' ? holsterSwayPx - 2 * facing : 0;
+  const swayY = expectedSlot === 'back_holster' ? Math.abs(holsterSwayPx) * 0.25 + 2 : 0;
+  const resolved: SocketPoint = {
+    x: baseSocket.x + (offhandProp.offsetX ?? 0) * facing + swayX,
+    y: baseSocket.y + (offhandProp.offsetY ?? 0) + swayY,
+    angleRad: baseSocket.angleRad + (offhandProp.angleOffsetRad ?? 0),
+  };
+  offhandProp.render(compositor, resolved, facing, biomeRimHex, expectedSlot, offsetX, offsetY, opacity);
+  return true;
+}
+
 export function renderMeleeWeapon(
   compositor: DualBufferCompositor,
   options: MeleeWeaponRenderOptions,
@@ -216,6 +273,18 @@ export function renderMeleeWeapon(
       glowMixHex,
       glowMixAmount,
     );
+    renderOffhandPropSocket(
+      compositor,
+      options.offhandProp,
+      options.sockets,
+      options.facing,
+      options.biomeRimHex,
+      'back_holster',
+      sway,
+      ox,
+      oy,
+      opacity,
+    );
     return;
   }
 
@@ -250,16 +319,24 @@ export function renderMeleeWeapon(
 
   const state: WeaponPerspectiveState = options.perspectiveState ?? 'profile';
 
-  if ((options.weaponId === 'greatsword' || options.weaponId === 'axe') && options.customOriginX === undefined) {
-    const axis = computeTwoHandPommelAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
+  if ((options.weaponId === 'greatsword' || options.weaponId === 'axe' || options.weaponId === 'spear') && options.customOriginX === undefined) {
+    const axis =
+      options.weaponId === 'spear'
+        ? computePolearmShaftAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing)
+        : computeTwoHandPommelAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
     resetWeaponBuffer();
     if (options.weaponId === 'greatsword') {
       rasterizeGreatswordState(axis.angleRad, state, axis.gripLenPx, 1.0);
-    } else {
+    } else if (options.weaponId === 'axe') {
       rasterizeAxeState(axis.angleRad, state, axis.gripLenPx, 1.0);
+    } else {
+      rasterizeSpearState(axis.angleRad, state, 1.0);
     }
     const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
-    const clipY = options.allowFloorBurial === true ? snapPx(floorY + oy) : floorY + oy + 2;
+    const clipY =
+      options.allowFloorBurial === true || options.weaponId === 'spear'
+        ? snapPx(floorY + oy)
+        : floorY + oy + 2;
     flushWeaponBuffer(
       compositor,
       axis.originX + ox,
@@ -312,6 +389,18 @@ export function renderMeleeWeapon(
     opacity,
     glowMixHex,
     glowMixAmount,
+  );
+  renderOffhandPropSocket(
+    compositor,
+    options.offhandProp,
+    options.sockets,
+    options.facing,
+    options.biomeRimHex,
+    'hand_off',
+    0,
+    ox,
+    oy,
+    opacity,
   );
 }
 

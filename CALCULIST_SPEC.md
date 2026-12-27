@@ -28,7 +28,7 @@ Every `npm.cmd run check` runs `tsc --noEmit` + AST guardrails + FSM Mermaid par
 
 ### 1.3 Cross-Bible Sync Addendum — Authoritative v2.6 Overrides `[ALL PASSES]`
 
-These 10 global locks supersede any earlier conflicting text in pre-v2.6 Bibles:
+These 11 global locks supersede any earlier conflicting text in pre-v2.6 Bibles:
 
 1. **Full `CALCULIST` + `Hero` + `axe` Rebrand (`Pass 0-RENAME`):** `mathinikV2 -> calculist`, `Class / ClassId / classes.ts -> Hero / HeroId / heroes.ts`, and `axe_2h -> axe` executed in one pure mechanical commit before Stage 2 resumes.
 2. **Official Brand Emblem:** _"The Shattered $\neq$ Astrolabe"_ — antique-gold & dark-iron astrolabe ring split diagonally by an `OBSIDIAN_CRIMSON` slash across two horizontal iron bars. Zero text inside the mark; focal silhouette inside `~70%` crop-safe zone; dual `64×64` pixel master + `1024×1024` storefront export.
@@ -44,6 +44,7 @@ These 10 global locks supersede any earlier conflicting text in pre-v2.6 Bibles:
 8. **Universal Under-Foot Micro-HP Bars (`FLOOR_Y + 5px`):** All fighters (Hero + all 60 Pursuers) render live `32×4px` micro-HP + cyan Shield beneath boots (superseding overhead placement).
 9. **75 Unique Personal Names & Seamless _PvZ_ Almanac Closing Beat:** All 15 Hero True Names + 48 Regulars + 12 Bosses are 100% unique. Almanac closing narrator beats flow naturally as final sentence(s) with zero `"Bottom Kicker"` label.
 10. **VFX-First / Zero Orphan SFX Law + Creative Proposal Framing:** Never synthesize/trigger SFX without live visible VFX/choreography already implemented. All creative blueprints in the Bibles are modifiable starting targets for `pixelfx`, `plinkfx`, `/no-ai-slop`, and `/impeccable` — Hard Functional Contracts remain non-negotiable.
+11. **Item #10 — Post-Phase 4 Expansion Seam (Update 1.1: 14 Weapons / 25 Heroes; Zero v1.0 Content Scope):** Parked post-Phase-4 7v7 / 25-Hero target adding +4 Shop Base Heroes (`rapier` Melee/MAGIC, `sword_shield` Melee/PHYS, `arbalest` Ranged/PHYS, `greatstaff` Ranged/MAGIC -> exact `7` Melee `4P/3M` + `7` Ranged `3P/4M` = `7P/7M`) + 6 Shop Hybrids (`rapier + arbalest`, `sword_shield + greatstaff`, `sword_shield + spear`, `greatstaff + tome`, `rapier + daggers`, `arbalest + axe`). Three lightweight v1.0 seams preserve zero-rewrite readiness without adding any v1.0 content stubs: (1) `shopCostRg: number | null` gating in Stage 3 Shop (never `weapons.length === 2`), (2) optional `offhandProp` socket on `hand_off` + dual `back_holster` stashing in `weapon_renderer.ts`, and (3) data-driven catalog lengths (`0` hardcoded `10`/`15`/`56` UI ceilings).
 
 ### 1.4 Authoritative Design Bible Index (`docs/`)
 

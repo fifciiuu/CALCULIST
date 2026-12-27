@@ -50,6 +50,21 @@ export const GREATSWORD_HAND_DUST_CLAP2_MS = 1080;
 export const GREATSWORD_HAND_DUST_SPAN_MS = 320;
 export const GREATSWORD_FLOURISH_GLINT_START_MS = 1140;
 export const GREATSWORD_FLOURISH_GLINT_END_MS = 1480;
+export const SPEAR_BUTT_PLANT_IMPACT_MS = 620;
+export const SPEAR_BUTT_DUST_END_MS = 1020;
+export const SPEAR_LEAF_GLINT_START_MS = 920;
+export const SPEAR_LEAF_GLINT_END_MS = 1320;
+
+export interface SpearFlourishFxInput {
+  readonly elapsedMs: number;
+  readonly durationMs: number;
+  readonly buttX: number;
+  readonly floorY: number;
+  readonly tipX: number;
+  readonly tipY: number;
+  readonly facing: FacingDirection;
+  readonly glintHex?: string | undefined;
+}
 
 export interface GreatswordFlourishFxInput {
   readonly elapsedMs: number;
@@ -398,6 +413,91 @@ export function renderGreatswordFlourishFx(
       compositor,
       input.bladeAnchorX,
       input.bladeAnchorY,
+      u,
+      offsetX,
+      offsetY,
+      input.glintHex ?? '#f2c14e',
+    );
+  }
+}
+
+export function sampleSpearButtPlantDust(
+  input: SpearFlourishFxInput,
+): readonly HandDustMoteSample[] {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  if (elapsed < SPEAR_BUTT_PLANT_IMPACT_MS || elapsed > SPEAR_BUTT_DUST_END_MS) return [];
+  const u = clamp01(
+    (elapsed - SPEAR_BUTT_PLANT_IMPACT_MS) / (SPEAR_BUTT_DUST_END_MS - SPEAR_BUTT_PLANT_IMPACT_MS),
+  );
+  const fade = Math.max(0, 1 - u);
+  if (fade <= 0.04) return [];
+
+  const result: HandDustMoteSample[] = [];
+  const palette = ['#e4e0d8', '#c6d4e1', '#9b93a8', '#f2c14e'] as const;
+  for (let i = 0; i < 12; i += 1) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const ringTier = i < 8 ? 1 : 2;
+    const spreadX = (3.5 + (i >> 1) * 2.4) * side * (0.28 + u * 0.96);
+    const liftY = ringTier === 1 ? -Math.sin(u * Math.PI) * (3.2 + (i % 3) * 1.1) : -Math.sin(u * Math.PI) * (5.2 + (i % 2) * 1.6);
+    result.push({
+      x: input.buttX + spreadX,
+      y: Math.min(input.floorY, input.floorY + liftY),
+      sizePx: i % 3 === 0 ? 2 : 1,
+      colorHex: palette[i % palette.length] ?? '#c6d4e1',
+      alpha: clamp01(fade * (ringTier === 1 ? 0.94 : 0.78)),
+    });
+  }
+  return result;
+}
+
+export function renderSpearFlourishFx(
+  compositor: DualBufferCompositor,
+  input: SpearFlourishFxInput,
+  offsetX = 0,
+  offsetY = 0,
+): void {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 1850);
+  if (elapsed < 0 || elapsed > duration) return;
+
+  const dust = sampleSpearButtPlantDust(input);
+  if (dust.length > 0) {
+    const u = clamp01(
+      (elapsed - SPEAR_BUTT_PLANT_IMPACT_MS) / (SPEAR_BUTT_DUST_END_MS - SPEAR_BUTT_PLANT_IMPACT_MS),
+    );
+    const fade = Math.max(0, 1 - u);
+    const fy = snapPx(input.floorY + offsetY);
+    const bx = snapPx(input.buttX + offsetX);
+    const ringRx = Math.max(5, snapPx(5 + u * 16));
+    const ringCol = hexToAbgr('#e4e0d8');
+    const sparkCol = hexToAbgr('#f2c14e');
+    compositor.drawLineAlpha(bx - ringRx, fy, bx - Math.max(1, ringRx - 5), fy, ringCol, fade);
+    compositor.drawLineAlpha(bx + Math.max(1, ringRx - 5), fy, bx + ringRx, fy, ringCol, fade);
+    if (u < 0.35) {
+      const flashFade = 1 - u / 0.35;
+      compositor.fillRectAlpha(bx - 2, fy - 1, 5, 2, sparkCol, flashFade);
+    }
+    for (let i = 0; i < dust.length; i += 1) {
+      const m = dust[i];
+      if (!m) continue;
+      const abgr = hexToAbgr(m.colorHex);
+      const sx = snapPx(m.x + offsetX);
+      const sy = Math.min(fy, snapPx(m.y + offsetY));
+      if (m.sizePx >= 2) {
+        compositor.fillRectAlpha(sx, Math.min(fy - 1, sy), 2, 2, abgr, m.alpha);
+      } else {
+        compositor.ditherPixel(sx, sy, abgr, m.alpha);
+      }
+    }
+    compositor.drawQuantizedGlow(bx, fy - 1, 10, '#f2c14e', 0.36 * fade, 2);
+  }
+
+  if (elapsed >= SPEAR_LEAF_GLINT_START_MS && elapsed <= SPEAR_LEAF_GLINT_END_MS) {
+    const u = (elapsed - SPEAR_LEAF_GLINT_START_MS) / (SPEAR_LEAF_GLINT_END_MS - SPEAR_LEAF_GLINT_START_MS);
+    renderControlledFinisherGlint(
+      compositor,
+      input.tipX,
+      input.tipY,
       u,
       offsetX,
       offsetY,

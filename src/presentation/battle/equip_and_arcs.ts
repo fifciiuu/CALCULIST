@@ -22,6 +22,7 @@ import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/sk
 import {
   type WeaponPerspectiveState,
   computeGrazeDashX,
+  computePolearmShaftAxis,
   computeTwoHandPommelAxis,
   getWeaponTipWorld,
 } from '../render/weapon_renderer.ts';
@@ -210,8 +211,11 @@ export function buildBladeLockedSlashEntry(
       : isLeftGauntlet
         ? 'hand_off'
         : 'hand_main';
-  const tip = isSpear
-    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, aimRad, 1, perspective)
+  const spearAxis = isSpear
+    ? computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1)
+    : null;
+  const tip = spearAxis
+    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, spearAxis.angleRad, 1, perspective)
     : null;
 
   return {
@@ -221,7 +225,7 @@ export function buildBladeLockedSlashEntry(
     originX: isUppercut ? defSockets.hurtbox.centerX : tip ? tip.x : isLeftGauntlet ? atkSockets.hand_off.x : atkSockets.hand_main.x,
     originY: isUppercut ? defSockets.head.y + 6 : (tip ? tip.y : isLeftGauntlet ? atkSockets.hand_off.y : atkSockets.hand_main.y) + offsetY,
     facing: 1,
-    aimElevationRad: aimRad,
+    aimElevationRad: spearAxis ? spearAxis.angleRad : aimRad,
     isCrit: verdict === 'Crit',
     radiusPx: verdict === 'Graze' ? reachPx * 0.72 : reachPx * (verdict === 'Crit' && isFinalHit ? 1.15 : 0.96),
     ageMs: 0,
@@ -246,11 +250,12 @@ export function stepBladeLockedSlashEntries(
   slashArcs: ActiveSlashEntry[],
   attackerRig: SkeletonRig,
   defenderRig: SkeletonRig,
-  aimRad: number,
+  _aimRad: number,
   perspective: WeaponPerspectiveState,
   pools: RenderPools,
   rng: SeededRng,
   simDt: number,
+  clipTrailActive = true,
 ): void {
   const atkSockets = attackerRig.getSockets();
   const defSockets = defenderRig.getSockets();
@@ -265,14 +270,17 @@ export function stepBladeLockedSlashEntries(
       arc.originX = atkSockets.hand_off.x;
       arc.originY = atkSockets.hand_off.y + arc.offsetY;
     } else if (arc.anchorMode === 'spear_tip') {
-      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, aimRad, 1, perspective);
+      const axis = computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1);
+      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, axis.angleRad, 1, perspective);
       arc.originX = tip.x;
-      arc.originY = tip.y + arc.offsetY;
+      arc.originY = tip.y;
+      arc.aimElevationRad = axis.angleRad;
     } else if (arc.anchorMode === 'target_chin') {
       arc.originX = defSockets.hurtbox.centerX;
       arc.originY = defSockets.head.y + 6;
     }
-    if (arc.ageMs >= arc.maxLifeMs) {
+    const snapSpearEarly = arc.anchorMode === 'spear_tip' && !clipTrailActive && arc.ageMs > 0;
+    if (arc.ageMs >= arc.maxLifeMs || snapSpearEarly) {
       slashArcs.splice(i, 1);
       if (arc.style !== 'whiff_air') spawnBladeDissolveSparks(pools, rng, arc.originX, arc.originY, arc.isCrit);
     }
@@ -315,6 +323,12 @@ export function resolveFinisherGlintAnchor(
     const f = attackerRig.getFacing();
     const axis = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, f);
     const tip = getWeaponTipWorld(weaponId, sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'overhead_hoist');
+    return { x: tip.x, y: tip.y };
+  }
+  if (weaponId === 'spear') {
+    const f = attackerRig.getFacing();
+    const axis = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, f);
+    const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'profile');
     return { x: tip.x, y: tip.y };
   }
   const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
@@ -451,7 +465,7 @@ export function recordAttackerWeaponTip(
   if (weaponId === 'greatsword' || weaponId === 'axe') {
     angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, attackerRig.getFacing()).angleRad;
   } else if (weaponId === 'spear') {
-    angleRad = -0.04 + aimRad;
+    angleRad = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, attackerRig.getFacing()).angleRad;
   } else if (weaponId === 'sword') {
     angleRad = hand.angleRad - 0.55 + aimRad + swingAngleRad;
   }

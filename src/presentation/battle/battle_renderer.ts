@@ -12,6 +12,7 @@ import {
   renderCrackingWardPane,
   renderFloorBurialEntrySlit,
   renderGreatswordFlourishFx,
+  renderSpearFlourishFx,
   renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
 import {
@@ -33,7 +34,9 @@ import {
   renderSolvedSkeleton,
 } from '../render/skeletons.ts';
 import {
+  computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getSpearButtWorld,
   getWeaponTipWorld,
   renderDroppedMeleeWeapon,
   renderEquipGlint,
@@ -190,11 +193,13 @@ function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
   if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
     return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
   }
+  if (fighter.weaponId === 'spear') {
+    return computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
+  }
   const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   if (fighter.weaponId === 'sword') {
     return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   }
-  if (fighter.weaponId === 'spear') return -0.04 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
 }
 
@@ -341,6 +346,14 @@ function renderAttackerFlourishFx(
       ox,
       oy,
     );
+    return;
+  }
+  if (weaponId === 'spear') {
+    const hand = fighter.frame.sockets.hand_main;
+    const axis = computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing);
+    const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
+    const butt = getSpearButtWorld(hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
+    renderSpearFlourishFx(compositor, { elapsedMs, durationMs, buttX: butt.x, floorY: FLOOR_Y, tipX: tip.x, tipY: tip.y, facing: fighter.facing, glintHex: '#f2c14e' }, ox, oy);
     return;
   }
   if (weaponId !== 'sword' && weaponId !== 'axe') return;
@@ -505,7 +518,7 @@ export function renderBattleScene(
     }
   }
   const flourishWeapon = attacker.weaponId ?? pinned?.weaponId ?? null;
-  if (snapshot.victoryFlourishRunning && (flourishWeapon === 'sword' || flourishWeapon === 'axe' || flourishWeapon === 'greatsword')) {
+  if (snapshot.victoryFlourishRunning && (flourishWeapon === 'sword' || flourishWeapon === 'axe' || flourishWeapon === 'greatsword' || flourishWeapon === 'spear')) {
     renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
   } else if (snapshot.activeGlint) {
     renderControlledFinisherGlint(

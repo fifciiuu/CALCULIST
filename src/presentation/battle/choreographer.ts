@@ -352,7 +352,7 @@ export class BattleChoreographer {
     this.prevAttackerY = -this.attackerRig.getAirborneLiftPx();
     this.prevDefenderX = this.defenderRig.getRootX();
     this.prevDefenderY = -this.defenderRig.getAirborneLiftPx();
-    stepBladeLockedSlashEntries(this.slashArcs, this.attackerRig, this.defenderRig, this.attackerAimRad, this.attackerPerspective, this.pools, this.rng, simDt);
+    stepBladeLockedSlashEntries(this.slashArcs, this.attackerRig, this.defenderRig, this.attackerAimRad, this.attackerPerspective, this.pools, this.rng, simDt, this.clipTrailActive);
     recordAttackerWeaponTip(this.tipTrail, this.attackerRig, this.attackerWeapon, this.attackerAimRad, this.attackerSwingAngleRad, this.attackerPerspective, this.clipTrailActive || this.slashArcs.length > 0);
   }
 
