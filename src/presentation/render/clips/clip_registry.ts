@@ -27,6 +27,7 @@ import {
   type VictoryClipPlaybackResult,
   applySampledClipToRig,
   defaultPerspectiveFor,
+  isMeleeWeapon,
   resolveLegacyPhaseStyle,
   verdictToClipSlot,
 } from './clip_playback.ts';
@@ -34,6 +35,7 @@ import { GAUNTLETS_BACKLASH_CLIP, GAUNTLETS_CLIP_SET } from './gauntlets_clips.t
 import { GREATSWORD_BACKLASH_CLIP, GREATSWORD_CLIP_SET } from './greatsword_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
+import { WAND_BACKLASH_CLIP, WAND_CLIP_SET } from './wand_clips.ts';
 
 export {
   type ClipPlaybackResult,
@@ -179,6 +181,10 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
   ...GAUNTLETS_CLIP_SET,
   backlash: GAUNTLETS_BACKLASH_CLIP,
 });
+DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
+  ...WAND_CLIP_SET,
+  backlash: WAND_BACKLASH_CLIP,
+});
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {
   DEFAULT_WEAPON_CLIP_REGISTRY.register(weaponId, clips);
@@ -202,7 +208,7 @@ export function getVictoryFlourishDurationMs(weaponId: WeaponId): number {
 
 export function applyWeaponIdlePlayback(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   simTimeMs: number,
   idleIdx: number,
   blendMs: number,
@@ -213,8 +219,9 @@ export function applyWeaponIdlePlayback(
     const loopMs = clip.durationMs > 0 ? ((simTimeMs % clip.durationMs) + clip.durationMs) % clip.durationMs : 0;
     return applySampledClipToRig(rig, weaponId, sampleAnimClip(clip, loopMs), idleIdx, blendMs);
   }
+  const fallbackMelee: MeleeWeaponId = isMeleeWeapon(weaponId) ? weaponId : 'sword';
   rig.setIKOverride(null);
-  rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), weaponId, idleIdx), blendMs);
+  rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), fallbackMelee, idleIdx), blendMs);
   return {
     usedClip: false,
     sample: null,
@@ -282,7 +289,7 @@ export function applyWeaponActionClipPlayback(
 
 export function applyVictoryFlourishPlayback(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   elapsedMs: number,
   idleIdx: number,
   blendMs: number,
@@ -294,11 +301,12 @@ export function applyVictoryFlourishPlayback(
     const res = applySampledClipToRig(rig, weaponId, sampleAnimClip(clip, elapsedMs), idleIdx, blendMs);
     return { ...res, durationMs };
   }
+  const fallbackMelee: MeleeWeaponId = isMeleeWeapon(weaponId) ? weaponId : 'sword';
   rig.setIKOverride(null);
   rig.setCustomPose(
     evaluateMeleeActionPose({
       archetypeId: rig.getArchetypeId(),
-      weaponId,
+      weaponId: fallbackMelee,
       phase: 'victory_flourish',
       idleFrameIndex: idleIdx,
       isCrit: false,
@@ -320,7 +328,7 @@ export function applyVictoryFlourishPlayback(
 
 export interface AttackerPhaseDispatchInput {
   readonly rig: SkeletonRig;
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly verdict: ClipVerdictKind;
   readonly clipSlot: WeaponClipRegistrySlot | null;
   readonly elapsedMs: number;
@@ -363,8 +371,9 @@ export function dispatchAttackerPhasePlayback(
     return { ...res, nextPoseKey: key };
   }
 
+  const fallbackMelee: MeleeWeaponId = isMeleeWeapon(input.weaponId) ? input.weaponId : 'sword';
   const style = resolveLegacyPhaseStyle(
-    input.weaponId,
+    fallbackMelee,
     input.verdict,
     input.phase,
     input.hitIndex,
@@ -373,7 +382,7 @@ export function dispatchAttackerPhasePlayback(
   if (input.lastPoseKey !== key || input.phase === 'idle') {
     input.rig.setIKOverride(null);
     if (input.verdict === 'Backlash') {
-      const base = evaluateMeleeStancePose(input.rig.getArchetypeId(), input.weaponId, input.idleIdx);
+      const base = evaluateMeleeStancePose(input.rig.getArchetypeId(), fallbackMelee, input.idleIdx);
       const raw =
         input.phase === 'backlash'
           ? {
@@ -394,7 +403,7 @@ export function dispatchAttackerPhasePlayback(
       input.rig.setCustomPose(
         evaluateMeleeActionPose({
           archetypeId: input.rig.getArchetypeId(),
-          weaponId: input.weaponId,
+          weaponId: fallbackMelee,
           phase: input.phase,
           idleFrameIndex: input.idleIdx,
           isCrit: input.verdict === 'Crit',
@@ -418,7 +427,7 @@ export function dispatchAttackerPhasePlayback(
 
 export function stepIdleWeaponRig(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   simTimeMs: number,
   idleIdx: number,
   lastIdleFrameIdx: number,
@@ -427,8 +436,9 @@ export function stepIdleWeaponRig(
   if (registry.hasClip(weaponId, 'idle')) {
     return applyWeaponIdlePlayback(rig, weaponId, simTimeMs, idleIdx, 0, registry);
   }
+  const fallbackMelee: MeleeWeaponId = isMeleeWeapon(weaponId) ? weaponId : 'sword';
   if (idleIdx !== lastIdleFrameIdx && rig.getBlendAlpha() >= 1) {
-    rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), weaponId, idleIdx), 0);
+    rig.setCustomPose(evaluateMeleeStancePose(rig.getArchetypeId(), fallbackMelee, idleIdx), 0);
   }
   return null;
 }

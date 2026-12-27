@@ -7,6 +7,11 @@ import {
 } from '../render/flourish_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
+  getWandMuzzleWorld,
+  isRangedWeaponId,
+  renderWandFlourishFx,
+} from '../render/ranged_renderer.ts';
+import {
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
   getSpearButtWorld,
@@ -16,6 +21,9 @@ import type { BattleSceneSnapshot, FighterRenderState } from './battle_types.ts'
 
 export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
   const hand = fighter.frame.sockets.hand_main;
+  if (fighter.weaponId && isRangedWeaponId(fighter.weaponId)) {
+    return fighter.swingAngleOffsetRad;
+  }
   if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
     return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
   }
@@ -76,6 +84,25 @@ export function renderAttackerFlourishFx(
         bladeAnchorY,
         facing: fighter.facing,
         glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'wand') {
+    const hand = fighter.frame.sockets.hand_main;
+    const angleRad = resolveFighterWeaponAngleRad(fighter);
+    const muzzle = getWandMuzzleWorld(hand.x, hand.y, angleRad, fighter.facing);
+    renderWandFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        muzzleX: muzzle.x,
+        muzzleY: muzzle.y,
+        facing: fighter.facing,
       },
       ox,
       oy,

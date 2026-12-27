@@ -143,7 +143,7 @@ function plotLocal(lx: number, ly: number, abgr: number, rimEligible = true): vo
   wbufRimEligible[idx] = rimEligible ? 1 : 0;
 }
 
-function plotRotRect(
+export function plotWeaponRotRect(
   cosA: number,
   sinA: number,
   x0: number,
@@ -164,6 +164,8 @@ function plotRotRect(
     }
   }
 }
+
+const plotRotRect = plotWeaponRotRect;
 
 export function flushWeaponBuffer(
   compositor: DualBufferCompositor,

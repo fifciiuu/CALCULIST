@@ -29,6 +29,11 @@ import {
   renderSkeletonGizmos,
   renderSolvedSkeleton,
 } from '../render/skeletons.ts';
+import { isMeleeWeaponId } from '../render/melee_poses.ts';
+import {
+  WAND_FLOURISH_SMOKE_START_MS,
+  renderRangedBattleLayer,
+} from '../render/ranged_renderer.ts';
 import {
   renderDroppedMeleeWeapon,
   renderEquipGlint,
@@ -327,8 +332,8 @@ export function renderBattleScene(
     renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: defender.hitFlashHex });
     drawFighterBody(compositor, defender, rimHex, worldX, worldY, false);
   }
-  if (defender.droppedWeapon) {
-    const dw = defender.droppedWeapon;
+  const dw = defender.droppedWeapon;
+  if (dw && isMeleeWeaponId(dw.weaponId)) {
     renderDroppedMeleeWeapon(compositor, dw.weaponId, dw.x, dw.y, dw.angleRad, dw.facing, rimHex, worldX, worldY);
   }
   onLayerDrawn?.('fallenBodies');
@@ -401,6 +406,12 @@ export function renderBattleScene(
   }
   if (attacker.weaponId) {
     const tremorX = burial && burial.active ? burial.pryTremorPx : 0;
+    const wandTipCooling =
+      attacker.weaponId === 'wand' &&
+      snapshot.victoryFlourishRunning &&
+      snapshot.victoryFlourishElapsedMs >= WAND_FLOURISH_SMOKE_START_MS;
+    const wandOverdrive =
+      attacker.weaponId === 'wand' && snapshot.activeVerdict === 'Crit' && snapshot.actionRunning;
     renderMeleeWeapon(compositor, {
       weaponId: attacker.weaponId,
       sockets: attacker.frame.sockets,
@@ -422,6 +433,8 @@ export function renderBattleScene(
       glowMixAmount: attacker.weaponGlowMix,
       allowFloorBurial: burial?.allowFloorBurial === true,
       burialFloorY: burial?.floorY,
+      tipEmberIntensity: wandTipCooling ? 0.15 : 1,
+      isCritOverdrive: wandOverdrive,
     });
     if (deferAttackerFrontArm) {
       const frontOpts = {
@@ -477,6 +490,7 @@ export function renderBattleScene(
       renderMeleeSlashArc(compositor, arc, worldX, worldY);
     }
   }
+  renderRangedBattleLayer(compositor, snapshot.ranged, worldX, worldY);
   onLayerDrawn?.('slashArcs');
 
   if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {

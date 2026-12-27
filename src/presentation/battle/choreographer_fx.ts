@@ -1,4 +1,4 @@
-import type { DamageType } from '../../core/combat/combat_types.ts';
+import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { ActionHit, ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
 import { GLOW_SWAP_STANDARD_MS } from '../physics/anatomy_constraints.ts';
@@ -32,6 +32,7 @@ import {
   evaluateDefenderReactionPose,
   evaluateMeleeActionPose,
   evaluateMeleeStancePose,
+  isMeleeWeaponId,
 } from '../render/melee_poses.ts';
 import {
   ARCHETYPE_SPECS,
@@ -247,7 +248,7 @@ export function stepHitFlash(
   }
 }
 
-export function getScriptForVerdict(weaponId: MeleeWeaponId, verdict: MeleeVerdict): ActionScript {
+export function getScriptForVerdict(weaponId: WeaponId, verdict: MeleeVerdict): ActionScript {
   const def = getWeaponById(weaponId);
   if (verdict === 'Crit') return def.critScript;
   if (verdict === 'Graze') return def.grazeScript;
@@ -256,10 +257,10 @@ export function getScriptForVerdict(weaponId: MeleeWeaponId, verdict: MeleeVerdi
   return def.normalScript;
 }
 
-export function getFinisherGlintDurationMs(weaponId: MeleeWeaponId): number {
+export function getFinisherGlintDurationMs(weaponId: WeaponId): number {
   if (weaponId === 'greatsword') return 500;
   if (weaponId === 'axe') return 400;
-  if (weaponId === 'gauntlets') return 390;
+  if (weaponId === 'gauntlets' || weaponId === 'wand') return 390;
   return 380;
 }
 
@@ -417,7 +418,7 @@ export function stepCoiledBackHopReturn(ctx: BackHopStepContext): BackHopStepRes
 export interface DefenderReactionContext {
   readonly rig: SkeletonRig;
   readonly homeX: number;
-  readonly weaponId: MeleeWeaponId | null;
+  readonly weaponId: WeaponId | null;
   readonly idleIdx: number;
   readonly heroReturnedHome: boolean;
   readonly attackerReturningHome: boolean;
@@ -527,7 +528,7 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
       launch.active = false;
       rig.setCollapseProgress(0);
       rig.setLegOverride(null);
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 70);
+      if (weaponId && isMeleeWeaponId(weaponId)) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 70);
       else rig.setPose('idle', { blendMs: 70 });
     }
     return;
@@ -591,7 +592,7 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
       flinch.tier = 0;
       flinch.basePose = null;
       rig.setLegOverride(null);
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
+      if (weaponId && isMeleeWeaponId(weaponId)) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
       else rig.setPose('idle', { blendMs: 75 });
     }
   }

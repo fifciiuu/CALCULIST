@@ -1,10 +1,9 @@
-import type { DamageType } from '../core/combat/combat_types.ts';
+import type { DamageType, WeaponId } from '../core/combat/combat_types.ts';
 import type { MeleeVerdict } from '../presentation/battle/battle_types.ts';
-import type { MeleeWeaponId } from '../presentation/render/melee_poses.ts';
 import type { SkeletonArchetypeId } from '../presentation/render/skeletons.ts';
 
 export interface DevLabUiCallbacks {
-  readonly onSelectWeapon: (weaponId: MeleeWeaponId) => void;
+  readonly onSelectWeapon: (weaponId: WeaponId) => void;
   readonly onSelectVerdict: (verdict: MeleeVerdict) => void;
   readonly onPlayStrike: () => void;
   readonly onPlayVictory: () => void;
@@ -42,7 +41,7 @@ export interface DevLabUiRefs {
   readonly pillViewport: HTMLElement;
   readonly scrubInput: HTMLInputElement;
   readonly scrubLabel: HTMLElement;
-  readonly weaponBtns: ReadonlyMap<MeleeWeaponId, HTMLButtonElement>;
+  readonly weaponBtns: ReadonlyMap<WeaponId, HTMLButtonElement>;
   readonly verdictBtns: ReadonlyMap<MeleeVerdict, HTMLButtonElement>;
   readonly targetBtns: ReadonlyMap<SkeletonArchetypeId, HTMLButtonElement>;
   readonly btnDodge: HTMLButtonElement;
@@ -139,13 +138,14 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   rail.setAttribute('aria-label', 'DevLab right-side control rail');
 
   const secWeapons = makeSection('WEAPONS', 'devlab-grid-2');
-  const weaponBtns = new Map<MeleeWeaponId, HTMLButtonElement>();
-  const weaponSpecs: readonly (readonly [MeleeWeaponId, string, string])[] = [
+  const weaponBtns = new Map<WeaponId, HTMLButtonElement>();
+  const weaponSpecs: readonly (readonly [WeaponId, string, string])[] = [
     ['sword', '1', 'SWORD'],
     ['axe', '2', 'AXE'],
     ['greatsword', '3', 'GREATSWORD'],
     ['spear', '4', 'SPEAR'],
     ['gauntlets', '5', 'GAUNTLETS'],
+    ['wand', '6', 'WAND'],
   ];
   for (const [id, key, label] of weaponSpecs) {
     const btn = makeKbdBtn(key, label, `Equip ${label}`, () => cb.onSelectWeapon(id));

@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import {
   type AnatomyViolation,
@@ -6,7 +7,8 @@ import {
   populatePhysicsTelemetryFrame,
 } from '../physics/anatomy_constraints.ts';
 import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kinematics_solver.ts';
-import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
+import type { DefenderReactionKind } from '../render/melee_poses.ts';
+import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
 import type { ActiveSlashArc, WeaponPerspectiveState } from '../render/weapon_renderer.ts';
 import type {
@@ -47,9 +49,9 @@ export interface SnapshotBuildParams {
   readonly defenderHomeX: number;
   readonly attackerVelocityX?: number | undefined;
   readonly defenderVelocityX?: number | undefined;
-  readonly attackerWeapon: MeleeWeaponId | null;
-  readonly defenderWeapon: MeleeWeaponId | null;
-  readonly holsterWeapon: MeleeWeaponId | null;
+  readonly attackerWeapon: WeaponId | null;
+  readonly defenderWeapon: WeaponId | null;
+  readonly holsterWeapon: WeaponId | null;
   readonly attackerPerspective: WeaponPerspectiveState;
   readonly attackerCustomOrigin: { readonly x: number; readonly y: number } | null;
   readonly attackerSwingAngleRad: number;
@@ -70,6 +72,7 @@ export interface SnapshotBuildParams {
   readonly slashArcs: readonly ActiveSlashEntry[];
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;
+  readonly ranged?: RangedSceneSnapshot | null | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
   readonly dodgeStepCount: number;
@@ -84,8 +87,8 @@ export interface TelemetrySyncInput {
   readonly physicsMs: number;
   readonly attackerRig: SkeletonRig;
   readonly defenderRig: SkeletonRig;
-  readonly attackerWeapon: MeleeWeaponId;
-  readonly defenderWeapon: MeleeWeaponId | null;
+  readonly attackerWeapon: WeaponId;
+  readonly defenderWeapon: WeaponId | null;
   readonly prevAttackerX: number;
   readonly prevAttackerY: number;
   readonly prevDefenderX: number;
@@ -100,7 +103,7 @@ export interface TelemetrySyncInput {
 
 export function injectSampleAnatomyViolations(
   archetype: SkeletonArchetypeId,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   out: AnatomyViolation[],
 ): readonly AnatomyViolation[] {
   out.length = 0;
@@ -241,6 +244,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     slashArcs: arcs,
     activeGlint: p.activeGlint,
     equipGlint: p.equipGlint,
+    ranged: p.ranged ?? null,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,
     defenderLaunched: p.defenderLaunched,

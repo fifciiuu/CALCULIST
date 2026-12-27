@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import {
   type AthleticDodgeFootworkSample,
   DODGE_STAGE_TARGETS_PX,
@@ -8,9 +9,9 @@ import {
 import { FLOOR_Y, LOGICAL_WIDTH, PORTRAIT_CROP_WIDTH } from '../render/compositor.ts';
 import {
   type DefenderReactionKind,
-  type MeleeWeaponId,
   evaluateDefenderReactionPose,
   evaluateMeleeStancePose,
+  isMeleeWeaponId,
 } from '../render/melee_poses.ts';
 import { ARCHETYPE_SPECS, type JointPose, type SkeletonRig } from '../render/skeletons.ts';
 import type {
@@ -121,7 +122,7 @@ export function createCollapseTracker(): TragicCollapseTracker {
 
 export function pushDefenderDodgeGhost(
   rig: SkeletonRig,
-  weaponId: MeleeWeaponId | null,
+  weaponId: WeaponId | null,
   ghosts: DodgeGhostState[],
   idx: number,
 ): void {
@@ -140,7 +141,7 @@ export function triggerProgressiveDodgeHit(
   rig: SkeletonRig,
   homeX: number,
   lanePreset: LanePreset,
-  weaponId: MeleeWeaponId | null,
+  weaponId: WeaponId | null,
   ghosts: DodgeGhostState[],
   hitIndex: number,
   idleIdx: number,
@@ -189,7 +190,7 @@ export function stepProgressiveDodge(
   dodge: ProgressiveDodgeTracker,
   rig: SkeletonRig,
   homeX: number,
-  weaponId: MeleeWeaponId | null,
+  weaponId: WeaponId | null,
   ghosts: DodgeGhostState[],
   attackerReturningHome: boolean,
   idleIdx: number,
@@ -262,7 +263,7 @@ export function stepProgressiveDodge(
       dodge.fromOffsetX = dodge.currentOffsetX;
       rig.setAirborneLiftPx(0);
       rig.setLegOverride(null);
-      if (weaponId) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
+      if (weaponId && isMeleeWeaponId(weaponId)) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
       else rig.setPose('idle', { blendMs: 75 });
     }
     return;
@@ -409,7 +410,7 @@ export function stepDodgeGhosts(ghosts: DodgeGhostState[], simDt: number): void 
 export function beginTragicCollapse(
   collapse: TragicCollapseTracker,
   rig: SkeletonRig,
-  defenderWeapon: MeleeWeaponId | null,
+  defenderWeapon: WeaponId | null,
   currentDropped: DroppedWeaponState | null,
   startGroundedFlat = false,
 ): DroppedWeaponState | null {

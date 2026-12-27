@@ -1,4 +1,4 @@
-import type { DamageType } from '../core/combat/combat_types.ts';
+import type { DamageType, WeaponId } from '../core/combat/combat_types.ts';
 import { SeededRng } from '../core/rng.ts';
 import { getActionTotalDurationMs } from '../core/timing/action_schema.ts';
 import { MasterClock } from '../core/timing/master_clock.ts';
@@ -32,7 +32,6 @@ import {
   type ViewportScaleMode,
   snapPx,
 } from '../presentation/render/compositor.ts';
-import type { MeleeWeaponId } from '../presentation/render/melee_poses.ts';
 import { type RenderPools, createRenderPools } from '../presentation/render/pools.ts';
 import {
   SKELETON_ARCHETYPE_IDS,
@@ -55,7 +54,7 @@ export type DevLabBenchMode = 'melee' | 'skeletons';
 
 export interface DevLabSnapshot {
   readonly mode: DevLabBenchMode;
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly verdict: MeleeVerdict;
   readonly targetArchetype: SkeletonArchetypeId;
   readonly attackerArchetype: SkeletonArchetypeId;
@@ -81,7 +80,7 @@ export interface DevLabSnapshot {
 
 export interface DevLabController {
   setBenchMode(mode: DevLabBenchMode): void;
-  setWeapon(weaponId: MeleeWeaponId): void;
+  setWeapon(weaponId: WeaponId): void;
   setVerdict(verdict: MeleeVerdict, autoPlay?: boolean): void;
   setTargetArchetype(archetypeId: SkeletonArchetypeId): void;
   setAttackerArchetype(archetypeId: SkeletonArchetypeId): void;
@@ -103,7 +102,7 @@ export interface DevLabController {
   setTimeScale(scale: number): void;
   playStrike(): void;
   playVictoryFlourish(): void;
-  swapEquip(targetWeaponId?: MeleeWeaponId, mode?: GlowSwapMode): void;
+  swapEquip(targetWeaponId?: WeaponId, mode?: GlowSwapMode): void;
   resetBench(): void;
   stepManualMs(deltaMs: number): void;
   scrubActionMs(targetActionMs: number): void;
@@ -126,7 +125,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   const rng = new SeededRng(0x2b15f91c);
 
   let mode: DevLabBenchMode = 'melee';
-  let weaponId: MeleeWeaponId = 'sword';
+  let weaponId: WeaponId = 'sword';
   let verdict: MeleeVerdict = 'Normal';
   let targetArchetype: SkeletonArchetypeId = 'Humanoid';
   let attackerArchetype: SkeletonArchetypeId = 'Humanoid';
@@ -206,15 +205,16 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   ui.rail.append(physDrawer.root);
   root.replaceChildren(ui.shell);
 
-  function resolvePairedWeapon(active: MeleeWeaponId): MeleeWeaponId {
+  function resolvePairedWeapon(active: WeaponId): WeaponId {
     if (active === 'axe') return 'gauntlets';
     if (active === 'gauntlets') return 'axe';
+    if (active === 'wand') return 'sword';
     if (active === 'sword') return 'greatsword';
     if (active === 'greatsword') return 'sword';
     return 'sword';
   }
 
-  function resolveHolsterWeapon(active: MeleeWeaponId): MeleeWeaponId | null {
+  function resolveHolsterWeapon(active: WeaponId): WeaponId | null {
     if (!showHolster) return null;
     const paired = resolvePairedWeapon(active);
     return paired === 'gauntlets' ? null : paired;
@@ -356,8 +356,9 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   }
 
   function setBenchMode(next: DevLabBenchMode): void { mode = next; syncUiState(); renderFrame(); }
-  function setWeapon(next: MeleeWeaponId): void {
+  function setWeapon(next: WeaponId): void {
     weaponId = next;
+    damageType = next === 'wand' ? 'MAGIC' : 'PHYSICAL';
     choreographer.setAttackerWeapon(next);
     choreographer.setHolsterWeapon(resolveHolsterWeapon(next));
     syncUiState();
@@ -410,7 +411,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
 
   function playVictoryFlourish(): void { mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear(); choreographer.playVictoryFlourish(); syncUiState(); renderFrame(); }
 
-  function swapEquip(targetWeaponId?: MeleeWeaponId, swapMode: GlowSwapMode = 'standard'): void {
+  function swapEquip(targetWeaponId?: WeaponId, swapMode: GlowSwapMode = 'standard'): void {
     mode = 'melee';
     choreographer.playEquipSwap(targetWeaponId ?? resolvePairedWeapon(choreographer.getAttackerWeapon()), showHolster, swapMode);
     syncUiState(); renderFrame();
@@ -496,6 +497,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'Digit3') { setWeapon('greatsword'); return; }
     if (code === 'Digit4') { setWeapon('spear'); return; }
     if (code === 'Digit5') { setWeapon('gauntlets'); return; }
+    if (code === 'Digit6') { setWeapon('wand'); return; }
     if (code === 'KeyQ') { setVerdict('Normal', true); return; }
     if (code === 'KeyW') { setVerdict('Crit', true); return; }
     if (code === 'KeyE') { setVerdict('Graze', true); return; }

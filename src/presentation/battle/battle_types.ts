@@ -1,8 +1,9 @@
-import type { DamageType } from '../../core/combat/combat_types.ts';
+import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import type { DefenderCueArchetypeAdapter } from '../physics/contact_solver.ts';
 import type { DefenderCueKind } from '../physics/physics_types.ts';
 import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
+import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type {
   FacingDirection,
   SkeletonArchetypeId,
@@ -65,14 +66,14 @@ export interface PinnedWorldWeaponState {
 
 export interface DodgeGhostState {
   readonly frame: SolvedSkeletonFrame;
-  readonly weaponId: MeleeWeaponId | null;
+  readonly weaponId: WeaponId | null;
   ageMs: number;
   readonly maxLifeMs: number;
   readonly tintHex: string;
 }
 
 export interface DroppedWeaponState {
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly x: number;
   readonly y: number;
   readonly vx: number;
@@ -108,8 +109,8 @@ export interface FighterRenderState {
   readonly collapseProgress: number;
   readonly isFallen: boolean;
   readonly frame: SolvedSkeletonFrame;
-  readonly weaponId: MeleeWeaponId | null;
-  readonly holsterWeaponId: MeleeWeaponId | null;
+  readonly weaponId: WeaponId | null;
+  readonly holsterWeaponId: WeaponId | null;
   readonly perspectiveState: WeaponPerspectiveState;
   readonly customWeaponOrigin: { readonly x: number; readonly y: number } | null;
   readonly swingAngleOffsetRad: number;
@@ -140,7 +141,7 @@ export interface TriggeredHitGateLog {
 }
 
 export interface MeleeActionRequest {
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly verdict: MeleeVerdict;
   readonly damageType?: DamageType | undefined;
   readonly totalDamage?: number | undefined;
@@ -192,6 +193,7 @@ export interface BattleSceneSnapshot {
   readonly slashArcs: readonly ActiveSlashArc[];
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;
+  readonly ranged?: RangedSceneSnapshot | null | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
   readonly defenderLaunched: boolean;

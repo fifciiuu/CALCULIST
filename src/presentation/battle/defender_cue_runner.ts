@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import {
   type DefenderCueSample,
@@ -15,8 +16,8 @@ import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
 import { spawnAnvilDropDustPlume } from '../render/gauntlet_fx.ts';
 import {
-  type MeleeWeaponId,
   evaluateMeleeStancePose,
+  isMeleeWeaponId,
 } from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
@@ -297,7 +298,7 @@ export function stepActiveDefenderCues(
   simDtMs: number,
   defenderRig: SkeletonRig,
   defenderHomeX: number,
-  defenderWeapon: MeleeWeaponId | null,
+  defenderWeapon: WeaponId | null,
   idleIdx: number,
   pools: RenderPools,
   rng: SeededRng,
@@ -341,7 +342,7 @@ export function stepActiveDefenderCues(
   const spec = ARCHETYPE_SPECS[arch];
   const facing = defenderRig.getFacing();
   const sample = sampleDefenderCue(matchCue, actionElapsedMs, arch, facing, undefined, tracker.sampleScratch);
-  const basePose = defenderWeapon
+  const basePose = defenderWeapon && isMeleeWeaponId(defenderWeapon)
     ? evaluateMeleeStancePose(arch, defenderWeapon, idleIdx)
     : evaluateIdleFramePose(arch, idleIdx);
 
@@ -398,7 +399,7 @@ export function triggerDefenderCoulombSkid(
   defenderRig: SkeletonRig,
   defenderHomeX: number,
   lanePreset: LanePreset,
-  defenderWeapon: MeleeWeaponId | null,
+  defenderWeapon: WeaponId | null,
   pushImpulsePxS: number = SWORD_CRIT_FINISHER_PUSH_IMPULSE,
 ): void {
   const arch = defenderRig.getArchetypeId();
@@ -478,7 +479,7 @@ export interface DefenderLifecycleInput {
   readonly skidTracker: DefenderSkidTracker;
   readonly defenderRig: SkeletonRig;
   readonly defenderHomeX: number;
-  readonly defenderWeapon: MeleeWeaponId | null;
+  readonly defenderWeapon: WeaponId | null;
   readonly idleIdx: number;
   readonly simDtMs: number;
   readonly pools: RenderPools;
@@ -498,8 +499,8 @@ export function triggerDefenderFinisherPostEffect(
   defenderRig: SkeletonRig,
   defenderHomeX: number,
   lanePreset: LanePreset,
-  defenderWeapon: MeleeWeaponId | null,
-  weaponId: MeleeWeaponId,
+  defenderWeapon: WeaponId | null,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   isFinalHit: boolean,
   triggerLethalNow: boolean,
@@ -556,6 +557,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const onAnvilDust = (x: number, landingEk: number): void =>
     spawnAnvilDropDustPlume(input.pools, input.rng, x, FLOOR_Y, landingEk);
   const heroReturned = act === null || act.heroReturnedHome;
+  const meleeDefWep = input.defenderWeapon && isMeleeWeaponId(input.defenderWeapon) ? input.defenderWeapon : null;
 
   const pancakeActive =
     !cueActive && !blocked
@@ -563,7 +565,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
           input.cueTracker.pancake,
           input.defenderRig,
           input.defenderHomeX,
-          input.defenderWeapon,
+          meleeDefWep,
           heroReturned,
           input.idleIdx,
           input.simDtMs,
@@ -577,7 +579,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
           input.cueTracker.crush,
           input.defenderRig,
           input.defenderHomeX,
-          input.defenderWeapon,
+          meleeDefWep,
           input.idleIdx,
           input.simDtMs,
           onGroundDust,

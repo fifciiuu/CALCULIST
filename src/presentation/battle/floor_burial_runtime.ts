@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import {
   type FloorBurialParams,
@@ -139,11 +140,17 @@ export function stepFloorBurialAndPinned(
   allowSampleBurial: boolean,
   attackerRig: SkeletonRig,
   attackerHomeX: number,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   simDtMs: number,
   pools: RenderPools,
   rng: SeededRng,
 ): void {
+  if (!isMeleeWeaponId(weaponId)) {
+    tracker.hideHeldWeapon = false;
+    tracker.pinnedWeapon = null;
+    if (!tracker.active) tracker.visual = null;
+    return;
+  }
   const floorY = attackerRig.getFloorY();
   const facing = attackerRig.getFacing();
 

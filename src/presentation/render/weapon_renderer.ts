@@ -1,5 +1,14 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import { type DualBufferCompositor, FLOOR_Y, snapPx } from './compositor.ts';
 import type { MeleeWeaponId } from './melee_poses.ts';
+import {
+  WAND_GRIP_RAIL_BOUNDS,
+  WAND_MUZZLE_LENGTH_PX,
+  getRangedMuzzleWorld,
+  getWandMuzzleWorld,
+  isRangedWeaponId,
+  renderRangedWeapon,
+} from './ranged_renderer.ts';
 import type {
   FacingDirection,
   SkeletonSockets,
@@ -40,6 +49,14 @@ export {
   getSpearButtWorld,
   getWeaponTipWorld,
 } from './weapon_states.ts';
+export {
+  WAND_GRIP_RAIL_BOUNDS,
+  WAND_MUZZLE_LENGTH_PX,
+  getRangedMuzzleWorld,
+  getWandMuzzleWorld,
+  isRangedWeaponId,
+  renderRangedWeapon,
+};
 export {
   type ActiveSlashArc,
   type SlashArcStyle,
@@ -90,7 +107,7 @@ export interface OffhandPropSpec {
 }
 
 export interface MeleeWeaponRenderOptions {
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly sockets: SkeletonSockets;
   readonly frame?: SolvedSkeletonFrame | undefined;
   readonly facing: FacingDirection;
@@ -114,6 +131,8 @@ export interface MeleeWeaponRenderOptions {
   readonly allowFloorBurial?: boolean | undefined;
   readonly burialFloorY?: number | undefined;
   readonly offhandProp?: OffhandPropSpec | null | undefined;
+  readonly tipEmberIntensity?: number | undefined;
+  readonly isCritOverdrive?: boolean | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -236,6 +255,37 @@ export function renderMeleeWeapon(
   compositor: DualBufferCompositor,
   options: MeleeWeaponRenderOptions,
 ): void {
+  if (isRangedWeaponId(options.weaponId)) {
+    const hand = options.sockets.hand_main;
+    const localHandAngle = options.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+    const angleRad =
+      options.swingAngleOffsetRad !== undefined
+        ? options.swingAngleOffsetRad
+        : localHandAngle + (options.aimElevationRad ?? 0);
+    renderRangedWeapon(compositor, {
+      weaponId: options.weaponId,
+      sockets: options.sockets,
+      facing: options.facing,
+      biomeRimHex: options.biomeRimHex,
+      slot: options.slot,
+      angleRad,
+      customOriginX: options.customOriginX,
+      customOriginY: options.customOriginY,
+      offsetX: options.offsetX,
+      offsetY: options.offsetY,
+      hitFlashHex: options.hitFlashHex,
+      ghostTintHex: options.ghostTintHex,
+      ghostAlpha: options.ghostAlpha,
+      opacity: options.opacity,
+      glowMixHex: options.glowMixHex,
+      glowMixAmount: options.glowMixAmount,
+      holsterSwayPx: options.holsterSwayPx,
+      tipEmberIntensity: options.tipEmberIntensity,
+      isCritOverdrive: options.isCritOverdrive,
+    });
+    return;
+  }
+
   const ox = options.offsetX ?? 0;
   const oy = options.offsetY ?? 0;
   const hitFlash = options.hitFlashHex ?? null;

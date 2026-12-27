@@ -1,9 +1,8 @@
-import type { DamageType } from '../../core/combat/combat_types.ts';
+import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { getWeaponById } from '../../data/weapons.ts';
 import { BIOME_SURFACE_PROFILES, type SurfaceMaterialId } from '../physics/physics_types.ts';
 import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
-import type { MeleeWeaponId } from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
 import type { SlashArcStyle } from '../render/weapon_renderer.ts';
@@ -25,7 +24,7 @@ export interface ActiveSlashEntry {
   readonly maxLifeMs: number;
 }
 
-export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): SlashArcStyle {
+export function resolveSlashStyle(weaponId: WeaponId, verdict: MeleeVerdict, hitIndex: number): SlashArcStyle {
   if (verdict === 'Whiff') return 'whiff_air';
   if (verdict === 'Graze') return 'graze_clip';
   if (weaponId === 'sword') {
@@ -45,7 +44,7 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
   return verdict === 'Crit' && hitIndex >= 3 ? 'gauntlet_uppercut' : 'gauntlet_jab';
 }
 
-export function computeHitHeightOffsetY(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
+export function computeHitHeightOffsetY(weaponId: WeaponId, verdict: MeleeVerdict, hitIndex: number): number {
   if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
   if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
@@ -261,7 +260,7 @@ export function spawnDamageFloater(
 export function emitHitFeedbackFx(
   pools: RenderPools,
   rng: SeededRng,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   damageType: DamageType,
   hitIndex: number,
@@ -346,7 +345,7 @@ export function spawnWhiffFeedback(
   slashArcs: ActiveSlashEntry[],
   pools: RenderPools,
   attackerRig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
 ): void {
   const hand = attackerRig.getSockets().hand_main;
   slashArcs.push({

@@ -1,3 +1,4 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import { getWeaponById } from '../../data/weapons.ts';
@@ -12,9 +13,9 @@ import {
 } from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
 import {
-  type MeleeWeaponId,
   evaluateDefenderReactionPose,
   evaluateMeleeStancePose,
+  isMeleeWeaponId,
 } from '../render/melee_poses.ts';
 import type { RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/skeletons.ts';
@@ -23,7 +24,9 @@ import {
   computeGrazeDashX,
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getRangedMuzzleWorld,
   getWeaponTipWorld,
+  isRangedWeaponId,
 } from '../render/weapon_renderer.ts';
 import type {
   EquipGlintState,
@@ -55,8 +58,8 @@ export {
 };
 
 export interface EquipSwapState {
-  readonly fromWeapon: MeleeWeaponId;
-  readonly toWeapon: MeleeWeaponId;
+  readonly fromWeapon: WeaponId;
+  readonly toWeapon: WeaponId;
   readonly keepHolster: boolean;
   readonly mode: GlowSwapMode;
   elapsedMs: number;
@@ -77,8 +80,8 @@ export interface EquipSwapVisualState {
 
 export interface EquipSwapStepResult {
   readonly done: boolean;
-  readonly swappedWeapon: MeleeWeaponId | null;
-  readonly swappedHolster: MeleeWeaponId | null | undefined;
+  readonly swappedWeapon: WeaponId | null;
+  readonly swappedHolster: WeaponId | null | undefined;
   readonly perspective: WeaponPerspectiveState;
   readonly customOrigin: { readonly x: number; readonly y: number } | null;
   readonly glint: EquipGlintState | null;
@@ -86,8 +89,8 @@ export interface EquipSwapStepResult {
 }
 
 export function createEquipSwapState(
-  fromWeapon: MeleeWeaponId,
-  toWeapon: MeleeWeaponId,
+  fromWeapon: WeaponId,
+  toWeapon: WeaponId,
   keepHolster: boolean,
   mode: GlowSwapMode = 'standard',
 ): EquipSwapState {
@@ -115,14 +118,14 @@ export function stepEquipSwapState(
   const sample = sampleGlowSwapState(swap.elapsedMs, swap.mode, swap.fromWeapon, swap.toWeapon);
   const archId = rig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[archId];
-  const fromPose = evaluateMeleeStancePose(archId, swap.fromWeapon, idleIdx);
-  const toPose = evaluateMeleeStancePose(archId, swap.toWeapon, idleIdx);
+  const fromPose = evaluateMeleeStancePose(archId, isMeleeWeaponId(swap.fromWeapon) ? swap.fromWeapon : 'sword', idleIdx);
+  const toPose = evaluateMeleeStancePose(archId, isMeleeWeaponId(swap.toWeapon) ? swap.toWeapon : 'sword', idleIdx);
   const blended = blendJointPoses(fromPose, toPose, sample.stanceBlendT, spec);
   rig.setIKOverride(null);
   rig.setCustomPose({ ...blended, pelvisDropPx: blended.pelvisDropPx + sample.catchDipPx }, 0);
 
-  let swappedWeapon: MeleeWeaponId | null = null;
-  let swappedHolster: MeleeWeaponId | null | undefined = undefined;
+  let swappedWeapon: WeaponId | null = null;
+  let swappedHolster: WeaponId | null | undefined = undefined;
   if (!swap.swappedAtMidpoint && sample.progress >= 0.5) {
     swap.swappedAtMidpoint = true;
     swappedWeapon = swap.toWeapon;
@@ -173,7 +176,7 @@ export function stepEquipSwapState(
 }
 
 export function resolveStrikePerspective(
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   hitIndex: number,
 ): WeaponPerspectiveState {
@@ -185,7 +188,7 @@ export function resolveStrikePerspective(
 }
 
 export function buildBladeLockedSlashEntry(
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   hitIndex: number,
   isFinalHit: boolean,
@@ -288,7 +291,7 @@ export function stepBladeLockedSlashEntries(
 }
 
 export function findSpearRecoilHitIndex(
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   script: ActionScript,
   firedHitIndices: ReadonlySet<number>,
@@ -308,9 +311,15 @@ export function findSpearRecoilHitIndex(
 
 export function resolveFinisherGlintAnchor(
   attackerRig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
 ): { readonly x: number; readonly y: number } {
   const sockets = attackerRig.getSockets();
+  if (isRangedWeaponId(weaponId)) {
+    const f = attackerRig.getFacing();
+    const hand = sockets.hand_main;
+    const localHand = f === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+    return getRangedMuzzleWorld(weaponId, hand.x, hand.y, localHand, f);
+  }
   if (weaponId === 'sword') {
     const f = attackerRig.getFacing();
     const hand = sockets.hand_main;
@@ -339,7 +348,7 @@ export function resolveFinisherGlintAnchor(
 }
 
 export function resolveFlinchHitWeight(
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   totalHits: number,
   isFinalHit: boolean,
@@ -355,8 +364,8 @@ export function resolveFlinchHitWeight(
 export function applyDefenderHitReaction(
   defenderRig: SkeletonRig,
   defenderHomeX: number,
-  defenderWeapon: MeleeWeaponId | null,
-  weaponId: MeleeWeaponId,
+  defenderWeapon: WeaponId | null,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   hitIndex: number,
   totalHits: number,
@@ -426,7 +435,7 @@ export function applyDefenderHitReaction(
 }
 
 export function resolveActionDashX(
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   verdict: MeleeVerdict,
   dashMs: number,
   attackerHomeX: number,
@@ -453,7 +462,7 @@ export function resolveActionDashX(
 export function recordAttackerWeaponTip(
   trail: WeaponTipTrailBuffer,
   attackerRig: SkeletonRig,
-  weaponId: MeleeWeaponId,
+  weaponId: WeaponId,
   aimRad: number,
   swingAngleRad: number,
   perspective: WeaponPerspectiveState,
@@ -461,14 +470,20 @@ export function recordAttackerWeaponTip(
 ): void {
   const sockets = attackerRig.getSockets();
   const hand = sockets.hand_main;
+  const facing = attackerRig.getFacing();
+  if (isRangedWeaponId(weaponId)) {
+    const tip = getRangedMuzzleWorld(weaponId, hand.x, hand.y, swingAngleRad, facing);
+    trail.push(tip.x, tip.y, hand.x, hand.y, active);
+    return;
+  }
   let angleRad = hand.angleRad + aimRad + swingAngleRad;
   if (weaponId === 'greatsword' || weaponId === 'axe') {
-    angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, attackerRig.getFacing()).angleRad;
+    angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'spear') {
-    angleRad = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, attackerRig.getFacing()).angleRad;
+    angleRad = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'sword') {
     angleRad = hand.angleRad - 0.55 + aimRad + swingAngleRad;
   }
-  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, attackerRig.getFacing(), perspective);
+  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, facing, perspective);
   trail.push(tip.x, tip.y, hand.x, hand.y, active);
 }

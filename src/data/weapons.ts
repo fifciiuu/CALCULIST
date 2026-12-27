@@ -464,15 +464,15 @@ const GAUNTLETS_WHIFF: ActionScript = {
 
 const WAND_NORMAL: ActionScript = {
   id: 'wand_normal',
-  windupMs: 130,
+  windupMs: 240,
   dashMs: 0,
-  activeMs: 210,
-  recoveryMs: 135,
+  activeMs: 560,
+  recoveryMs: 450,
   isContinuousRanged: false,
   hits: [
     {
-      t: 165,
-      freezeMs: 45,
+      t: 360,
+      freezeMs: 100,
       shakePx: 2,
       impactFlash: false,
       dmgWeight: 1.0,
@@ -486,16 +486,34 @@ const WAND_CRIT: ActionScript = {
   id: 'wand_crit',
   windupMs: 200,
   dashMs: 0,
-  activeMs: 240,
-  recoveryMs: 160,
+  activeMs: 1400,
+  recoveryMs: 540,
   isContinuousRanged: true,
   hits: [
     {
-      t: 150,
-      freezeMs: 90,
-      shakePx: 4,
+      t: 200,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 340,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 840,
+      freezeMs: 220,
+      shakePx: 5,
       impactFlash: true,
-      dmgWeight: 1.0,
+      dmgWeight: 0.7,
       vfxId: 'wand_beam',
       sfxId: 'wand_beam',
     },
@@ -504,14 +522,14 @@ const WAND_CRIT: ActionScript = {
 
 const WAND_GRAZE: ActionScript = {
   id: 'wand_graze',
-  windupMs: 120,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 200,
-  recoveryMs: 125,
+  activeMs: 520,
+  recoveryMs: 420,
   isContinuousRanged: false,
   hits: [
     {
-      t: 170,
+      t: 320,
       freezeMs: 0,
       shakePx: 1,
       impactFlash: false,
@@ -524,10 +542,10 @@ const WAND_GRAZE: ActionScript = {
 
 const WAND_WHIFF: ActionScript = {
   id: 'wand_whiff',
-  windupMs: 115,
+  windupMs: 210,
   dashMs: 0,
-  activeMs: 120,
-  recoveryMs: 125,
+  activeMs: 440,
+  recoveryMs: 400,
   isContinuousRanged: false,
   hits: [],
 };
