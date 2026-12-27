@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
 import { type PinnedShaftTwangSample, samplePinnedShaftTwang } from '../physics/contact_solver.ts';
 import type { SurfaceMaterialId } from '../physics/physics_types.ts';
 import {
@@ -44,7 +44,8 @@ export const BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS = 580;
 
 interface ActiveBowArrow {
   readonly hitIndex: number; readonly kind: BowArrowKind; readonly params: BallisticProjectileParams;
-  readonly isHeavyCrit: boolean; readonly isCritOverdrive: boolean; readonly isWhiff: boolean; readonly isGraze: boolean;
+  readonly isHeavyCrit: boolean; readonly isCritOverdrive: boolean; readonly isWhiff: boolean;
+  readonly isGraze: boolean; readonly isDodged: boolean;
   elapsedMs: number; arrivedHandled: boolean; readonly sample: BallisticProjectileSample; readonly blur: SteppedMotionBlurSample;
 }
 interface ActivePinnedArrow {
@@ -341,7 +342,7 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
         flightMs: BOW_WHIFF_FLIGHT_MS, mode: 'tangent', arcHeightPx: 10, floorY: ARENA_FLOOR_Y,
       });
       state.arrows.push({
-        hitIndex: -1, kind: 'bow_whiff', params, isHeavyCrit: false, isCritOverdrive: false, isWhiff: true, isGraze: false,
+        hitIndex: -1, kind: 'bow_whiff', params, isHeavyCrit: false, isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false,
         elapsedMs: 0, arrivedHandled: false, sample: sampleBallisticProjectile(params, 0), blur: createSteppedMotionBlurSample(),
       });
     }
@@ -356,14 +357,15 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
     state.launchedHits.add(i);
 
     const isGraze = verdict === 'Graze'; const isHeavy = win.kind === 'bow_crit_heavy';
+    const isDodged = liveAction.request.forceDodge === true;
     state.releaseElapsedMs = 0; state.releaseDraw = isHeavy ? 1.0 : isGraze ? 0.55 : 0.88; state.releaseSnapped = false;
 
     const bodyHalfW = ARCHETYPE_SPECS[defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
     const frontArmorX = facing === 1
       ? Math.min(defHb.x + 2, defenderRig.getRootX() - bodyHalfW)
       : Math.max(defHb.x + defHb.width - 2, defenderRig.getRootX() + bodyHalfW);
-    const targetX = isGraze ? frontArmorX : defHb.centerX;
-    const targetY = isGraze
+    const targetX = isGraze && !isDodged ? frontArmorX : defHb.centerX;
+    const targetY = isGraze && !isDodged
       ? Math.min(ARENA_FLOOR_Y - 7, defHb.centerY + defHb.height * 0.24)
       : defHb.centerY + (verdict === 'Crit' && i < 2 ? (i === 0 ? -4 : 3) : -1);
 
@@ -377,7 +379,7 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
     sampleSteppedMotionBlur('projectile', initSample.vx, initSample.vy, blur);
     state.arrows.push({
       hitIndex: i, kind: win.kind, params, isHeavyCrit: isHeavy, isCritOverdrive: verdict === 'Crit',
-      isWhiff: false, isGraze, elapsedMs: initElapsed, arrivedHandled: false, sample: initSample, blur,
+      isWhiff: false, isGraze, isDodged, elapsedMs: initElapsed, arrivedHandled: false, sample: initSample, blur,
     });
     if (isHeavy) {
       state.lastCritHeavyAngleRad = sampleBallisticProjectile(params, params.flightMs).angleRad;
@@ -397,9 +399,27 @@ function stepActiveBowProjectilesAndPin(
     const a = state.arrows[i];
     if (!a) continue;
     a.elapsedMs += simDtMs;
+    if (a.isDodged && a.elapsedMs > a.params.flightMs) {
+      const postSec = (a.elapsedMs - a.params.flightMs) * 0.001;
+      const rawVyPass = a.params.vy0 + a.params.gravityPxS2 * a.params.flightSec;
+      const vyPass = rawVyPass < -75 ? -75 : rawVyPass > 55 ? 55 : rawVyPass;
+      const gPost = 95;
+      a.sample.x = a.params.targetX + a.params.vx * postSec;
+      a.sample.y = Math.min(ARENA_FLOOR_Y - 2, a.params.targetY + vyPass * postSec + 0.5 * gPost * postSec * postSec);
+      a.sample.vx = a.params.vx;
+      a.sample.vy = vyPass + gPost * postSec;
+      a.sample.speedPxS = Math.hypot(a.sample.vx, a.sample.vy);
+      a.sample.angleRad = Math.atan2(a.sample.vy, a.sample.vx);
+      a.sample.progress = 1;
+      a.sample.arrived = false;
+      sampleSteppedMotionBlur('projectile', a.sample.vx, a.sample.vy, a.blur);
+      const pastEdge = facing === 1 ? a.sample.x >= LOGICAL_ARENA_WIDTH + 24 : a.sample.x <= -24;
+      if (pastEdge || a.elapsedMs >= a.params.flightMs + 1200) state.arrows.splice(i, 1);
+      continue;
+    }
     sampleBallisticProjectile(a.params, a.elapsedMs, a.sample);
     sampleSteppedMotionBlur('projectile', a.sample.vx, a.sample.vy, a.blur);
-    if (a.sample.arrived) {
+    if (a.sample.arrived && !a.isDodged) {
       if (!a.arrivedHandled) {
         a.arrivedHandled = true;
         if (a.isWhiff) {

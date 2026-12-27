@@ -2,14 +2,14 @@ import type { WeaponId } from '../../../core/combat/combat_types.ts';
 import { getWeaponById } from '../../../data/weapons.ts';
 import type { AnatomyViolation } from '../../physics/anatomy_constraints.ts';
 import { SKELETON_ANATOMY_PROFILES } from '../../physics/physics_types.ts';
-import type { SampledWeaponAnimClip } from '../anim_clip.ts';
+import { type SampledWeaponAnimClip, type WeaponAnimClip, sampleAnimClip } from '../anim_clip.ts';
 import { solveTwoBoneIK, solveWeaponGripHands } from '../ik_solver.ts';
 import {
   type MeleePosePhase,
   type MeleeWeaponId,
   evaluateMeleeStancePose,
 } from '../melee_poses.ts';
-import { ARCHETYPE_SPECS, type SkeletonRig } from '../skeletons.ts';
+import { ARCHETYPE_SPECS, type JointPose, type SkeletonRig } from '../skeletons.ts';
 import type { WeaponPerspectiveState } from '../weapon_states.ts';
 import type { VerdictClipKey } from './clip_contracts.ts';
 
@@ -320,6 +320,115 @@ export function applySampledClipToRig(
     clampedToFloor: grip.clampedToFloor,
     violations: combinedViolations,
     activeOvershootRad: overshootRad,
+  };
+}
+
+function captureWeaponIdleEndpoint(
+  rig: SkeletonRig,
+  weaponId: WeaponId,
+  clip: WeaponAnimClip | null,
+  idleIdx: number,
+  extraPelvisSagPx: number,
+): {
+  readonly playback: ClipPlaybackResult;
+  readonly pose: JointPose;
+  readonly handMainX: number;
+  readonly handMainY: number;
+  readonly handOffX: number;
+  readonly handOffY: number;
+} {
+  let playback: ClipPlaybackResult;
+  if (clip) {
+    playback = applySampledClipToRig(rig, weaponId, sampleAnimClip(clip, 0), 0, 0, 0, extraPelvisSagPx);
+  } else {
+    const base = evaluateMeleeStancePose(rig.getArchetypeId(), isMeleeWeapon(weaponId) ? weaponId : 'sword', idleIdx);
+    rig.setIKOverride(null);
+    rig.setCustomPose({ ...base, pelvisDropPx: base.pelvisDropPx + extraPelvisSagPx }, 0);
+    playback = {
+      usedClip: false,
+      sample: null,
+      perspectiveState: defaultPerspectiveFor(weaponId),
+      weaponAngleRad: 0,
+      trailActive: false,
+      clampedToFloor: false,
+    };
+  }
+  const frame = rig.getSolvedFrame();
+  return {
+    playback,
+    pose: frame.pose,
+    handMainX: frame.sockets.hand_main.x,
+    handMainY: frame.sockets.hand_main.y,
+    handOffX: frame.sockets.hand_off.x,
+    handOffY: frame.sockets.hand_off.y,
+  };
+}
+
+export function applyGlowSwapPosePlayback(
+  rig: SkeletonRig,
+  fromWeapon: WeaponId,
+  toWeapon: WeaponId,
+  fromClip: WeaponAnimClip | null,
+  toClip: WeaponAnimClip | null,
+  stanceBlendT: number,
+  catchDipPx: number,
+  idleIdx: number,
+): ClipPlaybackResult {
+  const t = stanceBlendT <= 0 ? 0 : stanceBlendT >= 1 ? 1 : stanceBlendT;
+  if (t <= 1e-4) {
+    return captureWeaponIdleEndpoint(rig, fromWeapon, fromClip, idleIdx, 0).playback;
+  }
+  if (t >= 1 - 1e-4) {
+    return captureWeaponIdleEndpoint(rig, toWeapon, toClip, idleIdx, catchDipPx).playback;
+  }
+
+  const endA = captureWeaponIdleEndpoint(rig, fromWeapon, fromClip, idleIdx, 0);
+  const endB = captureWeaponIdleEndpoint(rig, toWeapon, toClip, idleIdx, 0);
+  const lerp = (a: number, b: number): number => a + (b - a) * t;
+  const poseA = endA.pose;
+  const poseB = endB.pose;
+
+  rig.setIKOverride(null);
+  rig.setCustomPose(
+    {
+      rootOffsetX: lerp(poseA.rootOffsetX, poseB.rootOffsetX),
+      pelvisDropPx: lerp(poseA.pelvisDropPx, poseB.pelvisDropPx) + catchDipPx,
+      hoverOffsetPx: lerp(poseA.hoverOffsetPx, poseB.hoverOffsetPx),
+      torsoLeanRad: lerp(poseA.torsoLeanRad, poseB.torsoLeanRad),
+      headNodRad: lerp(poseA.headNodRad, poseB.headNodRad),
+      frontShoulderRad: lerp(poseA.frontShoulderRad, poseB.frontShoulderRad),
+      frontElbowFlexRad: lerp(poseA.frontElbowFlexRad, poseB.frontElbowFlexRad),
+      backShoulderRad: lerp(poseA.backShoulderRad, poseB.backShoulderRad),
+      backElbowFlexRad: lerp(poseA.backElbowFlexRad, poseB.backElbowFlexRad),
+      frontFootOffsetX: lerp(poseA.frontFootOffsetX, poseB.frontFootOffsetX),
+      backFootOffsetX: lerp(poseA.backFootOffsetX, poseB.backFootOffsetX),
+      clothSwayBias: lerp(poseA.clothSwayBias, poseB.clothSwayBias),
+    },
+    0,
+  );
+  rig.setIKOverride({
+    weaponId: toWeapon,
+    handMain: {
+      worldX: lerp(endA.handMainX, endB.handMainX),
+      worldY: lerp(endA.handMainY, endB.handMainY),
+      allowOverheadReach: true,
+      allowFullExtension: false,
+    },
+    handOff: {
+      worldX: lerp(endA.handOffX, endB.handOffX),
+      worldY: lerp(endA.handOffY, endB.handOffY),
+      allowOverheadReach: true,
+      allowFullExtension: false,
+    },
+  });
+
+  return {
+    usedClip: endA.playback.usedClip || endB.playback.usedClip,
+    sample: null,
+    perspectiveState: endB.playback.perspectiveState,
+    weaponAngleRad: endB.playback.weaponAngleRad,
+    trailActive: false,
+    clampedToFloor: false,
   };
 }
 

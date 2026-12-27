@@ -319,6 +319,11 @@ function rasterizeLeg(frame: SolvedSkeletonFrame, leg: SolvedLegChain, subPartBa
   drawDisc(leg.kneeX + 0.4, leg.kneeY, spec.shinRadiusPx * 0.95, spec.shinRadiusPx * 0.95, subPartBase + 1, 2, dim);
   drawCapsule(leg.kneeX, leg.kneeY, leg.ankleX, leg.ankleY, spec.shinRadiusPx, spec.shinRadiusPx * 0.84, subPartBase + 1, 0, 0.2, dim);
   const footTopY = leg.ankleY - 1.5;
+  if (frame.collapseProgress >= 0.45) {
+    drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 1.45, footTopY + 0.4, spec.shinRadiusPx * 1.9, 2.8, subPartBase + 1, 0, dim);
+    drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 1.65, footTopY + 1.2, spec.shinRadiusPx * 1.0, 2.0, subPartBase + 1, 2, dim);
+    return;
+  }
   drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 0.95, footTopY, spec.shinRadiusPx * 1.7, 3.5, subPartBase + 1, 0, dim);
   drawBoxLocal(leg.ankleX + spec.shinRadiusPx * 0.35, footTopY + 1.3, spec.shinRadiusPx * 1.45, 2.2, subPartBase + 1, 2, dim);
 }

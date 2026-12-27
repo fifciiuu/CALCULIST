@@ -37,6 +37,7 @@ import {
   getFinisherGlintDurationMs, getScriptForVerdict, resolveHitFlashHex, spawnAirPullParticle,
   spawnGroundDustFx, stepCoiledBackHopReturn, stepHitFlash, triggerHitFlash,
 } from './choreographer_fx.ts';
+import { maybeSpawnMeleeSprintDust } from './combat_fx_emitters.ts';
 import {
   createDefenderCueTracker, createDefenderSkidTracker,
   stepDefenderLifecycle, triggerDefenderFinisherPostEffect,
@@ -97,7 +98,7 @@ export class BattleChoreographer {
   private attackerCustomOrigin: { readonly x: number; readonly y: number } | null = null;
   private attackerSwingAngleRad = 0; private attackerAimRad = 0; private clipTrailActive = false;
   private activeGlint: GlintEffectState | null = null; private equipGlint: EquipGlintState | null = null;
-  private lastIdleFrameIdx = -1; private liveAction: LiveActionState | null = null;
+  private lastIdleFrameIdx = -1; private idlePhaseOffsetMs = 0; private liveAction: LiveActionState | null = null;
   private equipSwap: EquipSwapState | null = null; private swapVisualState: EquipSwapVisualState | null = null;
   private attackerHolsterSwayPx = 0; private telemetryEnabled = false;
   private tuningScales: PhysicsTuningScales = DEFAULT_PHYSICS_TUNING_SCALES;
@@ -136,6 +137,7 @@ export class BattleChoreographer {
     this.attackerRig = new SkeletonRig({ archetypeId: config.attackerArchetype ?? 'Humanoid', rootX: this.attackerHomeX, floorY: FLOOR_Y, facing: 1 });
     this.defenderRig = new SkeletonRig({ archetypeId: config.defenderArchetype ?? 'Humanoid', rootX: this.defenderHomeX, floorY: FLOOR_Y, facing: -1 });
     this.applyWeaponIdleStances(0);
+    this.idlePhaseOffsetMs = this.clock.getSimTimeMs();
     this.lastIdleFrameIdx = get12FpsFrameIndex(this.clock.getSimTimeMs());
     this.recomputeStandoffDashX();
   }
@@ -215,6 +217,7 @@ export class BattleChoreographer {
       rig.setIKOverride(null); rig.setLegOverride(null); rig.setFacing(facing); rig.setRootX(x); rig.setAirborneLiftPx(0); rig.setCollapseProgress(0);
     }
     this.applyWeaponIdleStances(0);
+    this.idlePhaseOffsetMs = this.clock.getSimTimeMs();
     this.lastIdleFrameIdx = get12FpsFrameIndex(this.clock.getSimTimeMs());
     this.recomputeStandoffDashX();
   }
@@ -287,13 +290,13 @@ export class BattleChoreographer {
 
     const idleIdx = get12FpsFrameIndex(this.clock.getSimTimeMs());
     if (this.equipSwap) {
-      const res = stepEquipSwapState(this.equipSwap, this.attackerRig, this.pools, this.rng, idleIdx, simDt);
+      const res = stepEquipSwapState(this.equipSwap, this.attackerRig, this.pools, this.rng, idleIdx, simDt, this.clipRegistry);
       if (res.swappedWeapon) { this.attackerWeapon = res.swappedWeapon; this.recomputeStandoffDashX(); }
       if (res.swappedHolster !== undefined) this.holsterWeapon = res.swappedHolster;
-      this.attackerPerspective = res.perspective; this.attackerCustomOrigin = res.customOrigin; this.equipGlint = res.glint;
+      this.attackerPerspective = res.perspective; this.attackerSwingAngleRad = res.weaponAngleRad; this.attackerCustomOrigin = res.customOrigin; this.equipGlint = res.glint;
       this.swapVisualState = res.done ? null : res.visual;
       this.activeCatchDipPx = res.done ? 0 : res.visual.catchDipPx;
-      if (res.done) { this.equipSwap = null; this.applyWeaponIdleStances(65); }
+      if (res.done) { this.equipSwap = null; this.idlePhaseOffsetMs = this.clock.getSimTimeMs(); this.applyWeaponIdleStances(0); }
     } else if (this.victoryFlourishElapsedMs >= 0) {
       this.swapVisualState = null; this.activeCatchDipPx = 0;
       this.stepVictoryFlourish(simDt, idleIdx);
@@ -370,6 +373,7 @@ export class BattleChoreographer {
       defenderHp: this.defenderHp, defenderMaxHp: this.defenderMaxHp,
       dodgeStepCount: this.defenderDodge.stepCount, lastDodgePoseKind: this.defenderDodge.lastPoseKind,
       deathBeat: this.lethalFreezePending ? 'freeze' : this.defenderCollapse.beat,
+      defenderFlinchActive: this.defenderFlinch.remainingMs > 0, defenderFlinchCount: this.defenderFlinch.triggerCount,
       triggeredGates: this.triggeredGates,
     });
   }
@@ -385,10 +389,11 @@ export class BattleChoreographer {
   }
 
   private applyWeaponIdleStances(blendMs: number): void {
-    const simMs = this.clock.getSimTimeMs();
+    const simMs = Math.max(0, this.clock.getSimTimeMs() - this.idlePhaseOffsetMs);
     const idleIdx = get12FpsFrameIndex(simMs);
     const atkRes = applyWeaponIdlePlayback(this.attackerRig, this.attackerWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
     this.attackerPerspective = atkRes.perspectiveState; this.attackerSwingAngleRad = atkRes.weaponAngleRad; this.clipTrailActive = atkRes.trailActive;
+    if (this.defenderCollapse.active) return;
     if (this.defenderWeapon) applyWeaponIdlePlayback(this.defenderRig, this.defenderWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
     else { this.defenderRig.setIKOverride(null); this.defenderRig.setPose('idle', { blendMs }); }
   }
@@ -412,7 +417,7 @@ export class BattleChoreographer {
     const act = this.liveAction;
     if (!act) {
       this.camera.setIdleTarget();
-      const simMs = this.clock.getSimTimeMs();
+      const simMs = Math.max(0, this.clock.getSimTimeMs() - this.idlePhaseOffsetMs);
       const atkIdle = stepIdleWeaponRig(this.attackerRig, this.attackerWeapon, simMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
       if (atkIdle) { this.attackerPerspective = atkIdle.perspectiveState; this.attackerSwingAngleRad = atkIdle.weaponAngleRad; this.clipTrailActive = atkIdle.trailActive; }
       if (this.defenderWeapon && !this.defenderCollapse.active && !this.defenderLaunch.active && !this.defenderDodge.active && this.defenderFlinch.remainingMs <= 0) {
@@ -441,19 +446,17 @@ export class BattleChoreographer {
     if (act.elapsedMs < windupEnd) {
       const u = windupEnd > 0 ? act.elapsedMs / windupEnd : 1;
       this.camera.setLeadFromDash(0, maxDashSpan, isPortrait, isBacklash);
-      if (request.weaponId === 'greatsword' && !act.windupDustFired && u >= 0.45) {
-        act.windupDustFired = true; spawnGroundDustFx(this.pools, this.rng, this.attackerHomeX - 24, FLOOR_Y, 5, '#9b93a8');
-      }
       this.dispatchPhase(act, 'windup', 0, idleIdx, 60, u);
       return;
     }
 
     if (act.elapsedMs < dashEnd && script.dashMs > 0 && !isBacklash) {
-      const u = (act.elapsedMs - windupEnd) / script.dashMs;
+      const dashElapsedMs = act.elapsedMs - windupEnd;
+      const u = dashElapsedMs / script.dashMs;
       const nextX = this.attackerHomeX + (act.dashX - this.attackerHomeX) * (1 - (1 - u) * (1 - u));
       this.attackerRig.setRootX(nextX);
       this.camera.setLeadFromDash(nextX - this.attackerHomeX, maxDashSpan, isPortrait, false);
-      if (u < 0.25 && act.lastPoseKey !== 'dash:0') spawnGroundDustFx(this.pools, this.rng, this.attackerHomeX, FLOOR_Y, 5, '#9b93a8');
+      act.dashDustFired = maybeSpawnMeleeSprintDust(this.pools, this.rng, this.prevAttackerX, nextX, dashElapsedMs, act.dashDustFired, FLOOR_Y);
       this.dispatchPhase(act, 'dash', 0, idleIdx, 45, u);
       return;
     }
@@ -633,6 +636,6 @@ export class BattleChoreographer {
   private startDefenderCollapse(groundedFlat = false): void {
     const prevActive = this.defenderCollapse.active;
     this.defenderDroppedWeapon = beginTragicCollapse(this.defenderCollapse, this.defenderRig, this.defenderWeapon, this.defenderDroppedWeapon, groundedFlat);
-    if (!prevActive) spawnGroundDustFx(this.pools, this.rng, this.defenderHomeX, FLOOR_Y, 8, '#9b93a8');
+    if (!prevActive && !groundedFlat) spawnGroundDustFx(this.pools, this.rng, this.defenderHomeX, FLOOR_Y, 8, '#9b93a8');
   }
 }

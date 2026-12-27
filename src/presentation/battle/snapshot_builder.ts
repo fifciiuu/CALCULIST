@@ -78,6 +78,8 @@ export interface SnapshotBuildParams {
   readonly dodgeStepCount: number;
   readonly lastDodgePoseKind: DefenderReactionKind | null;
   readonly deathBeat: DeathBeat;
+  readonly defenderFlinchActive?: boolean | undefined;
+  readonly defenderFlinchCount?: number | undefined;
   readonly triggeredGates: readonly TriggeredHitGateLog[];
 }
 
@@ -251,6 +253,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     dodgeStepCount: p.dodgeStepCount,
     lastDodgePoseKind: p.lastDodgePoseKind,
     deathBeat: p.deathBeat,
+    defenderFlinchActive: p.defenderFlinchActive,
+    defenderFlinchCount: p.defenderFlinchCount,
     triggeredGates: [...p.triggeredGates],
   };
 }

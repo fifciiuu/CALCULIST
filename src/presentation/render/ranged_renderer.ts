@@ -186,6 +186,7 @@ export function rasterizeWandState(
 }
 
 export function renderRangedWeapon(compositor: DualBufferCompositor, options: RangedWeaponRenderOptions): void {
+  if ((options.opacity ?? 1) <= 0.02) return;
   if (options.weaponId === 'astral_orb') {
     renderAstralOrbWeapon(compositor, {
       sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,

@@ -360,15 +360,15 @@ export function sampleGlowSwapState(
       newWeaponAlpha: 0,
       holsterOldAlpha: showOldOnHolster ? t : 0,
       holsterNewAlpha: showNewOnHolster ? 1 - t : 0,
-      stanceBlendT: 0.25 * t,
+      stanceBlendT: 0,
       glowIntensity: 0.35 + 0.65 * t,
       catchDipPx: 0,
       isCrimsonLightning,
     };
   }
 
-  if (u < 0.51) {
-    const t = (u - 0.25) / 0.26;
+  if (u < 0.6) {
+    const t = (u - 0.25) / 0.35;
     const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) * 0.5;
     return {
       phase: 'stance_interp',
@@ -378,16 +378,15 @@ export function sampleGlowSwapState(
       newWeaponAlpha: 0,
       holsterOldAlpha: showOldOnHolster ? 1 : 0,
       holsterNewAlpha: 0,
-      stanceBlendT: 0.25 + 0.55 * ease,
+      stanceBlendT: ease,
       glowIntensity: 1,
       catchDipPx: 0,
       isCrimsonLightning,
     };
   }
 
-  if (u < 0.76) {
-    const t = (u - 0.51) / 0.25;
-    const easeOut = 1 - (1 - t) * (1 - t);
+  if (u < 0.85) {
+    const t = (u - 0.6) / 0.25;
     return {
       phase: 'materialize_new',
       durationMs,
@@ -396,14 +395,14 @@ export function sampleGlowSwapState(
       newWeaponAlpha: t,
       holsterOldAlpha: showOldOnHolster ? 1 : 0,
       holsterNewAlpha: 0,
-      stanceBlendT: 0.8 + 0.2 * easeOut,
+      stanceBlendT: 1,
       glowIntensity: 1 - 0.45 * t,
       catchDipPx: maxDip * t * t,
       isCrimsonLightning,
     };
   }
 
-  const t = (u - 0.76) / 0.24;
+  const t = (u - 0.85) / 0.15;
   const damp = (1 - t) * (1 - t);
   return {
     phase: 'settle',

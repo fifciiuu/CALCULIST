@@ -228,6 +228,9 @@ function drawFighterBody(
             offsetX: ox,
             offsetY: oy,
             hitFlashHex: flashHex,
+            opacity: fighter.weaponOpacity,
+            glowMixHex: fighter.weaponGlowHex,
+            glowMixAmount: fighter.weaponGlowMix,
           });
         }
       },

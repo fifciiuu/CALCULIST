@@ -99,6 +99,7 @@ export interface FlinchTracker {
   basePose: JointPose | null;
   soleDustFired: boolean;
   heelDustFired: boolean;
+  triggerCount: number;
   readonly sampleScratch: FlinchFootworkSample;
 }
 
@@ -138,8 +139,14 @@ export function createFlinchTracker(): FlinchTracker {
     basePose: null,
     soleDustFired: false,
     heelDustFired: false,
+    triggerCount: 0,
     sampleScratch: sampleFlinchFootwork('Humanoid', 'normal', 0, 210, 1, 75),
   };
+}
+
+export function clearFlinchTracker(flinch: FlinchTracker): void {
+  flinch.tier = 0; flinch.elapsedMs = 0; flinch.durationMs = 0; flinch.remainingMs = 0;
+  flinch.basePose = null; flinch.soleDustFired = false; flinch.heelDustFired = false;
 }
 
 export function createVerticalLaunchTracker(): VerticalLaunchTracker {
@@ -179,7 +186,7 @@ export interface LiveActionState {
   whiffVisualFired: boolean;
   pushOffDustFired: boolean;
   landingDustFired: boolean;
-  windupDustFired: boolean;
+  dashDustFired: boolean;
   heroReturnedHome: boolean;
   returningHome: boolean;
   airPullAccumMs: number;
@@ -208,7 +215,7 @@ export function createLiveActionState(
     whiffVisualFired: false,
     pushOffDustFired: false,
     landingDustFired: false,
-    windupDustFired: false,
+    dashDustFired: false,
     heroReturnedHome: false,
     returningHome: false,
     airPullAccumMs: 0,

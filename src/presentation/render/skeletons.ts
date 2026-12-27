@@ -271,11 +271,12 @@ export class SkeletonRig {
   scrubToTime(simTimeMs: number): SolvedSkeletonFrame {
     this.simTimeMs = Math.max(0, simTimeMs);
     const idleIdx = get12FpsFrameIndex(this.simTimeMs);
+    const breathAmp = this.collapseProgress <= 0.15 ? 1 : this.collapseProgress >= 0.45 ? 0 : 1 - (this.collapseProgress - 0.15) / 0.3;
     const target =
       this.customTargetPose ??
       (this.activePoseId === 'idle'
-        ? evaluateIdleFramePose(this.archetypeId, idleIdx)
-        : evaluateTargetPose(this.archetypeId, this.activePoseId, idleIdx));
+        ? evaluateIdleFramePose(this.archetypeId, idleIdx, breathAmp)
+        : evaluateTargetPose(this.archetypeId, this.activePoseId, idleIdx, breathAmp));
     const alpha = this.getBlendAlpha();
     const spec = ARCHETYPE_SPECS[this.archetypeId];
     this.currentJointPose =
@@ -314,12 +315,14 @@ export class SkeletonRig {
   private recomputeFrame(): void {
     const spec = ARCHETYPE_SPECS[this.archetypeId];
     const idleIdx = get12FpsFrameIndex(this.simTimeMs);
+    const breathAmp = this.collapseProgress <= 0.15 ? 1 : this.collapseProgress >= 0.45 ? 0 : 1 - (this.collapseProgress - 0.15) / 0.3;
     const targetPose =
       this.customTargetPose ??
       evaluateTargetPose(
         this.archetypeId,
         this.activePoseId,
         idleIdx,
+        breathAmp,
       );
     const alpha = this.getBlendAlpha();
     this.currentJointPose =

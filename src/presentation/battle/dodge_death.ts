@@ -64,6 +64,8 @@ export interface TragicCollapseTracker {
   kneelDustFired: boolean;
   flatDustFired: boolean;
   lastPoseBeat: string;
+  groundedFlatLocked: boolean;
+  lockedRootX: number;
 }
 
 export function createDodgeTracker(): ProgressiveDodgeTracker {
@@ -117,6 +119,8 @@ export function createCollapseTracker(): TragicCollapseTracker {
     kneelDustFired: false,
     flatDustFired: false,
     lastPoseBeat: '',
+    groundedFlatLocked: false,
+    lockedRootX: 0,
   };
 }
 
@@ -294,6 +298,13 @@ export function stepTragicCollapse(
   onCameraShake: (ampPx: number, durationMs: number) => void,
 ): void {
   if (!collapse.active) return;
+  if (collapse.groundedFlatLocked) {
+    collapse.beat = 'flat';
+    rig.setRootX(collapse.lockedRootX);
+    rig.setAirborneLiftPx(0);
+    rig.setCollapseProgress(1);
+    return;
+  }
   collapse.elapsedMs += simDt;
   const t = collapse.elapsedMs;
   const reelEnd = DEATH_REEL_MS;
@@ -417,13 +428,20 @@ export function beginTragicCollapse(
   if (collapse.active) return currentDropped;
   collapse.active = true;
   if (startGroundedFlat) {
-    collapse.elapsedMs = DEATH_REEL_MS + DEATH_KNEE_DROP_MS + DEATH_SLUMP_HANG_MS;
+    collapse.groundedFlatLocked = true;
+    collapse.lockedRootX = rig.getRootX();
+    collapse.elapsedMs = DEATH_SIM_COLLAPSE_MS;
     collapse.beat = 'flat';
     collapse.kneelDustFired = true;
+    collapse.flatDustFired = true;
     collapse.lastPoseBeat = 'flat';
-    rig.setCollapseProgress(0.82);
-    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', 0), 35);
+    rig.setAirborneLiftPx(0);
+    rig.setLegOverride(null);
+    rig.setCollapseProgress(1);
+    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', 0), 0);
   } else {
+    collapse.groundedFlatLocked = false;
+    collapse.lockedRootX = rig.getRootX();
     collapse.elapsedMs = 0;
     collapse.beat = 'reel';
   }

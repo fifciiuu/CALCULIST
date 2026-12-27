@@ -100,6 +100,7 @@ export function evaluateDefenderReactionPose(
       ...base,
       rootOffsetX: -2.6 * scale,
       pelvisDropPx: spec.isFloating ? 0 : 4.6,
+      hoverOffsetPx: 0,
       torsoLeanRad: 0.36,
       headNodRad: 0.36,
       frontShoulderRad: 0.22,
@@ -108,7 +109,7 @@ export function evaluateDefenderReactionPose(
       backElbowFlexRad: 0.55,
       frontFootOffsetX: -spec.stanceSpreadPx - 2.2,
       backFootOffsetX: spec.stanceSpreadPx - 2.6,
-      clothSwayBias: 0.5,
+      clothSwayBias: 0.2,
     }, spec);
   }
 
@@ -117,13 +118,16 @@ export function evaluateDefenderReactionPose(
       ...base,
       rootOffsetX: -2.0 * scale,
       pelvisDropPx: spec.isFloating ? 0 : 4.2,
+      hoverOffsetPx: 0,
       torsoLeanRad: 0.4,
       headNodRad: 0.34,
       frontShoulderRad: 0.34,
       frontElbowFlexRad: 0.52,
       backShoulderRad: 0.74,
       backElbowFlexRad: 0.48,
-      clothSwayBias: 0.3,
+      frontFootOffsetX: -spec.stanceSpreadPx - 2.2,
+      backFootOffsetX: spec.stanceSpreadPx - 2.6,
+      clothSwayBias: 0,
     }, spec);
   }
 

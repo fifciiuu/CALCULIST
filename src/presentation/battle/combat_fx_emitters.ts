@@ -9,6 +9,23 @@ import type { SlashArcStyle } from '../render/weapon_renderer.ts';
 import type { MeleeVerdict } from './battle_types.ts';
 
 export const BLADE_FX_SPARK_TAIL_MS = 120;
+export const MELEE_SPRINT_DUST_MIN_DISPLACEMENT_PX = 0.25;
+
+export function maybeSpawnMeleeSprintDust(
+  pools: RenderPools,
+  rng: SeededRng,
+  prevX: number,
+  currX: number,
+  dashElapsedMs: number,
+  alreadyFired: boolean,
+  floorY: number = FLOOR_Y,
+): boolean {
+  if (alreadyFired || dashElapsedMs <= 0 || Math.abs(currX - prevX) <= MELEE_SPRINT_DUST_MIN_DISPLACEMENT_PX) {
+    return alreadyFired;
+  }
+  spawnGroundDustFx(pools, rng, prevX, floorY, 5, '#9b93a8');
+  return true;
+}
 
 export interface ActiveSlashEntry {
   readonly style: SlashArcStyle;

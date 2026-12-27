@@ -50,6 +50,7 @@ export interface FloorSlamPancakeTracker {
   postReturnWaitMs: number;
   targetCollapse: number;
   dustFired: boolean;
+  lethal: boolean;
 }
 
 export function createBriefFloorCrushTracker(): BriefFloorCrushTracker {
@@ -70,6 +71,7 @@ export function createFloorSlamPancakeTracker(): FloorSlamPancakeTracker {
     postReturnWaitMs: 0,
     targetCollapse: 0,
     dustFired: false,
+    lethal: false,
   };
 }
 
@@ -152,18 +154,24 @@ export function triggerDefenderFloorSlamPancake(
   pancake: FloorSlamPancakeTracker,
   defenderRig: SkeletonRig,
   idleIdx: number,
+  lethal = false,
 ): void {
   const arch = defenderRig.getArchetypeId();
   pancake.active = true;
   pancake.phase = 'slam_down';
   pancake.elapsedMs = 0;
   pancake.postReturnWaitMs = 0;
-  pancake.targetCollapse = getFloorSlamPancakeTargetCollapse(arch);
+  pancake.targetCollapse = lethal ? 1 : getFloorSlamPancakeTargetCollapse(arch);
   pancake.dustFired = false;
+  pancake.lethal = lethal;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
-  const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
-  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, idleIdx), 28);
+  const poseKind = lethal
+    ? 'death_flat'
+    : arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
+      ? 'death_kneel'
+      : 'floor_down';
+  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx), 28);
 }
 
 export function stepDefenderFloorSlamPancake(
@@ -175,6 +183,7 @@ export function stepDefenderFloorSlamPancake(
   idleIdx: number,
   simDtMs: number,
   onGroundDust: (x: number, count: number, colorHex: string) => void,
+  onStartCollapse?: (groundedFlat?: boolean) => void,
 ): boolean {
   if (!pancake.active) return false;
   const arch = defenderRig.getArchetypeId();
@@ -185,13 +194,22 @@ export function stepDefenderFloorSlamPancake(
     const eased = 1 - (1 - u) * (1 - u);
     defenderRig.setCollapseProgress(pancake.targetCollapse * eased);
     if (u >= 1) {
-      pancake.phase = 'grounded_pancake';
-      pancake.elapsedMs = 0;
-      pancake.postReturnWaitMs = 0;
       if (!pancake.dustFired) {
         pancake.dustFired = true;
         onGroundDust(defenderHomeX, arch === 'ColossalPinnacle' ? 12 : 10, '#c6d4e1');
       }
+      if (pancake.lethal) {
+        pancake.active = false;
+        pancake.phase = 'none';
+        pancake.elapsedMs = 0;
+        pancake.postReturnWaitMs = 0;
+        defenderRig.setCollapseProgress(1);
+        onStartCollapse?.(true);
+        return true;
+      }
+      pancake.phase = 'grounded_pancake';
+      pancake.elapsedMs = 0;
+      pancake.postReturnWaitMs = 0;
     }
     return true;
   }

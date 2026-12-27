@@ -200,5 +200,7 @@ export interface BattleSceneSnapshot {
   readonly dodgeStepCount: number;
   readonly lastDodgePoseKind: DefenderReactionKind | null;
   readonly deathBeat: DeathBeat;
+  readonly defenderFlinchActive?: boolean | undefined;
+  readonly defenderFlinchCount?: number | undefined;
   readonly triggeredGates: readonly TriggeredHitGateLog[];
 }

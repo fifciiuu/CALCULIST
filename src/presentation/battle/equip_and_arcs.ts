@@ -12,13 +12,13 @@ import {
   computeTotalMassKg,
 } from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
+import { applyGlowSwapPosePlayback } from '../render/clips/clip_playback.ts';
+import { DEFAULT_WEAPON_CLIP_REGISTRY, type WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import {
   evaluateDefenderReactionPose,
-  evaluateMeleeStancePose,
-  isMeleeWeaponId,
 } from '../render/melee_poses.ts';
 import type { RenderPools } from '../render/pools.ts';
-import { ARCHETYPE_SPECS, type SkeletonRig, blendJointPoses } from '../render/skeletons.ts';
+import type { SkeletonRig } from '../render/skeletons.ts';
 import {
   type WeaponPerspectiveState,
   computeGrazeDashX,
@@ -35,6 +35,7 @@ import type {
 import {
   type FlinchTracker,
   type VerticalLaunchTracker,
+  clearFlinchTracker,
   solveGauntletVerticalLaunchParams,
 } from './choreographer_fx.ts';
 import {
@@ -83,6 +84,7 @@ export interface EquipSwapStepResult {
   readonly swappedWeapon: WeaponId | null;
   readonly swappedHolster: WeaponId | null | undefined;
   readonly perspective: WeaponPerspectiveState;
+  readonly weaponAngleRad: number;
   readonly customOrigin: { readonly x: number; readonly y: number } | null;
   readonly glint: EquipGlintState | null;
   readonly visual: EquipSwapVisualState;
@@ -113,34 +115,39 @@ export function stepEquipSwapState(
   rng: SeededRng,
   idleIdx: number,
   simDt: number,
+  clipRegistry: WeaponClipRegistry = DEFAULT_WEAPON_CLIP_REGISTRY,
 ): EquipSwapStepResult {
   swap.elapsedMs += simDt;
   const sample = sampleGlowSwapState(swap.elapsedMs, swap.mode, swap.fromWeapon, swap.toWeapon);
-  const archId = rig.getArchetypeId();
-  const spec = ARCHETYPE_SPECS[archId];
-  const fromPose = evaluateMeleeStancePose(archId, isMeleeWeaponId(swap.fromWeapon) ? swap.fromWeapon : 'sword', idleIdx);
-  const toPose = evaluateMeleeStancePose(archId, isMeleeWeaponId(swap.toWeapon) ? swap.toWeapon : 'sword', idleIdx);
-  const blended = blendJointPoses(fromPose, toPose, sample.stanceBlendT, spec);
-  rig.setIKOverride(null);
-  rig.setCustomPose({ ...blended, pelvisDropPx: blended.pelvisDropPx + sample.catchDipPx }, 0);
+  const fromClip = clipRegistry.getClip(swap.fromWeapon, 'idle');
+  const toClip = clipRegistry.getClip(swap.toWeapon, 'idle');
+  const playback = applyGlowSwapPosePlayback(
+    rig,
+    swap.fromWeapon,
+    swap.toWeapon,
+    fromClip,
+    toClip,
+    sample.stanceBlendT,
+    sample.catchDipPx,
+    idleIdx,
+  );
 
   let swappedWeapon: WeaponId | null = null;
   let swappedHolster: WeaponId | null | undefined = undefined;
-  if (!swap.swappedAtMidpoint && sample.progress >= 0.5) {
+  const isMaterializingNew = sample.progress >= 0.6;
+  if (!swap.swappedAtMidpoint && isMaterializingNew) {
     swap.swappedAtMidpoint = true;
     swappedWeapon = swap.toWeapon;
     swappedHolster = swap.keepHolster && swap.fromWeapon !== 'gauntlets' ? swap.fromWeapon : null;
   }
 
   const sockets = rig.getSockets();
-  const isPostMid = sample.progress >= 0.5;
-  const activeWeapon = isPostMid ? swap.toWeapon : swap.fromWeapon;
-  const perspective: WeaponPerspectiveState = activeWeapon === 'gauntlets' ? 'fitted_gauntlet' : 'profile';
+  const perspective: WeaponPerspectiveState = playback.perspectiveState;
   const glowHex = sample.isCrimsonLightning ? '#ff2a3c' : '#f2c14e';
-  const weaponOpacity = isPostMid ? sample.newWeaponAlpha : sample.oldWeaponAlpha;
-  const holsterOpacity = swap.keepHolster ? (isPostMid ? sample.holsterOldAlpha : sample.holsterNewAlpha) : 0;
+  const weaponOpacity = isMaterializingNew ? sample.newWeaponAlpha : sample.oldWeaponAlpha;
+  const holsterOpacity = swap.keepHolster ? (isMaterializingNew ? sample.holsterOldAlpha : sample.holsterNewAlpha) : 0;
 
-  if (!swap.glintSparksFired && sample.progress >= 0.5) {
+  if (!swap.glintSparksFired && isMaterializingNew) {
     swap.glintSparksFired = true;
     spawnBladeDissolveSparks(pools, rng, sockets.hand_main.x, sockets.hand_main.y, sample.isCrimsonLightning || swap.toWeapon === 'gauntlets');
   }
@@ -151,7 +158,7 @@ export function stepEquipSwapState(
         x: sockets.hand_main.x,
         y: sockets.hand_main.y,
         progress: sample.progress,
-        isGauntletBurst: swap.toWeapon === 'gauntlets' && isPostMid,
+        isGauntletBurst: swap.toWeapon === 'gauntlets' && isMaterializingNew,
         isCrimsonLightning: sample.isCrimsonLightning,
       }
     : null;
@@ -161,6 +168,7 @@ export function stepEquipSwapState(
     swappedWeapon,
     swappedHolster,
     perspective,
+    weaponAngleRad: playback.weaponAngleRad,
     customOrigin: null,
     glint,
     visual: {
@@ -383,8 +391,8 @@ export function applyDefenderHitReaction(
 
   if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex === 3) {
     const airParams = solveGauntletVerticalLaunchParams(defArch, defMassKg);
-    flinch.remainingMs = 0;
-    flinch.basePose = null;
+    clearFlinchTracker(flinch);
+    flinch.triggerCount += 1;
     launch.active = true;
     launch.phase = 'air';
     launch.elapsedMs = 0;
@@ -400,13 +408,27 @@ export function applyDefenderHitReaction(
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
+  if (weaponId === 'greatsword' && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
+    clearFlinchTracker(flinch);
+    flinch.triggerCount += 1;
+    defenderRig.setLegOverride(null);
+    return false;
+  }
   if (triggerLethalNow) {
+    clearFlinchTracker(flinch);
     flinch.tier = 3;
-    flinch.remainingMs = 0;
-    flinch.basePose = null;
+    flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'death_reel', idleIdx), 30);
     return true;
+  }
+
+  // Dedicated finisher knockdowns/buckles own the defender reaction directly so no zombie flinch fires after stand-up
+  if (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) {
+    clearFlinchTracker(flinch);
+    flinch.triggerCount += 1;
+    defenderRig.setLegOverride(null);
+    return false;
   }
 
   const isAxeKneelSetup = weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1;
@@ -424,6 +446,7 @@ export function applyDefenderHitReaction(
   flinch.elapsedMs = 0;
   flinch.durationMs = durationMs;
   flinch.remainingMs = durationMs;
+  flinch.triggerCount += 1;
   flinch.knockbackDir =
     weaponId === 'tome' && verdict === 'Crit' && !isFinalHit
       ? hitIndex === 0 ? -1 : 1

@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
 import type { SurfaceMaterialId } from '../physics/physics_types.ts';
 import {
   type BallisticProjectileParams, type BallisticProjectileSample,
@@ -46,7 +46,8 @@ export const DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS = 540;
 interface ActiveDaggerProjectile {
   readonly hitIndex: number; readonly kind: DaggerProjectileKind;
   readonly params: BallisticProjectileParams; readonly isHeavyCrit: boolean;
-  readonly isCritOverdrive: boolean; readonly isWhiff: boolean; readonly isGraze: boolean;
+  readonly isCritOverdrive: boolean; readonly isWhiff: boolean;
+  readonly isGraze: boolean; readonly isDodged: boolean;
   elapsedMs: number; arrivedHandled: boolean;
   readonly sample: BallisticProjectileSample; readonly blur: SteppedMotionBlurSample;
 }
@@ -321,7 +322,7 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
       const blur = createSteppedMotionBlurSample();
       sampleSteppedMotionBlur('projectile', initSample.vx, initSample.vy, blur);
       state.projectiles.push({
-        hitIndex: -1, kind: 'dagger_whiff', params, isHeavyCrit: false, isCritOverdrive: false, isWhiff: true, isGraze: false,
+        hitIndex: -1, kind: 'dagger_whiff', params, isHeavyCrit: false, isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false,
         elapsedMs: 0, arrivedHandled: false, sample: initSample, blur,
       });
     }
@@ -336,13 +337,14 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
     state.launchedHits.add(i);
 
     const isGraze = verdict === 'Graze'; const isHeavy = win.kind === 'dagger_crit_heavy';
+    const isDodged = liveAction.request.forceDodge === true;
     const launchHand = win.hand === 'off' ? sockets.hand_off : sockets.hand_main;
     const bodyHalfW = ARCHETYPE_SPECS[defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
     const frontArmorX = facing === 1
       ? Math.min(defHb.x + 2, defenderRig.getRootX() - bodyHalfW)
       : Math.max(defHb.x + defHb.width - 2, defenderRig.getRootX() + bodyHalfW);
-    const targetX = isGraze ? frontArmorX : defHb.centerX;
-    const targetY = isGraze
+    const targetX = isGraze && !isDodged ? frontArmorX : defHb.centerX;
+    const targetY = isGraze && !isDodged
       ? Math.min(ARENA_FLOOR_Y - 7, defHb.centerY + defHb.height * 0.2)
       : defHb.centerY + (verdict === 'Crit' && i < 2 ? (i === 0 ? -4 : 3) : -1);
     const params = solveBallisticProjectileParams({
@@ -356,7 +358,7 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
     sampleSteppedMotionBlur('projectile', initSample.vx, initSample.vy, blur);
     state.projectiles.push({
       hitIndex: i, kind: win.kind, params, isHeavyCrit: isHeavy, isCritOverdrive: verdict === 'Crit',
-      isWhiff: false, isGraze, elapsedMs: initElapsed, arrivedHandled: false, sample: initSample, blur,
+      isWhiff: false, isGraze, isDodged, elapsedMs: initElapsed, arrivedHandled: false, sample: initSample, blur,
     });
     if (isHeavy) ctx.onTriggerRecoil('crit', DAGGERS_CRIT_HEAVY_RECOIL_IMPULSE_PX_S);
     else if (verdict === 'Normal') ctx.onTriggerRecoil('normal', DAGGERS_NORMAL_RECOIL_IMPULSE_PX_S);
@@ -371,9 +373,27 @@ function stepActiveDaggerProjectiles(
     const p = state.projectiles[i];
     if (!p) continue;
     p.elapsedMs += simDtMs;
+    if (p.isDodged && p.elapsedMs > p.params.flightMs) {
+      const postSec = (p.elapsedMs - p.params.flightMs) * 0.001;
+      const rawVyPass = p.params.vy0 + p.params.gravityPxS2 * p.params.flightSec;
+      const vyPass = rawVyPass < -75 ? -75 : rawVyPass > 55 ? 55 : rawVyPass;
+      const gPost = 95;
+      p.sample.x = p.params.targetX + p.params.vx * postSec;
+      p.sample.y = Math.min(ARENA_FLOOR_Y - 2, p.params.targetY + vyPass * postSec + 0.5 * gPost * postSec * postSec);
+      p.sample.vx = p.params.vx;
+      p.sample.vy = vyPass + gPost * postSec;
+      p.sample.speedPxS = Math.hypot(p.sample.vx, p.sample.vy);
+      p.sample.angleRad = p.params.initialAngleRad + p.params.spinOmegaRadS * (p.elapsedMs * 0.001);
+      p.sample.progress = 1;
+      p.sample.arrived = false;
+      sampleSteppedMotionBlur('projectile', p.sample.vx, p.sample.vy, p.blur);
+      const pastEdge = facing === 1 ? p.sample.x >= LOGICAL_ARENA_WIDTH + 24 : p.sample.x <= -24;
+      if (pastEdge || p.elapsedMs >= p.params.flightMs + 1200) state.projectiles.splice(i, 1);
+      continue;
+    }
     sampleBallisticProjectile(p.params, p.elapsedMs, p.sample);
     sampleSteppedMotionBlur('projectile', p.sample.vx, p.sample.vy, p.blur);
-    if (p.sample.arrived) {
+    if (p.sample.arrived && !p.isDodged) {
       if (!p.arrivedHandled) {
         p.arrivedHandled = true;
         if (p.isWhiff) {

@@ -31,6 +31,7 @@ import {
   type FlinchTracker,
   type LiveActionState,
   type VerticalLaunchTracker,
+  clearFlinchTracker,
   stepDefenderReactionState,
 } from './choreographer_fx.ts';
 import { spawnGroundDustFx } from './combat_fx_emitters.ts';
@@ -176,41 +177,27 @@ function buildCuePose(
   }
 
   if (cue.kind === 'failed_sidestep') {
-    if (sample.archetypeAdapter === 'hover_ward_pane') {
-      frontSh = 0.42;
-      frontEl = 0.92;
-      backSh = 1.24;
-      backEl = 0.88;
-    } else if (sample.archetypeAdapter === 'colossal_single_knee_brace') {
-      frontSh = 0.34;
-      frontEl = 1.05;
-      backSh = 0.96;
-      backEl = 1.02;
-    } else if (sample.archetypeAdapter === 'clockwork_shield_plate') {
-      frontSh = 0.28;
-      frontEl = 1.18;
-      backSh = 1.08;
-      backEl = 1.12;
-    } else {
-      frontSh = 0.56;
-      frontEl = 0.84;
-      backSh = 1.26;
-      backEl = 1.06;
-    }
+    const uIn = Math.min(1, sample.normalizedT / 0.35);
+    const ease = uIn * uIn * (3 - 2 * uIn);
+    const mix = (a: number, b: number): number => a + (b - a) * ease;
+    if (sample.archetypeAdapter === 'hover_ward_pane') { frontSh = 0.36; frontEl = 1.12; backSh = 0.78; backEl = 1.04; }
+    else if (sample.archetypeAdapter === 'colossal_single_knee_brace') { frontSh = 0.28; frontEl = 1.18; backSh = 0.72; backEl = 1.14; }
+    else if (sample.archetypeAdapter === 'clockwork_shield_plate') { frontSh = 0.24; frontEl = 1.24; backSh = 0.82; backEl = 1.2; }
+    else { frontSh = 0.34; frontEl = 1.28; backSh = 0.84; backEl = 1.26; }
     return {
       ...basePose,
       rootOffsetX: localX,
-      pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx,
+      pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx * 1.45,
       hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
-      torsoLeanRad: sample.torsoPitchRad,
-      headNodRad: -0.14,
-      frontShoulderRad: frontSh,
-      frontElbowFlexRad: frontEl,
-      backShoulderRad: backSh,
-      backElbowFlexRad: backEl,
-      frontFootOffsetX: basePose.frontFootOffsetX + 2.4,
-      backFootOffsetX: basePose.backFootOffsetX - 3.6,
-      clothSwayBias: -1.8,
+      torsoLeanRad: mix(basePose.torsoLeanRad, 0.22),
+      headNodRad: mix(basePose.headNodRad, 0.14),
+      frontShoulderRad: mix(basePose.frontShoulderRad, frontSh),
+      frontElbowFlexRad: mix(basePose.frontElbowFlexRad, frontEl),
+      backShoulderRad: mix(basePose.backShoulderRad, backSh),
+      backElbowFlexRad: mix(basePose.backElbowFlexRad, backEl),
+      frontFootOffsetX: basePose.frontFootOffsetX + 2.4 * ease,
+      backFootOffsetX: basePose.backFootOffsetX - 3.6 * ease,
+      clothSwayBias: mix(basePose.clothSwayBias, 1.4),
     };
   }
 
@@ -319,11 +306,18 @@ export function stepActiveDefenderCues(
 
   let matchIndex = -1;
   let matchCue: DefenderCue | null = null;
+  let sampleElapsedMs = actionElapsedMs;
   for (let i = 0; i < cues.length; i += 1) {
     const c = cues[i];
-    if (c && actionElapsedMs >= c.tMs && actionElapsedMs <= c.tMs + c.durationMs) {
+    if (c && actionElapsedMs >= c.tMs && actionElapsedMs < c.tMs + c.durationMs) {
       matchIndex = i;
       matchCue = c;
+      break;
+    }
+    if (c && c.kind === 'failed_sidestep' && actionElapsedMs >= c.tMs + c.durationMs && actionElapsedMs < c.tMs + c.durationMs + 40) {
+      matchIndex = i;
+      matchCue = c;
+      sampleElapsedMs = c.tMs + c.durationMs;
       break;
     }
   }
@@ -348,7 +342,7 @@ export function stepActiveDefenderCues(
   const arch = defenderRig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[arch];
   const facing = defenderRig.getFacing();
-  const sample = sampleDefenderCue(matchCue, actionElapsedMs, arch, facing, undefined, tracker.sampleScratch);
+  const sample = sampleDefenderCue(matchCue, sampleElapsedMs, arch, facing, undefined, tracker.sampleScratch);
   const basePose = defenderWeapon && isMeleeWeaponId(defenderWeapon)
     ? evaluateMeleeStancePose(arch, defenderWeapon, idleIdx)
     : evaluateIdleFramePose(arch, idleIdx);
@@ -513,7 +507,12 @@ export function triggerDefenderFinisherPostEffect(
   triggerLethalNow: boolean,
   idleIdx: number,
 ): void {
-  if (verdict !== 'Crit' || !isFinalHit || triggerLethalNow) return;
+  if (verdict !== 'Crit' || !isFinalHit) return;
+  if (weaponId === 'greatsword') {
+    triggerDefenderFloorSlamPancake(cueTracker.pancake, defenderRig, idleIdx, triggerLethalNow);
+    return;
+  }
+  if (triggerLethalNow) return;
   if (weaponId === 'sword') {
     triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon);
   } else if (weaponId === 'spear') {
@@ -524,8 +523,6 @@ export function triggerDefenderFinisherPostEffect(
     triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon, impulse);
   } else if (weaponId === 'axe') {
     triggerDefenderBriefFloorCrush(cueTracker.crush, defenderRig, idleIdx);
-  } else if (weaponId === 'greatsword') {
-    triggerDefenderFloorSlamPancake(cueTracker.pancake, defenderRig, idleIdx);
   } else if (weaponId === 'astral_orb') {
     triggerDefenderGravityKneeBuckle(cueTracker.kneeBuckle, defenderRig, idleIdx);
   }
@@ -539,11 +536,15 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
 
   if (act && act.clipSlot !== null && act.request.forceDodge !== true && !hardBlocked) {
     const activeClip = input.clipRegistry.getClip(act.request.weaponId, act.clipSlot);
+    const finalHitIdx = act.script.hits.length - 1;
+    const finalHitFired = finalHitIdx >= 0 && act.firedHitIndices.has(finalHitIdx);
     const cues = input.launch.active
       ? input.launch.phase === 'air'
         ? activeClip?.defenderCues?.filter((c) => c.kind === 'air_flail_catch')
         : undefined
-      : activeClip?.defenderCues;
+      : finalHitFired
+        ? undefined
+        : activeClip?.defenderCues;
     cueActive = stepActiveDefenderCues(
       input.cueTracker,
       cues,
@@ -556,6 +557,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
       input.pools,
       input.rng,
     );
+    if (cueActive && !input.launch.active) clearFlinchTracker(input.flinch);
   } else {
     input.cueTracker.active = false;
     input.cueTracker.visual = null;
@@ -579,6 +581,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
           input.idleIdx,
           input.simDtMs,
           onGroundDust,
+          input.onStartCollapse,
         )
       : false;
 
@@ -594,6 +597,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
           input.cueTracker.kneeBuckle, input.defenderRig, input.defenderHomeX, meleeDefWep, input.idleIdx, input.simDtMs, onGroundDust,
         )
       : false;
+  if (pancakeActive || crushActive || buckleActive) clearFlinchTracker(input.flinch);
 
   if ((!cueActive || input.launch.active) && !pancakeActive && !crushActive && !buckleActive) {
     stepDefenderReactionState(
