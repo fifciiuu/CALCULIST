@@ -46,7 +46,7 @@ import {
   createDefenderCueTracker,
   createDefenderSkidTracker,
   stepDefenderLifecycle,
-  triggerDefenderCoulombSkid,
+  triggerDefenderFinisherPostEffect,
 } from './defender_cue_runner.ts';
 import {
   DEATH_FREEZE_MS, DEATH_TOTAL_TRAGIC_MS, beginTragicCollapse, createCollapseTracker,
@@ -626,8 +626,8 @@ export class BattleChoreographer {
 
     if (applyDefenderHitReaction(this.defenderRig, this.defenderHomeX, this.defenderWeapon, request.weaponId, request.verdict, hitIndex, script.hits.length, isFinalHit, willBeDead, triggerLethalNow, hitDodged, idleIdx, this.defenderFlinch, this.defenderLaunch)) {
       this.lethalFreezePending = true;
-    } else if (request.weaponId === 'sword' && request.verdict === 'Crit' && isFinalHit && !triggerLethalNow) {
-      triggerDefenderCoulombSkid(this.defenderSkid, this.defenderRig, this.defenderHomeX, this.lanePreset, this.defenderWeapon);
+    } else {
+      triggerDefenderFinisherPostEffect(this.defenderCue, this.defenderSkid, this.defenderRig, this.defenderHomeX, this.lanePreset, this.defenderWeapon, request.weaponId, request.verdict, isFinalHit, triggerLethalNow, idleIdx);
     }
     this.triggeredGates.push({ hitIndex, scriptHitT: hit.t, firedAtActionMs: act.elapsedMs, freezeMs, shakePx, impactFlash: false, damage, dodged: false, lethal: triggerLethalNow });
   }

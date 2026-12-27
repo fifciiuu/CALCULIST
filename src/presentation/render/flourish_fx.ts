@@ -32,6 +32,7 @@ export interface CrackingWardPaneInput {
   readonly facing: FacingDirection;
   readonly normalizedT: number;
   readonly guardBroken: boolean;
+  readonly isOverhead?: boolean | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
 }
@@ -40,6 +41,10 @@ export const SWORD_BLOOD_FLICK_START_MS = 340;
 export const SWORD_BLOOD_FLICK_END_MS = 740;
 export const SWORD_FLOURISH_GLINT_START_MS = 1280;
 export const SWORD_FLOURISH_GLINT_END_MS = 1660;
+export const AXE_GRIT_FLICK_START_MS = 300;
+export const AXE_GRIT_FLICK_END_MS = 680;
+export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1220;
+export const AXE_SHOULDER_SETTLE_GLINT_END_MS = 1600;
 
 function clamp01(v: number): number {
   return v <= 0 ? 0 : v >= 1 ? 1 : v;
@@ -156,6 +161,80 @@ export function renderSwordFlourishFx(
   }
 }
 
+export function sampleAxeGritFlickSparks(
+  input: SwordFlourishFxInput,
+): readonly BloodFlickSparkSample[] {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  if (elapsed < AXE_GRIT_FLICK_START_MS || elapsed > AXE_GRIT_FLICK_END_MS) return [];
+  const u = clamp01((elapsed - AXE_GRIT_FLICK_START_MS) / (AXE_GRIT_FLICK_END_MS - AXE_GRIT_FLICK_START_MS));
+  const fade = Math.max(0, 1 - u);
+  if (fade <= 0.04) return [];
+
+  const result: BloodFlickSparkSample[] = [];
+  const palette = ['#c6d4e1', '#9b93a8', '#f5b855', '#736c82'] as const;
+  const prevU = Math.max(0, u - 0.14);
+
+  for (let i = 0; i < 10; i += 1) {
+    const ang = 0.08 + i * 0.11;
+    const speedPx = 12 + i * 2.8;
+    const gravityPx = 18 + (i % 3) * 4.2;
+    const dx = Math.cos(ang) * speedPx * input.facing;
+    const dy = Math.sin(ang) * speedPx;
+    const x = input.tipX + dx * u;
+    const y = input.tipY + dy * u + gravityPx * u * u;
+    const prevX = input.tipX + dx * prevU;
+    const prevY = input.tipY + dy * prevU + gravityPx * prevU * prevU;
+    result.push({
+      x,
+      y,
+      prevX,
+      prevY,
+      colorHex: palette[i % palette.length] ?? '#c6d4e1',
+      alpha: clamp01(fade * (i % 3 === 0 ? 1.05 : 0.92)),
+    });
+  }
+  return result;
+}
+
+export function renderAxeFlourishFx(
+  compositor: DualBufferCompositor,
+  input: SwordFlourishFxInput,
+  offsetX = 0,
+  offsetY = 0,
+): void {
+  const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
+  const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2000);
+  if (elapsed < 0 || elapsed > duration) return;
+
+  const sparks = sampleAxeGritFlickSparks(input);
+  if (sparks.length > 0) {
+    const flickU = clamp01((elapsed - AXE_GRIT_FLICK_START_MS) / (AXE_GRIT_FLICK_END_MS - AXE_GRIT_FLICK_START_MS));
+    const fade = Math.max(0, 1 - flickU);
+    for (let i = 0; i < sparks.length; i += 1) {
+      const sp = sparks[i];
+      if (!sp) continue;
+      const abgr = hexToAbgr(sp.colorHex);
+      const sx = snapPx(sp.x + offsetX);
+      const sy = snapPx(sp.y + offsetY);
+      if (i % 3 === 2 && sp.alpha > 0.25) {
+        compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY, sx, sy, abgr, sp.alpha);
+      } else {
+        compositor.ditherPixel(sx, sy, abgr, sp.alpha);
+      }
+    }
+    compositor.drawQuantizedGlow(input.tipX + offsetX, input.tipY + offsetY, 8, '#f5b855', 0.3 * fade, 2);
+  }
+
+  if (elapsed >= AXE_SHOULDER_SETTLE_GLINT_START_MS && elapsed <= AXE_SHOULDER_SETTLE_GLINT_END_MS) {
+    const glintU =
+      (elapsed - AXE_SHOULDER_SETTLE_GLINT_START_MS) /
+      (AXE_SHOULDER_SETTLE_GLINT_END_MS - AXE_SHOULDER_SETTLE_GLINT_START_MS);
+    const gx = input.guardX + (input.tipX - input.guardX) * 0.78;
+    const gy = input.guardY + (input.tipY - input.guardY) * 0.78;
+    renderControlledFinisherGlint(compositor, gx, gy, glintU, offsetX, offsetY, input.glintHex ?? '#f2c14e');
+  }
+}
+
 // Translucent cracking arcane ward-pane for FloatingCaster cues (strictly distinct from Silver Block domes)
 export function renderCrackingWardPane(
   compositor: DualBufferCompositor,
@@ -164,7 +243,8 @@ export function renderCrackingWardPane(
   const u = clamp01(Number.isFinite(input.normalizedT) ? input.normalizedT : 0);
   const ox = input.offsetX ?? 0;
   const oy = input.offsetY ?? 0;
-  const cx = snapPx(input.centerX + input.facing * 9 + ox);
+  const overhead = input.isOverhead === true;
+  const cx = snapPx(input.centerX + (overhead ? input.facing * 2 : input.facing * 9) + ox);
   const cy = snapPx(input.centerY + oy);
   const fade = input.guardBroken ? Math.max(0, 1 - (u - 0.82) / 0.18) : 0.92;
   if (fade <= 0.05) return;
@@ -174,13 +254,23 @@ export function renderCrackingWardPane(
   const crackCol = hexToAbgr('#ffffff');
   const ink = hexToAbgr(INK_CONTOUR_HEX);
 
-  const rx = 4;
-  const ry = 9;
+  const rx = overhead ? 10 : 4;
+  const ry = overhead ? 4 : 9;
   const splitPx = input.guardBroken ? snapPx((u - 0.82) * 28) : 0;
 
   const drawShard = (dx: number, dy: number): void => {
     const x0 = cx + dx;
     const y0 = cy + dy;
+    if (overhead) {
+      compositor.drawLineAlpha(x0 - rx, y0, x0 - 4, y0 - ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 - 4, y0 - ry, x0 + 4, y0 - ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 + 4, y0 - ry, x0 + rx, y0, paneRim, fade);
+      compositor.drawLineAlpha(x0 + rx, y0, x0 + 4, y0 + ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 + 4, y0 + ry, x0 - 4, y0 + ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 - 4, y0 + ry, x0 - rx, y0, paneRim, fade);
+      compositor.drawLineAlpha(x0 - 5, y0 - 1, x0 + 5, y0 + 1, paneCore, fade * 0.7);
+      return;
+    }
     compositor.drawLineAlpha(x0, y0 - ry, x0 + rx, y0 - 3, paneRim, fade);
     compositor.drawLineAlpha(x0 + rx, y0 - 3, x0 + rx, y0 + 3, paneRim, fade);
     compositor.drawLineAlpha(x0 + rx, y0 + 3, x0, y0 + ry, paneRim, fade);

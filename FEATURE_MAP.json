@@ -225,6 +225,7 @@
         "src/presentation/render/anim_clip.ts",
         "src/presentation/render/clips/clip_contracts.ts",
         "src/presentation/render/clips/sword_clips.ts",
+        "src/presentation/render/clips/axe_clips.ts",
         "src/presentation/render/clips/clip_registry.ts",
         "src/presentation/render/skeleton_poses.ts",
         "src/presentation/render/skeleton_painter.ts",
@@ -253,10 +254,11 @@
         "tests/melee_choreography.test.ts",
         "tests/combat_plumbing.test.ts",
         "tests/sword_clips.test.ts",
-        "tests/pass2b_m1b_sword.test.ts"
+        "tests/pass2b_m1b_sword.test.ts",
+        "tests/pass2b_m2_axe.test.ts"
       ],
-      "status": "implemented_pass_2b_m1b",
-      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails, Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), flourish/ward FX (`flourish_fx.ts`), Sword 2H Longsword clip overhaul, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_m2",
+      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails (Sword + Bearded Executioner's Axe with handSlide & leg-pelvis sag tracking), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), flourish/ward FX (`flourish_fx.ts`), Sword & Axe 7-clip sets, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -313,9 +315,10 @@
         "tests/combat_plumbing.test.ts",
         "tests/sword_clips.test.ts",
         "tests/physics_footwork.test.ts",
-        "tests/pass2b_m1b_sword.test.ts"
+        "tests/pass2b_m1b_sword.test.ts",
+        "tests/pass2b_m2_axe.test.ts"
       ],
-      "status": "implemented_pass_2b_m1b"
+      "status": "implemented_pass_2b_m2"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

@@ -27,6 +27,7 @@ import {
   type VerdictClipKey,
   resolveActionScriptId,
 } from './clip_contracts.ts';
+import { AXE_BACKLASH_CLIP, AXE_CLIP_SET } from './axe_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 
 export const WEAPON_CLIP_SLOTS = [
@@ -173,6 +174,10 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', {
   ...SWORD_CLIP_SET,
   backlash: SWORD_BACKLASH_CLIP,
 });
+DEFAULT_WEAPON_CLIP_REGISTRY.register('axe', {
+  ...AXE_CLIP_SET,
+  backlash: AXE_BACKLASH_CLIP,
+});
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {
   DEFAULT_WEAPON_CLIP_REGISTRY.register(weaponId, clips);
@@ -244,13 +249,16 @@ export function applySampledClipToRig(
   const facing = rig.getFacing();
   const scaleY = spec.pelvisHeightPx / 18;
   const aimLiftY = weaponId === 'sword' && aimElevationRad < 0 ? aimElevationRad * 8 : 0;
+  const legPelvisSagY = spec.isFloating
+    ? 0
+    : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
   const weaponPivot = {
     x: rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing,
-    y: floorY - rig.getAirborneLiftPx() + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + aimLiftY,
+    y: floorY - rig.getAirborneLiftPx() + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY + aimLiftY,
   };
   const targetBladeAngle =
     (weaponId === 'sword' ? sample.weaponAngleRad + aimElevationRad : sample.weaponAngleRad) + overshootRad;
-  const bladeLengthPx = weaponId === 'sword' ? 28 : getWeaponById(weaponId).reachPx;
+  const bladeLengthPx = weaponId === 'sword' ? 28 : weaponId === 'axe' ? 25 : getWeaponById(weaponId).reachPx;
 
   const grip = solveWeaponGripHands({
     weaponPivot,

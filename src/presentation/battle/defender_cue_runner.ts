@@ -13,7 +13,11 @@ import {
 import type { DefenderCue } from '../physics/physics_types.ts';
 import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
-import { type MeleeWeaponId, evaluateMeleeStancePose } from '../render/melee_poses.ts';
+import {
+  type MeleeWeaponId,
+  evaluateDefenderReactionPose,
+  evaluateMeleeStancePose,
+} from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
   ARCHETYPE_SPECS,
@@ -21,7 +25,7 @@ import {
   type SkeletonRig,
   evaluateIdleFramePose,
 } from '../render/skeletons.ts';
-import type { DefenderCueVisualState, DodgeGhostState, LanePreset } from './battle_types.ts';
+import type { DefenderCueVisualState, DodgeGhostState, LanePreset, MeleeVerdict } from './battle_types.ts';
 import {
   type FlinchTracker,
   type LiveActionState,
@@ -37,13 +41,26 @@ import {
 } from './dodge_death.ts';
 
 export const SWORD_CRIT_FINISHER_PUSH_IMPULSE = 140;
+export const AXE_BRIEF_CRUSH_DOWN_MS = 95;
+export const AXE_BRIEF_CRUSH_HOLD_MS = 220;
+export const AXE_BRIEF_CRUSH_RECOVER_MS = 205;
+
+export interface BriefFloorCrushTracker {
+  active: boolean;
+  phase: 'none' | 'crush_down' | 'grounded_brief' | 'recover';
+  elapsedMs: number;
+  targetCollapse: number;
+  dustFired: boolean;
+}
 
 export interface DefenderCueTracker {
   active: boolean;
   activeCueIndex: number;
   sparkAccumMs: number;
+  dustAccumMs: number;
   dustFired: boolean;
   visual: DefenderCueVisualState | null;
+  readonly crush: BriefFloorCrushTracker;
   readonly sampleScratch: DefenderCueSample;
 }
 
@@ -65,8 +82,16 @@ export function createDefenderCueTracker(): DefenderCueTracker {
     active: false,
     activeCueIndex: -1,
     sparkAccumMs: 0,
+    dustAccumMs: 0,
     dustFired: false,
     visual: null,
+    crush: {
+      active: false,
+      phase: 'none',
+      elapsedMs: 0,
+      targetCollapse: 0,
+      dustFired: false,
+    },
     sampleScratch: sampleDefenderCue(
       { tMs: 0, durationMs: 120, kind: 'desperate_guard_break' },
       -1,
@@ -102,49 +127,62 @@ export function createDefenderSkidTracker(): DefenderSkidTracker {
 
 function buildCuePose(
   basePose: JointPose,
+  cue: DefenderCue,
   sample: DefenderCueSample,
   facing: 1 | -1,
   isFloating: boolean,
 ): JointPose {
   const localX = (sample.offsetX + sample.tremorPx) * facing;
+  const isXGuard = cue.kind === 'x_guard_clash';
   let frontSh = basePose.frontShoulderRad;
   let frontEl = basePose.frontElbowFlexRad;
   let backSh = basePose.backShoulderRad;
   let backEl = basePose.backElbowFlexRad;
 
   if (sample.archetypeAdapter === 'hover_ward_pane') {
-    frontSh = sample.guardBroken ? 0.12 : 1.08;
-    frontEl = sample.guardBroken ? 1.52 : 0.42;
-    backSh = sample.guardBroken ? 0.24 : 0.96;
-    backEl = sample.guardBroken ? 1.48 : 0.68;
+    frontSh = sample.guardBroken ? 0.12 : isXGuard ? 1.58 : 1.08;
+    frontEl = sample.guardBroken ? 1.52 : isXGuard ? 0.72 : 0.42;
+    backSh = sample.guardBroken ? 0.24 : isXGuard ? 1.44 : 0.96;
+    backEl = sample.guardBroken ? 1.48 : isXGuard ? 0.84 : 0.68;
   } else if (sample.archetypeAdapter === 'clockwork_shield_plate') {
-    frontSh = sample.guardBroken ? -0.18 : 0.92;
-    frontEl = sample.guardBroken ? 0.72 : 1.56;
-    backSh = sample.guardBroken ? 0.22 : 0.68;
-    backEl = sample.guardBroken ? 0.85 : 1.18;
+    frontSh = sample.guardBroken ? -0.18 : isXGuard ? 1.52 : 0.92;
+    frontEl = sample.guardBroken ? 0.72 : isXGuard ? 1.38 : 1.56;
+    backSh = sample.guardBroken ? 0.22 : isXGuard ? 1.36 : 0.68;
+    backEl = sample.guardBroken ? 0.85 : isXGuard ? 1.26 : 1.18;
   } else if (sample.archetypeAdapter === 'colossal_single_knee_brace') {
-    frontSh = sample.guardBroken ? 0.12 : 0.86;
-    frontEl = sample.guardBroken ? 0.95 : 1.16;
+    frontSh = sample.guardBroken ? 0.12 : isXGuard ? 1.34 : 0.86;
+    frontEl = sample.guardBroken ? 0.95 : isXGuard ? 0.96 : 1.16;
     backSh = basePose.backShoulderRad;
     backEl = basePose.backElbowFlexRad;
   } else {
-    frontSh = sample.guardBroken ? -0.26 : 0.96;
-    frontEl = sample.guardBroken ? 0.65 : 1.62;
-    backSh = sample.guardBroken ? 0.25 : 0.88;
-    backEl = sample.guardBroken ? 0.74 : 1.48;
+    frontSh = sample.guardBroken ? -0.26 : isXGuard ? 1.68 : 0.96;
+    frontEl = sample.guardBroken ? 0.65 : isXGuard ? 1.24 : 1.62;
+    backSh = sample.guardBroken ? 0.25 : isXGuard ? 1.54 : 0.88;
+    backEl = sample.guardBroken ? 0.74 : isXGuard ? 1.18 : 1.48;
   }
+
+  const kneelBaseDrop =
+    isXGuard && !isFloating
+      ? sample.archetypeAdapter === 'colossal_single_knee_brace'
+        ? 1.2
+        : sample.archetypeAdapter === 'clockwork_shield_plate'
+          ? 2.2
+          : 4.0
+      : 0;
 
   return {
     ...basePose,
     rootOffsetX: localX,
-    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx,
+    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + sample.kneeSinkPx,
     hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
     torsoLeanRad: sample.torsoPitchRad,
-    headNodRad: sample.guardBroken ? -0.18 : 0.08,
+    headNodRad: sample.guardBroken ? -0.18 : isXGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
     backShoulderRad: backSh,
     backElbowFlexRad: backEl,
+    frontFootOffsetX: isXGuard ? basePose.frontFootOffsetX - 2.0 : basePose.frontFootOffsetX,
+    backFootOffsetX: isXGuard ? basePose.backFootOffsetX - 2.4 : basePose.backFootOffsetX,
     clothSwayBias: sample.guardBroken ? -2.2 : -0.9,
   };
 }
@@ -214,6 +252,7 @@ export function stepActiveDefenderCues(
     tracker.active = false;
     tracker.activeCueIndex = -1;
     tracker.sparkAccumMs = 0;
+    tracker.dustAccumMs = 0;
     tracker.dustFired = false;
     tracker.visual = null;
     return false;
@@ -222,6 +261,7 @@ export function stepActiveDefenderCues(
   if (tracker.activeCueIndex !== matchIndex) {
     tracker.activeCueIndex = matchIndex;
     tracker.sparkAccumMs = 32;
+    tracker.dustAccumMs = 90;
     tracker.dustFired = false;
   }
 
@@ -234,22 +274,32 @@ export function stepActiveDefenderCues(
     : evaluateIdleFramePose(arch, idleIdx);
 
   defenderRig.setIKOverride(null);
-  defenderRig.setCustomPose(buildCuePose(basePose, sample, facing, spec.isFloating), 0);
+  defenderRig.setCustomPose(buildCuePose(basePose, matchCue, sample, facing, spec.isFloating), 0);
 
   const sockets = defenderRig.getSockets();
-  const contactX = sockets.hand_main.x + facing * 3;
-  const contactY = sockets.torso.y - 2;
+  const isXGuard = matchCue.kind === 'x_guard_clash';
+  const contactX = (isXGuard ? sockets.head.x : sockets.hand_main.x) + facing * 3;
+  const contactY = isXGuard ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 2;
 
   if (sample.emitsRawSparks) {
     tracker.sparkAccumMs += simDtMs;
-    while (tracker.sparkAccumMs >= 36) {
-      tracker.sparkAccumMs -= 36;
+    const interval = isXGuard ? 30 : 36;
+    while (tracker.sparkAccumMs >= interval) {
+      tracker.sparkAccumMs -= interval;
       spawnRawCueSparks(pools, rng, contactX, contactY, facing);
     }
   }
-  if (sample.emitsBootDust && !tracker.dustFired) {
-    tracker.dustFired = true;
-    spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+  if (sample.emitsBootDust) {
+    if (isXGuard) {
+      tracker.dustAccumMs += simDtMs;
+      while (tracker.dustAccumMs >= 90) {
+        tracker.dustAccumMs -= 90;
+        spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+      }
+    } else if (!tracker.dustFired) {
+      tracker.dustFired = true;
+      spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+    }
   }
 
   tracker.active = true;
@@ -369,6 +419,96 @@ export interface DefenderLifecycleInput {
   readonly onStartCollapse: () => void;
 }
 
+export function triggerDefenderBriefFloorCrush(
+  tracker: DefenderCueTracker,
+  defenderRig: SkeletonRig,
+  idleIdx: number,
+): void {
+  const arch = defenderRig.getArchetypeId();
+  const targetCollapse = arch === 'ColossalPinnacle' ? 0.16 : arch === 'HeavyBrute' ? 0.42 : 0.85;
+  tracker.crush.active = true;
+  tracker.crush.phase = 'crush_down';
+  tracker.crush.elapsedMs = 0;
+  tracker.crush.targetCollapse = targetCollapse;
+  tracker.crush.dustFired = false;
+  defenderRig.setIKOverride(null);
+  defenderRig.setLegOverride(null);
+  const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
+  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, idleIdx), 32);
+}
+
+export function triggerDefenderFinisherPostEffect(
+  cueTracker: DefenderCueTracker,
+  skidTracker: DefenderSkidTracker,
+  defenderRig: SkeletonRig,
+  defenderHomeX: number,
+  lanePreset: LanePreset,
+  defenderWeapon: MeleeWeaponId | null,
+  weaponId: MeleeWeaponId,
+  verdict: MeleeVerdict,
+  isFinalHit: boolean,
+  triggerLethalNow: boolean,
+  idleIdx: number,
+): void {
+  if (verdict !== 'Crit' || !isFinalHit || triggerLethalNow) return;
+  if (weaponId === 'sword') {
+    triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon);
+  } else if (weaponId === 'axe') {
+    triggerDefenderBriefFloorCrush(cueTracker, defenderRig, idleIdx);
+  }
+}
+
+export function stepDefenderBriefFloorCrush(
+  tracker: DefenderCueTracker,
+  defenderRig: SkeletonRig,
+  defenderHomeX: number,
+  defenderWeapon: MeleeWeaponId | null,
+  idleIdx: number,
+  simDtMs: number,
+  onGroundDust: (x: number, count: number, colorHex: string) => void,
+): boolean {
+  const crush = tracker.crush;
+  if (!crush.active) return false;
+  const arch = defenderRig.getArchetypeId();
+  crush.elapsedMs += simDtMs;
+
+  if (crush.phase === 'crush_down') {
+    const u = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_DOWN_MS);
+    defenderRig.setCollapseProgress(crush.targetCollapse * (1 - (1 - u) * (1 - u)));
+    if (u >= 1) {
+      crush.phase = 'grounded_brief';
+      crush.elapsedMs = 0;
+      if (!crush.dustFired) {
+        crush.dustFired = true;
+        onGroundDust(defenderHomeX, 8, '#c6d4e1');
+      }
+    }
+    return true;
+  }
+
+  if (crush.phase === 'grounded_brief') {
+    defenderRig.setCollapseProgress(crush.targetCollapse);
+    if (crush.elapsedMs >= AXE_BRIEF_CRUSH_HOLD_MS) {
+      crush.phase = 'recover';
+      crush.elapsedMs = 0;
+      defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 60);
+    }
+    return true;
+  }
+
+  const ru = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_RECOVER_MS);
+  defenderRig.setCollapseProgress(crush.targetCollapse * (1 - ru));
+  if (ru >= 1) {
+    crush.active = false;
+    crush.phase = 'none';
+    crush.elapsedMs = 0;
+    defenderRig.setCollapseProgress(0);
+    if (defenderWeapon) defenderRig.setCustomPose(evaluateMeleeStancePose(arch, defenderWeapon, idleIdx), 65);
+    else defenderRig.setPose('idle', { blendMs: 65 });
+  }
+  return true;
+}
+
 export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const act = input.liveAction;
   const blocked = input.collapse.active || input.launch.active || input.dodge.active;
@@ -396,7 +536,20 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const onGroundDust = (x: number, count: number, colorHex: string): void =>
     spawnGroundDustFx(input.pools, input.rng, x, FLOOR_Y, count, colorHex);
 
-  if (!cueActive) {
+  const crushActive =
+    !cueActive && !blocked
+      ? stepDefenderBriefFloorCrush(
+          input.cueTracker,
+          input.defenderRig,
+          input.defenderHomeX,
+          input.defenderWeapon,
+          input.idleIdx,
+          input.simDtMs,
+          onGroundDust,
+        )
+      : false;
+
+  if (!cueActive && !crushActive) {
     stepDefenderReactionState(
       {
         rig: input.defenderRig,

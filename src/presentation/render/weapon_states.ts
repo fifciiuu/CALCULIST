@@ -76,6 +76,13 @@ export const SWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
   bladeMinX: 2.3,
 };
 
+export const AXE_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
+  gripMinX: -14,
+  gripMaxX: 0,
+  guardMinX: 0.2,
+  bladeMinX: 11.0,
+};
+
 function scaleAbgrBrightness(abgr: number, factor: number): number {
   const r = Math.min(255, snapPx((abgr & 255) * factor));
   const g = Math.min(255, snapPx(((abgr >>> 8) & 255) * factor));
@@ -284,24 +291,31 @@ export function rasterizeAxeState(
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
-  const tailX = -Math.max(8, Math.min(14, gripLenPx));
-  const headSocketEnd = state === 'overhead_hoist' ? 21.5 : 23;
+  const clampedGrip = Math.max(6, Math.min(14, gripLenPx));
+  const tailX = -clampedGrip;
+  const chokeShift = Math.max(0, Math.min(5.5, clampedGrip - 7.0));
+  const headSocketStart = 15.6 - chokeShift;
+  const headSocketEnd = (state === 'overhead_hoist' ? 21.6 : 23.0) - chokeShift;
+  const isDiag = state === 'diagonal_forehand' || state === 'diagonal_backhand';
+  const bladeScaleY = isDiag ? 0.88 : 1.0;
 
   plotRotRect(c, s, tailX, 0.0, -0.95, 0.95, HAFT_DARK, scale, false);
   plotRotRect(c, s, tailX, 0.0, -0.95, -0.15, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.2, 2.0, -1.35, 1.35, IRON_GUARD, scale);
-  plotRotRect(c, s, 2.0, 15.8, -0.95, 0.95, IRON_DARK, scale, false);
-  plotRotRect(c, s, 2.0, 15.8, -0.95, -0.15, IRON_GUARD, scale, false);
-  plotRotRect(c, s, tailX - 2, tailX + 0.5, -1.3, 1.3, IRON_GUARD, scale);
-  plotRotRect(c, s, 15.5, headSocketEnd, -1.6, 1.6, IRON_DARK, scale);
-  plotRotRect(c, s, headSocketEnd - 0.5, headSocketEnd + 3.2, -0.75, 0.75, STEEL_MID, scale);
-  plotRotRect(c, s, 17.2, 20.4, -4.6, -1.4, IRON_GUARD, scale);
-  plotRotRect(c, s, 17.8, 19.6, -6.0, -4.0, STEEL_LIT, scale);
+  plotRotRect(c, s, tailX - 2.1, tailX + 0.5, -1.35, 1.35, IRON_GUARD, scale);
+  plotRotRect(c, s, tailX - 1.6, tailX - 0.3, -0.85, 0.85, STEEL_MID, scale);
+  plotRotRect(c, s, 0.2, 2.2, -1.4, 1.4, IRON_GUARD, scale);
+  plotRotRect(c, s, 0.6, 1.8, -1.0, 0.2, STEEL_MID, scale);
+  plotRotRect(c, s, 2.2, headSocketStart + 0.4, -0.95, 0.95, IRON_DARK, scale, false);
+  plotRotRect(c, s, 2.2, headSocketStart + 0.4, -0.95, -0.15, IRON_GUARD, scale, false);
+  plotRotRect(c, s, headSocketStart, headSocketEnd, -1.65, 1.65, IRON_DARK, scale);
+  plotRotRect(c, s, headSocketEnd - 0.5, headSocketEnd + 2.6, -0.75, 0.75, STEEL_MID, scale);
+  plotRotRect(c, s, headSocketStart + 1.4, headSocketStart + 4.4, -4.4 * bladeScaleY, -1.4, IRON_GUARD, scale);
+  plotRotRect(c, s, headSocketStart + 2.0, headSocketStart + 3.6, -6.2 * bladeScaleY, -3.8 * bladeScaleY, STEEL_LIT, scale);
 
-  plotRotRect(c, s, 16.2, 22.0, 1.4, 4.8, STEEL_DARK, scale);
-  plotRotRect(c, s, 15.2, 22.4, 3.2, 5.8, STEEL_MID, scale);
-  plotRotRect(c, s, 14.2, 22.8, 4.8, 6.4, STEEL_LIT, scale);
-  plotRotRect(c, s, 13.4, 15.8, 3.6, 6.1, STEEL_LIT, scale);
+  plotRotRect(c, s, headSocketStart + 0.4, headSocketEnd - 0.8, 1.3, 4.6 * bladeScaleY, STEEL_DARK, scale);
+  plotRotRect(c, s, headSocketStart - 0.8, headSocketEnd - 0.4, 3.0 * bladeScaleY, 5.9 * bladeScaleY, STEEL_MID, scale);
+  plotRotRect(c, s, headSocketStart - 2.0, headSocketEnd + 0.1, 4.7 * bladeScaleY, 6.6 * bladeScaleY, STEEL_LIT, scale);
+  plotRotRect(c, s, headSocketStart - 3.2, headSocketStart - 0.6, 3.5 * bladeScaleY, 6.2 * bladeScaleY, STEEL_LIT, scale);
 }
 
 export function rasterizeGreatswordState(

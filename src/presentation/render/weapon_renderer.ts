@@ -21,6 +21,7 @@ import {
 } from './weapon_states.ts';
 
 export {
+  AXE_GRIP_RAIL_BOUNDS,
   BACK_HOLSTER_BRIGHTNESS,
   BACK_HOLSTER_SCALE,
   HAFT_DARK_HEX,

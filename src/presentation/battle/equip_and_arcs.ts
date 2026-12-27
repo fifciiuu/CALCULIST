@@ -311,10 +311,16 @@ export function resolveFinisherGlintAnchor(
     }
     return { x: hand.x + 12 * f, y: hand.y - 5 };
   }
+  if (weaponId === 'axe') {
+    const f = attackerRig.getFacing();
+    const axis = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, f);
+    const tip = getWeaponTipWorld('axe', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'overhead_hoist');
+    return { x: tip.x, y: tip.y };
+  }
   const anchor = weaponId === 'gauntlets' ? sockets.shoulder_r : sockets.hand_main;
   return {
     x: anchor.x + (weaponId === 'gauntlets' ? 2 : weaponId === 'greatsword' ? 0 : 8),
-    y: anchor.y + (weaponId === 'greatsword' || weaponId === 'axe' ? -12 : -2),
+    y: anchor.y + (weaponId === 'greatsword' ? -12 : -2),
   };
 }
 
@@ -380,10 +386,15 @@ export function applyDefenderHitReaction(
     return true;
   }
 
+  const isAxeKneelSetup = weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1;
   const hitWeight = resolveFlinchHitWeight(weaponId, verdict, totalHits, isFinalHit, willBeDead);
-  const tier: 1 | 2 | 3 = hitWeight === 'setup' ? 1 : hitWeight === 'finisher' ? 3 : 2;
-  const durationMs = hitWeight === 'finisher' ? 290 : hitWeight === 'heavy' ? 245 : hitWeight === 'normal' ? 210 : 145;
-  const basePose = evaluateDefenderReactionPose(defArch, tier === 3 ? 'flinch3' : tier === 2 ? 'flinch2' : 'flinch1', idleIdx);
+  const tier: 1 | 2 | 3 = isAxeKneelSetup ? 2 : hitWeight === 'setup' ? 1 : hitWeight === 'finisher' ? 3 : 2;
+  const durationMs = isAxeKneelSetup ? 220 : hitWeight === 'finisher' ? 290 : hitWeight === 'heavy' ? 245 : hitWeight === 'normal' ? 210 : 145;
+  const basePose = evaluateDefenderReactionPose(
+    defArch,
+    isAxeKneelSetup ? 'death_kneel' : tier === 3 ? 'flinch3' : tier === 2 ? 'flinch2' : 'flinch1',
+    idleIdx,
+  );
 
   flinch.tier = tier;
   flinch.hitWeight = hitWeight;

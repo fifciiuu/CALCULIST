@@ -11,6 +11,8 @@ export type SlashArcStyle =
   | 'sword_backhand'
   | 'sword_deep_cleave'
   | 'axe_chop'
+  | 'axe_diag_down'
+  | 'axe_diag_up'
   | 'axe_low_rip'
   | 'axe_cleave'
   | 'greatsword_sweep'

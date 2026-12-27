@@ -32,7 +32,10 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
     if (verdict === 'Crit' && hitIndex >= 2) return 'sword_deep_cleave';
     return 'sword_horiz';
   }
-  if (weaponId === 'axe') return verdict === 'Crit' ? (hitIndex === 0 ? 'axe_low_rip' : 'axe_cleave') : 'axe_chop';
+  if (weaponId === 'axe') {
+    if (verdict === 'Crit') return hitIndex === 0 ? 'axe_diag_down' : hitIndex === 1 ? 'axe_diag_up' : 'axe_cleave';
+    return 'axe_diag_down';
+  }
   if (weaponId === 'greatsword') {
     if (verdict === 'Crit') return hitIndex === 0 ? 'greatsword_rising' : 'greatsword_overhead';
     return 'greatsword_sweep';
@@ -43,6 +46,7 @@ export function resolveSlashStyle(weaponId: MeleeWeaponId, verdict: MeleeVerdict
 
 export function computeHitHeightOffsetY(weaponId: MeleeWeaponId, verdict: MeleeVerdict, hitIndex: number): number {
   if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
+  if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
   if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex < 3) return hitIndex === 1 ? 4 : -9;
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
   return 0;
@@ -278,7 +282,9 @@ export function emitHitFeedbackFx(
         : verdict === 'Crit' && isFinalHit
           ? '#f2c14e'
           : '#dce6f5';
-  const risingBias = (weaponId === 'axe' || weaponId === 'greatsword') && verdict === 'Crit' && hitIndex === 0;
+  const risingBias =
+    (weaponId === 'greatsword' && verdict === 'Crit' && hitIndex === 0) ||
+    (weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1);
   spawnImpactSparksFx(
     pools,
     rng,
@@ -290,7 +296,7 @@ export function emitHitFeedbackFx(
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );
-  if (weaponId === 'sword' && verdict === 'Graze') {
+  if ((weaponId === 'sword' || weaponId === 'axe') && verdict === 'Graze') {
     for (let s = 0; s < 4; s += 1) {
       pools.spawnCombatFx({
         priority: POOL_PRIORITY.NORMAL,
@@ -311,7 +317,23 @@ export function emitHitFeedbackFx(
   if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
     spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, isFinalHit && verdict === 'Crit' ? 16 : 9, '#c6d4e1');
   } else if (weaponId === 'axe' && verdict === 'Crit' && isFinalHit) {
-    spawnGroundDustFx(pools, rng, defenderHomeX - 8, FLOOR_Y, 12, '#c6d4e1');
+    spawnGroundDustFx(pools, rng, defenderHomeX - 6, FLOOR_Y, 14, '#c6d4e1');
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.HIGH,
+      maxLifeMs: 240,
+      layer: 'back',
+      shape: 'ring',
+      x: defenderHomeX,
+      y: FLOOR_Y - 1,
+      vx: 0,
+      vy: 0,
+      sizePx: 14,
+      colorHex: '#c6d4e1',
+      lightColorHex: '#f2c14e',
+      lightRadiusPx: 14,
+      lightIntensity: 0.4,
+      glowBands: 2,
+    });
   }
   spawnDamageFloater(pools, defSockets.hurtbox.centerX, defSockets.head.y - 12, damage, verdict, hitIndex, totalHits, triggerLethalNow);
 }

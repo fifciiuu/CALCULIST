@@ -7,6 +7,7 @@ import {
 } from './clips/clip_contracts.ts';
 import {
   type DualBufferCompositor,
+  FLOOR_Y,
   INK_CONTOUR_HEX,
   hexToAbgr,
   snapPx,
@@ -18,6 +19,9 @@ export type PerspectiveSlashPlane =
   | 'diagonal_down'
   | 'diagonal_up'
   | 'horizontal_z'
+  | 'axe_diag_down'
+  | 'axe_diag_up'
+  | 'axe_vertical_crush'
   | 'graze_skim'
   | 'whiff_z';
 
@@ -70,6 +74,36 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
     bandPx: 11,
     nearSign: 1,
   },
+  axe_diag_down: {
+    plane: 'axe_diag_down',
+    perspectiveTiltRad: 0.56,
+    depthSquash: 0.52,
+    startThetaRad: -2.24,
+    endThetaRad: 1.08,
+    radiusScale: 1.18,
+    bandPx: 10,
+    nearSign: 1,
+  },
+  axe_diag_up: {
+    plane: 'axe_diag_up',
+    perspectiveTiltRad: -0.54,
+    depthSquash: 0.5,
+    startThetaRad: -2.08,
+    endThetaRad: 1.14,
+    radiusScale: 1.16,
+    bandPx: 10,
+    nearSign: 1,
+  },
+  axe_vertical_crush: {
+    plane: 'axe_vertical_crush',
+    perspectiveTiltRad: 1.48,
+    depthSquash: 0.34,
+    startThetaRad: -1.96,
+    endThetaRad: 1.18,
+    radiusScale: 1.04,
+    bandPx: 12,
+    nearSign: 1,
+  },
   graze_skim: {
     plane: 'graze_skim',
     perspectiveTiltRad: 0.36,
@@ -101,6 +135,9 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
     style === 'sword_horiz' ||
     style === 'sword_backhand' ||
     style === 'sword_deep_cleave' ||
+    style === 'axe_diag_down' ||
+    style === 'axe_diag_up' ||
+    style === 'axe_cleave' ||
     style === 'graze_clip' ||
     style === 'whiff_air'
   );
@@ -109,6 +146,9 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
 export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): PerspectiveSlashGeometry {
   if (style === 'sword_backhand') return PERSPECTIVE_SWING_SPECS.diagonal_up;
   if (style === 'sword_deep_cleave') return PERSPECTIVE_SWING_SPECS.horizontal_z;
+  if (style === 'axe_diag_down') return PERSPECTIVE_SWING_SPECS.axe_diag_down;
+  if (style === 'axe_diag_up') return PERSPECTIVE_SWING_SPECS.axe_diag_up;
+  if (style === 'axe_cleave') return PERSPECTIVE_SWING_SPECS.axe_vertical_crush;
   if (style === 'graze_clip') return PERSPECTIVE_SWING_SPECS.graze_skim;
   if (style === 'whiff_air') return PERSPECTIVE_SWING_SPECS.whiff_z;
   return PERSPECTIVE_SWING_SPECS.diagonal_down;
@@ -180,6 +220,7 @@ export function renderPerspectiveSlash(
   const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
   const steps = Math.max(88, Math.ceil(safeRadius * arcSpan * 2.7));
   const leadCut = p * 0.42;
+  const maxFloorY = geom.plane === 'axe_vertical_crush' ? FLOOR_Y + offsetY : Number.POSITIVE_INFINITY;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -210,12 +251,17 @@ export function renderPerspectiveSlash(
       const outEy = sinT * (safeRadius + 1) * geom.depthSquash;
       const outLx = outEx * cTilt - outEy * sTilt;
       const outLy = outEx * sTilt + outEy * cTilt;
-      compositor.putPixel(ox + outLx * facing, oy + outLy, inkAbgr);
+      if (oy + outLy <= maxFloorY) {
+        compositor.putPixel(ox + outLx * facing, oy + outLy, inkAbgr);
+      }
 
       const inR = Math.max(2, safeRadius - sample.thicknessPx);
       const inEx = cosT * inR;
       const inEy = sinT * inR * geom.depthSquash;
-      compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + (inEx * sTilt + inEy * cTilt), inkAbgr);
+      const inLy = inEx * sTilt + inEy * cTilt;
+      if (oy + inLy <= maxFloorY) {
+        compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + inLy, inkAbgr);
+      }
     }
 
     for (let b = 0; b < sample.thicknessPx; b += 1) {
@@ -226,6 +272,7 @@ export function renderPerspectiveSlash(
       const ly = bx * sTilt + by * cTilt;
       const wx = ox + lx * facing;
       const wy = oy + ly;
+      if (wy > maxFloorY) continue;
 
       let col: number;
       if (!isNearEdge) {
@@ -265,7 +312,7 @@ export function renderPerspectiveSlash(
   const glowIntensity = (isWhiff ? 0.16 : isGraze ? 0.34 : tier === 'hero_overdrive' ? 0.58 : 0.34) * fade;
   compositor.drawQuantizedGlow(glowPt.x, glowPt.y, glowRadius, pal.glowHex, glowIntensity, tier === 'hero_overdrive' ? 3 : 2);
 
-  if (tier === 'hero_overdrive' && geom.plane === 'horizontal_z' && fade > 0.35) {
+  if (tier === 'hero_overdrive' && (geom.plane === 'horizontal_z' || geom.plane === 'axe_vertical_crush') && fade > 0.35) {
     const tipPt = samplePerspectiveEllipsePoint(
       ox,
       oy,

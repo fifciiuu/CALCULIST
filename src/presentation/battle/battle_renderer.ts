@@ -7,6 +7,7 @@ import {
   snapPx,
 } from '../render/compositor.ts';
 import {
+  renderAxeFlourishFx,
   renderControlledFinisherGlint,
   renderCrackingWardPane,
   renderSwordFlourishFx,
@@ -30,6 +31,7 @@ import {
   renderSolvedSkeleton,
 } from '../render/skeletons.ts';
 import {
+  computeTwoHandPommelAxis,
   getWeaponTipWorld,
   renderDroppedMeleeWeapon,
   renderEquipGlint,
@@ -182,12 +184,13 @@ function drawCombatFxParticle(
 
 function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
   const hand = fighter.frame.sockets.hand_main;
+  if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
+    return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
+  }
   const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   if (fighter.weaponId === 'sword') {
     return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   }
-  if (fighter.weaponId === 'axe') return localHand - 0.92 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
-  if (fighter.weaponId === 'greatsword') return localHand - 1.12 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   if (fighter.weaponId === 'spear') return -0.04 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
 }
@@ -303,7 +306,7 @@ function emitFighterAdditiveGlow(
   }
 }
 
-function renderAttackerSwordFlourishFx(
+function renderAttackerFlourishFx(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
   elapsedMs: number,
@@ -311,24 +314,23 @@ function renderAttackerSwordFlourishFx(
   ox: number,
   oy: number,
 ): void {
+  const weaponId = fighter.weaponId;
+  if (weaponId !== 'sword' && weaponId !== 'axe') return;
   const hand = fighter.frame.sockets.hand_main;
   const bladeAngle = resolveFighterWeaponAngleRad(fighter);
-  const tip = getWeaponTipWorld('sword', hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
-  renderSwordFlourishFx(
-    compositor,
-    {
-      elapsedMs,
-      durationMs,
-      tipX: tip.x,
-      tipY: tip.y,
-      guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
-      guardY: hand.y + Math.sin(bladeAngle) * 2,
-      facing: fighter.facing,
-      glintHex: '#f2c14e',
-    },
-    ox,
-    oy,
-  );
+  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
+  const fxInput = {
+    elapsedMs,
+    durationMs,
+    tipX: tip.x,
+    tipY: tip.y,
+    guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
+    guardY: hand.y + Math.sin(bladeAngle) * 2,
+    facing: fighter.facing,
+    glintHex: '#f2c14e',
+  };
+  if (weaponId === 'axe') renderAxeFlourishFx(compositor, fxInput, ox, oy);
+  else renderSwordFlourishFx(compositor, fxInput, ox, oy);
 }
 
 export function renderBattleScene(
@@ -450,8 +452,8 @@ export function renderBattleScene(
       compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
-  if (snapshot.victoryFlourishRunning && attacker.weaponId === 'sword') {
-    renderAttackerSwordFlourishFx(
+  if (snapshot.victoryFlourishRunning && (attacker.weaponId === 'sword' || attacker.weaponId === 'axe')) {
+    renderAttackerFlourishFx(
       compositor,
       attacker,
       snapshot.victoryFlourishElapsedMs,
@@ -496,13 +498,15 @@ export function renderBattleScene(
   onLayerDrawn?.('slashArcs');
 
   if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {
-    const defTorso = defender.frame.sockets.torso;
+    const isOverhead = snapshot.activeDefenderCue.kind === 'x_guard_clash';
+    const defAnchor = isOverhead ? defender.frame.sockets.head : defender.frame.sockets.torso;
     renderCrackingWardPane(compositor, {
-      centerX: defTorso.x,
-      centerY: defTorso.y - 2,
+      centerX: defAnchor.x,
+      centerY: isOverhead ? defAnchor.y - 6 : defAnchor.y - 2,
       facing: defender.facing,
       normalizedT: snapshot.activeDefenderCue.normalizedT,
       guardBroken: snapshot.activeDefenderCue.guardBroken,
+      isOverhead,
       offsetX: worldX,
       offsetY: worldY,
     });
