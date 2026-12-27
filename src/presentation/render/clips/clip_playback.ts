@@ -144,6 +144,10 @@ export function applySampledClipToRig(
     weaponId === 'throwing_daggers' && !isNeutralPhase
       ? Math.max(-0.48, Math.min(0.22, aimElevationRad))
       : 0;
+  const orbAimRad =
+    weaponId === 'astral_orb' && !isNeutralPhase
+      ? Math.max(-0.42, Math.min(0.22, aimElevationRad * 0.55))
+      : 0;
   const legPelvisSagY = spec.isFloating
     ? 0
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
@@ -163,7 +167,9 @@ export function applySampledClipToRig(
             ? tomeAimRad
             : weaponId === 'bow'
               ? bowAimRad
-              : daggersAimRad;
+              : weaponId === 'throwing_daggers'
+                ? daggersAimRad
+                : orbAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -185,7 +191,9 @@ export function applySampledClipToRig(
                 ? sample.weaponAngleRad + bowAimRad
                 : weaponId === 'throwing_daggers'
                   ? sample.weaponAngleRad + daggersAimRad
-                  : sample.weaponAngleRad) + overshootRad;
+                  : weaponId === 'astral_orb'
+                    ? sample.weaponAngleRad + orbAimRad
+                    : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 28
@@ -203,7 +211,9 @@ export function applySampledClipToRig(
                   ? 15
                   : weaponId === 'throwing_daggers'
                     ? 11
-                    : getWeaponById(weaponId).reachPx;
+                    : weaponId === 'astral_orb'
+                      ? 10
+                      : getWeaponById(weaponId).reachPx;
 
   const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
   const grip = solveWeaponGripHands({

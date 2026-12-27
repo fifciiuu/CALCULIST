@@ -414,7 +414,8 @@ export function renderBattleScene(
       (attacker.weaponId === 'wand' ||
         attacker.weaponId === 'tome' ||
         attacker.weaponId === 'bow' ||
-        attacker.weaponId === 'throwing_daggers') &&
+        attacker.weaponId === 'throwing_daggers' ||
+        attacker.weaponId === 'astral_orb') &&
       snapshot.activeVerdict === 'Crit' &&
       snapshot.actionRunning;
     renderMeleeWeapon(compositor, {
@@ -443,6 +444,7 @@ export function renderBattleScene(
       tomeGrimoire: snapshot.ranged?.tome?.grimoire ?? null,
       bowState: snapshot.ranged?.bow?.weapon ?? null,
       daggersState: snapshot.ranged?.daggers?.weapon ?? null,
+      astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
     });
     if (deferAttackerFrontArm) {
       const frontOpts = {
@@ -456,7 +458,8 @@ export function renderBattleScene(
         (attacker.weaponOpacity ?? 1) > 0.2 &&
         attacker.weaponId !== 'tome' &&
         attacker.weaponId !== 'bow' &&
-        attacker.weaponId !== 'throwing_daggers'
+        attacker.weaponId !== 'throwing_daggers' &&
+        attacker.weaponId !== 'astral_orb'
       ) {
         renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
       }

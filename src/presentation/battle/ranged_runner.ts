@@ -15,6 +15,10 @@ import {
   getRangedMuzzleWorld, isRangedWeaponId,
 } from '../render/ranged_renderer.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
+import {
+  type AstralOrbRunnerState, buildAstralOrbSceneSnapshot, clearAstralOrbRunnerState, createAstralOrbRunnerState,
+  onAstralOrbImpactGate, spawnAstralOrbBacklashFx, stepAstralOrbRunner,
+} from './astral_orb_runner.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import {
   type BowRunnerState, buildBowSceneSnapshot, clearBowRunnerState, createBowRunnerState,
@@ -49,7 +53,7 @@ export {
 
 interface ActiveArcaneShatter {
   readonly params: DomeRicochetParams; readonly shardCount: 3 | 4; readonly isCritOverdrive: boolean;
-  readonly isTomeRune: boolean; elapsedMs: number; readonly scratch: DomeRicochetSample;
+  readonly isTomeRune: boolean; readonly isAstralOrb: boolean; elapsedMs: number; readonly scratch: DomeRicochetSample;
 }
 interface ActiveCastRecoil {
   active: boolean; elapsedMs: number; returning: boolean; returnElapsedMs: number;
@@ -61,6 +65,7 @@ export interface RangedRunnerState {
   readonly shatters: ActiveArcaneShatter[]; readonly recoil: ActiveCastRecoil;
   readonly wand: WandRunnerState; readonly tome: TomeRunnerState;
   readonly bow: BowRunnerState; readonly daggers: DaggersRunnerState;
+  readonly astralOrb: AstralOrbRunnerState;
 }
 export interface RangedStepContext {
   readonly state: RangedRunnerState; readonly liveAction: LiveActionState | null;
@@ -80,6 +85,7 @@ export function createRangedRunnerState(): RangedRunnerState {
     },
     wand: createWandRunnerState(), tome: createTomeRunnerState(),
     bow: createBowRunnerState(), daggers: createDaggersRunnerState(),
+    astralOrb: createAstralOrbRunnerState(),
   };
 }
 
@@ -90,6 +96,7 @@ export function clearRangedRunnerState(state: RangedRunnerState): void {
   state.recoil.currentOffsetX = 0; state.recoil.peakDistancePx = 0; state.recoil.params = null;
   clearWandRunnerState(state.wand); clearTomeRunnerState(state.tome);
   clearBowRunnerState(state.bow); clearDaggersRunnerState(state.daggers);
+  clearAstralOrbRunnerState(state.astralOrb);
 }
 
 // Aims directly along muzzle -> target hurtbox center (upward for bosses, downward symmetrically for boss->hero)
@@ -144,6 +151,7 @@ export function triggerArcaneDomeShatter(
   if (input.projectileKind === 'dagger' || (input.projectileKind === undefined && state.weaponId === 'throwing_daggers')) {
     return triggerDaggersDomeRicochet(state.daggers, input);
   }
+  const isOrb = state.weaponId === 'astral_orb' && input.projectileKind === undefined;
   const kind: ArcaneShatterProjectileKind =
     input.projectileKind === 'tome_rune' || (input.projectileKind === undefined && state.weaponId === 'tome')
       ? 'tome_rune' : 'wand_bolt';
@@ -154,7 +162,7 @@ export function triggerArcaneDomeShatter(
   });
   state.shatters.push({
     params, shardCount: input.shardCount ?? params.recommendedShardCount,
-    isCritOverdrive: input.isCritOverdrive === true, isTomeRune: kind === 'tome_rune', elapsedMs: 0,
+    isCritOverdrive: input.isCritOverdrive === true, isTomeRune: kind === 'tome_rune', isAstralOrb: isOrb, elapsedMs: 0,
     scratch: {
       x: input.impactX, y: input.impactY, vx: 0, vy: 0, angleRad: 0, alpha: 1,
       bounceTriggered: false, bounceTimeMs: params.bounceTimeMs, bounceEnergy: 0, expired: false,
@@ -167,6 +175,12 @@ export function spawnRangedBacklashFx(
   weaponId: WeaponId, state: RangedRunnerState, pools: RenderPools, rng: SeededRng,
   muzzleX: number, muzzleY: number, attackerRig: SkeletonRig, damage: number,
 ): void {
+  if (weaponId === 'astral_orb') {
+    const ox = state.astralOrb.springInitialized ? state.astralOrb.spring.x : muzzleX;
+    const oy = state.astralOrb.springInitialized ? state.astralOrb.spring.y : muzzleY;
+    spawnAstralOrbBacklashFx(state.astralOrb, pools, rng, ox, oy, attackerRig, damage);
+    return;
+  }
   if (weaponId === 'throwing_daggers') { spawnDaggersBacklashHandJoltFx(pools, rng, attackerRig, damage); return; }
   if (weaponId === 'bow') { spawnBowBacklashForearmSnapFx(state.bow, pools, rng, attackerRig, damage); return; }
   if (weaponId === 'tome') {
@@ -229,6 +243,22 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     if (attackerWeapon === 'throwing_daggers') { state.muzzleX = dm.muzzleX; state.muzzleY = dm.muzzleY; state.aimAngleRad = dm.aimAngleRad; }
   }
 
+  const orbActive =
+    attackerWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
+    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 || state.astralOrb.smokeCurl !== null;
+  if (orbActive) {
+    const om = stepAstralOrbRunner({
+      state: state.astralOrb, liveAction, attackerRig, defenderRig, lanePreset, simDtMs,
+      simTimeMs: ctx.simTimeMs ?? 0, victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1,
+      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, grazeDistanceT: RANGED_GRAZE_DISTANCE_T, pools, rng,
+      onTriggerRecoil: (tier, imp) => triggerRangedCastRecoil(state, 'astral_orb', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', imp),
+    });
+    if (attackerWeapon === 'astral_orb') {
+      state.muzzleX = om.muzzleX; state.muzzleY = om.muzzleY;
+      state.aimAngleRad = computeRangedAimAngle(om.muzzleX, om.muzzleY, defHb.centerX, defHb.centerY, attackerRig.getFacing());
+    }
+  }
+
   stepWandRunner({
     state: state.wand, liveAction, attackerRig, defenderRig, muzzleX: state.muzzleX, muzzleY: state.muzzleY,
     aimAngleRad: state.aimAngleRad, simDtMs, pools, rng,
@@ -284,6 +314,7 @@ export function onRangedImpactGate(input: {
     defenderHomeX: input.defenderHomeX, lanePreset: input.lanePreset, defenderWeapon: input.defenderWeapon,
     skidTracker: input.skidTracker, pools, rng,
   };
+  if (weaponId === 'astral_orb') { onAstralOrbImpactGate({ state: state.astralOrb, ...shared }); return; }
   if (weaponId === 'throwing_daggers') { onDaggersImpactGate(shared); return; }
   if (weaponId === 'bow') { onBowImpactGate({ state: state.bow, ...shared }); return; }
   if (weaponId === 'tome') { onTomeImpactGate({ state: state.tome, ...shared }); return; }
@@ -302,10 +333,13 @@ export function buildRangedSceneSnapshot(
   const daggersHasVisual =
     activeWeapon === 'throwing_daggers' || state.daggers.projectiles.length > 0 ||
     state.daggers.groundBlades.length > 0 || state.daggers.ricochetBlades.length > 0 || state.daggers.acrobaticBlur !== null;
+  const orbHasVisual =
+    activeWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
+    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 || state.astralOrb.smokeCurl !== null;
   const hasVisual =
     state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
     state.wand.targetRings.length > 0 || state.shatters.length > 0 || state.wand.tipSmoke !== null ||
-    tomeHasVisual || bowHasVisual || daggersHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
+    tomeHasVisual || bowHasVisual || daggersHasVisual || orbHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
   if (!activeWeapon || (!isRangedWeaponId(attackerWeapon ?? '') && !hasVisual)) return null;
 
   const wandParts = buildWandVisualParts(state.wand, state.muzzleX, state.muzzleY);
@@ -315,7 +349,12 @@ export function buildRangedSceneSnapshot(
     if (!sh) continue;
     for (let k = 0; k < sh.shardCount; k += 1) {
       const s = sampleArcaneDomeShatterShard(sh.params, k, sh.shardCount, sh.elapsedMs);
-      if (!s.expired) shatterShards.push({ x: s.x, y: s.y, angleRad: s.angleRad, alpha: s.alpha, isCritOverdrive: sh.isCritOverdrive, isTomeRune: sh.isTomeRune });
+      if (!s.expired) {
+        shatterShards.push({
+          x: s.x, y: s.y, angleRad: s.angleRad, alpha: s.alpha,
+          isCritOverdrive: sh.isCritOverdrive, isTomeRune: sh.isTomeRune, isAstralOrb: sh.isAstralOrb,
+        });
+      }
     }
   }
   return {
@@ -326,6 +365,7 @@ export function buildRangedSceneSnapshot(
     tome: tomeHasVisual ? buildTomeSceneSnapshot(state.tome) : null,
     bow: bowHasVisual ? buildBowSceneSnapshot(state.bow) : null,
     daggers: daggersHasVisual ? buildDaggersSceneSnapshot(state.daggers) : null,
+    astralOrb: orbHasVisual ? buildAstralOrbSceneSnapshot(state.astralOrb) : null,
   };
 }
 

@@ -12,6 +12,7 @@ import {
   evaluateMeleeStancePose,
 } from '../melee_poses.ts';
 import type { SkeletonRig } from '../skeletons.ts';
+import { ASTRAL_ORB_BACKLASH_CLIP, ASTRAL_ORB_CLIP_SET } from './astral_orb_clips.ts';
 import { AXE_BACKLASH_CLIP, AXE_CLIP_SET } from './axe_clips.ts';
 import { BOW_BACKLASH_CLIP, BOW_CLIP_SET } from './bow_clips.ts';
 import { DAGGERS_BACKLASH_CLIP, DAGGERS_CLIP_SET } from './daggers_clips.ts';
@@ -199,6 +200,10 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('bow', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('throwing_daggers', {
   ...DAGGERS_CLIP_SET,
   backlash: DAGGERS_BACKLASH_CLIP,
+});
+DEFAULT_WEAPON_CLIP_REGISTRY.register('astral_orb', {
+  ...ASTRAL_ORB_CLIP_SET,
+  backlash: ASTRAL_ORB_BACKLASH_CLIP,
 });
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {

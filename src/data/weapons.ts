@@ -856,16 +856,16 @@ const DAGGERS_BACKLASH: ActionScript = {
 
 const ORB_NORMAL: ActionScript = {
   id: 'astral_orb_normal',
-  windupMs: 145,
+  windupMs: 260,
   dashMs: 0,
-  activeMs: 225,
-  recoveryMs: 145,
+  activeMs: 740,
+  recoveryMs: 500,
   isContinuousRanged: false,
   hits: [
     {
-      t: 175,
-      freezeMs: 45,
-      shakePx: 2,
+      t: 520,
+      freezeMs: 100,
+      shakePx: 3,
       impactFlash: false,
       dmgWeight: 1.0,
       vfxId: 'orb_sphere',
@@ -876,27 +876,36 @@ const ORB_NORMAL: ActionScript = {
 
 const ORB_CRIT: ActionScript = {
   id: 'astral_orb_crit',
-  windupMs: 195,
+  windupMs: 320,
   dashMs: 0,
-  activeMs: 360,
-  recoveryMs: 175,
+  activeMs: 1480,
+  recoveryMs: 990,
   isContinuousRanged: true,
   hits: [
     {
-      t: 110,
-      freezeMs: 35,
-      shakePx: 2,
+      t: 310,
+      freezeMs: 45,
+      shakePx: 3,
       impactFlash: false,
-      dmgWeight: 0.3,
+      dmgWeight: 0.2,
       vfxId: 'orb_sphere',
       sfxId: 'orb_pulse',
     },
     {
-      t: 315,
-      freezeMs: 115,
-      shakePx: 5,
+      t: 480,
+      freezeMs: 45,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.2,
+      vfxId: 'orb_sphere',
+      sfxId: 'orb_pulse',
+    },
+    {
+      t: 880,
+      freezeMs: 220,
+      shakePx: 6,
       impactFlash: true,
-      dmgWeight: 0.7,
+      dmgWeight: 0.6,
       vfxId: 'orb_starburst',
       sfxId: 'orb_detonate',
     },
@@ -905,14 +914,14 @@ const ORB_CRIT: ActionScript = {
 
 const ORB_GRAZE: ActionScript = {
   id: 'astral_orb_graze',
-  windupMs: 135,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 210,
-  recoveryMs: 135,
+  activeMs: 580,
+  recoveryMs: 420,
   isContinuousRanged: false,
   hits: [
     {
-      t: 180,
+      t: 440,
       freezeMs: 0,
       shakePx: 1,
       impactFlash: false,
@@ -925,10 +934,10 @@ const ORB_GRAZE: ActionScript = {
 
 const ORB_WHIFF: ActionScript = {
   id: 'astral_orb_whiff',
-  windupMs: 130,
+  windupMs: 220,
   dashMs: 0,
-  activeMs: 120,
-  recoveryMs: 135,
+  activeMs: 480,
+  recoveryMs: 380,
   isContinuousRanged: false,
   hits: [],
 };

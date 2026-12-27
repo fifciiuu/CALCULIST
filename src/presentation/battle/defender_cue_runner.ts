@@ -40,12 +40,16 @@ import {
   AXE_BRIEF_CRUSH_RECOVER_MS,
   type BriefFloorCrushTracker,
   type FloorSlamPancakeTracker,
+  type GravityKneeBuckleTracker,
   createBriefFloorCrushTracker,
   createFloorSlamPancakeTracker,
+  createGravityKneeBuckleTracker,
   stepDefenderBriefFloorCrush,
   stepDefenderFloorSlamPancake,
+  stepDefenderGravityKneeBuckle,
   triggerDefenderBriefFloorCrush,
   triggerDefenderFloorSlamPancake,
+  triggerDefenderGravityKneeBuckle,
 } from './defender_knockdown.ts';
 import {
   DODGE_GLIDE_RETURN_MS,
@@ -79,6 +83,7 @@ export interface DefenderCueTracker {
   visual: DefenderCueVisualState | null;
   readonly crush: BriefFloorCrushTracker;
   readonly pancake: FloorSlamPancakeTracker;
+  readonly kneeBuckle: GravityKneeBuckleTracker;
   readonly sampleScratch: DefenderCueSample;
 }
 
@@ -105,6 +110,7 @@ export function createDefenderCueTracker(): DefenderCueTracker {
     visual: null,
     crush: createBriefFloorCrushTracker(),
     pancake: createFloorSlamPancakeTracker(),
+    kneeBuckle: createGravityKneeBuckleTracker(),
     sampleScratch: sampleDefenderCue(
       { tMs: 0, durationMs: 120, kind: 'desperate_guard_break' },
       -1,
@@ -243,13 +249,14 @@ function buildCuePose(
     cue.kind === 'desperate_guard_break' && cue.targetSocket === 'overhead' && sample.guardBroken;
   const breakDrop = isHighShellBodyBreak && !isFloating ? 3.0 : 0;
 
+  const isShieldEyes = cue.kind === 'shield_eyes_brace';
   return {
     ...basePose,
     rootOffsetX: localX,
     pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + sample.kneeSinkPx,
     hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
     torsoLeanRad: isHighShellBodyBreak ? 0.34 : sample.torsoPitchRad,
-    headNodRad: isHighShellBodyBreak ? 0.24 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
+    headNodRad: isHighShellBodyBreak ? 0.24 : isShieldEyes ? -0.16 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
     backShoulderRad: backSh,
@@ -519,6 +526,8 @@ export function triggerDefenderFinisherPostEffect(
     triggerDefenderBriefFloorCrush(cueTracker.crush, defenderRig, idleIdx);
   } else if (weaponId === 'greatsword') {
     triggerDefenderFloorSlamPancake(cueTracker.pancake, defenderRig, idleIdx);
+  } else if (weaponId === 'astral_orb') {
+    triggerDefenderGravityKneeBuckle(cueTracker.kneeBuckle, defenderRig, idleIdx);
   }
 }
 
@@ -576,17 +585,17 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const crushActive =
     !cueActive && !blocked && !pancakeActive
       ? stepDefenderBriefFloorCrush(
-          input.cueTracker.crush,
-          input.defenderRig,
-          input.defenderHomeX,
-          meleeDefWep,
-          input.idleIdx,
-          input.simDtMs,
-          onGroundDust,
+          input.cueTracker.crush, input.defenderRig, input.defenderHomeX, meleeDefWep, input.idleIdx, input.simDtMs, onGroundDust,
+        )
+      : false;
+  const buckleActive =
+    !cueActive && !blocked && !pancakeActive && !crushActive
+      ? stepDefenderGravityKneeBuckle(
+          input.cueTracker.kneeBuckle, input.defenderRig, input.defenderHomeX, meleeDefWep, input.idleIdx, input.simDtMs, onGroundDust,
         )
       : false;
 
-  if ((!cueActive || input.launch.active) && !pancakeActive && !crushActive) {
+  if ((!cueActive || input.launch.active) && !pancakeActive && !crushActive && !buckleActive) {
     stepDefenderReactionState(
       {
         rig: input.defenderRig,

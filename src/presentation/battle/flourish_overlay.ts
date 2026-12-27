@@ -5,6 +5,7 @@ import {
   renderSpearFlourishFx,
   renderSwordFlourishFx,
 } from '../render/flourish_fx.ts';
+import { renderAstralOrbFlourishFx } from '../render/astral_orb_fx.ts';
 import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
@@ -87,6 +88,24 @@ export function renderAttackerFlourishFx(
         bladeAnchorY,
         facing: fighter.facing,
         glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
+
+  if (weaponId === 'astral_orb') {
+    const orb = snapshot.ranged?.astralOrb?.orb;
+    const hand = fighter.frame.sockets.hand_main;
+    renderAstralOrbFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        centerX: orb ? orb.x : hand.x + 2.5 * fighter.facing,
+        centerY: orb ? orb.y : hand.y - 6.5,
+        facing: fighter.facing,
       },
       ox,
       oy,

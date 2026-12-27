@@ -9,6 +9,7 @@ import {
   isRangedWeaponId,
   renderRangedWeapon,
 } from './ranged_renderer.ts';
+import type { AstralOrbWeaponVisual } from './astral_orb_fx.ts';
 import type { BowWeaponVisual } from './bow_fx.ts';
 import type { DaggersWeaponVisual } from './daggers_fx.ts';
 import type { TomeGrimoireVisual } from './tome_fx.ts';
@@ -139,6 +140,7 @@ export interface MeleeWeaponRenderOptions {
   readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
   readonly bowState?: BowWeaponVisual | null | undefined;
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
+  readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -291,6 +293,7 @@ export function renderMeleeWeapon(
       tomeGrimoire: options.tomeGrimoire,
       bowState: options.bowState,
       daggersState: options.daggersState,
+      astralOrbState: options.astralOrbState,
     });
     return;
   }

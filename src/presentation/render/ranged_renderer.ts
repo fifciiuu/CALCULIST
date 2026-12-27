@@ -4,6 +4,13 @@ import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } fr
 import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import {
+  ASTRAL_ORB_BASE_PALETTE,
+  type AstralOrbSceneSnapshot,
+  type AstralOrbWeaponVisual,
+  renderAstralOrbBattleLayer,
+  renderAstralOrbWeapon,
+} from './astral_orb_fx.ts';
+import {
   type BowSceneSnapshot,
   type BowWeaponVisual,
   renderBowBattleLayer,
@@ -76,6 +83,7 @@ export interface RangedShatterShardVisual {
   readonly x: number; readonly y: number; readonly angleRad: number;
   readonly alpha: number; readonly isCritOverdrive: boolean;
   readonly isTomeRune?: boolean | undefined;
+  readonly isAstralOrb?: boolean | undefined;
 }
 export interface RangedTipSmokeVisual {
   readonly x: number; readonly y: number; readonly progress: number;
@@ -93,6 +101,7 @@ export interface RangedSceneSnapshot {
   readonly tome?: TomeSceneSnapshot | null | undefined;
   readonly bow?: BowSceneSnapshot | null | undefined;
   readonly daggers?: DaggersSceneSnapshot | null | undefined;
+  readonly astralOrb?: AstralOrbSceneSnapshot | null | undefined;
 }
 export interface RangedWeaponRenderOptions {
   readonly weaponId: RangedWeaponId; readonly sockets: SkeletonSockets;
@@ -109,6 +118,7 @@ export interface RangedWeaponRenderOptions {
   readonly tomeGrimoire?: TomeGrimoireVisual | null | undefined;
   readonly bowState?: BowWeaponVisual | null | undefined;
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
+  readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
 }
 export interface WandFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -176,6 +186,17 @@ export function rasterizeWandState(
 }
 
 export function renderRangedWeapon(compositor: DualBufferCompositor, options: RangedWeaponRenderOptions): void {
+  if (options.weaponId === 'astral_orb') {
+    renderAstralOrbWeapon(compositor, {
+      sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
+      orbState: options.astralOrbState, customOriginX: options.customOriginX, customOriginY: options.customOriginY,
+      offsetX: options.offsetX, offsetY: options.offsetY, hitFlashHex: options.hitFlashHex,
+      ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha, opacity: options.opacity,
+      glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+    });
+    return;
+  }
   if (options.weaponId === 'throwing_daggers') {
     renderDaggersWeapon(compositor, {
       sockets: options.sockets, facing: options.facing, biomeRimHex: options.biomeRimHex, slot: options.slot,
@@ -412,9 +433,31 @@ export function renderRangedShatterShard(
   if (alpha <= 0.04) return;
   const sx = snapPx(shard.x + ox); const sy = snapPx(shard.y + oy);
   const pal = resolveSlashPalette(profile, shard.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const col = hexToAbgr(shard.isCritOverdrive ? pal.rimHex : shard.isTomeRune ? TOME_BASE_PALETTE.sigilCoreHex : WAND_BASE_PALETTE.coreHex);
-  const core = hexToAbgr(shard.isCritOverdrive ? '#ffffff' : shard.isTomeRune ? TOME_BASE_PALETTE.sigilGoldHex : WAND_BASE_PALETTE.hotCoreHex);
-  const glow = shard.isCritOverdrive ? pal.glowHex : shard.isTomeRune ? TOME_BASE_PALETTE.sigilGlowHex : WAND_BASE_PALETTE.glowHex;
+  const col = hexToAbgr(
+    shard.isCritOverdrive
+      ? pal.rimHex
+      : shard.isAstralOrb
+        ? ASTRAL_ORB_BASE_PALETTE.coreHex
+        : shard.isTomeRune
+          ? TOME_BASE_PALETTE.sigilCoreHex
+          : WAND_BASE_PALETTE.coreHex,
+  );
+  const core = hexToAbgr(
+    shard.isCritOverdrive
+      ? '#ffffff'
+      : shard.isAstralOrb
+        ? ASTRAL_ORB_BASE_PALETTE.hotHex
+        : shard.isTomeRune
+          ? TOME_BASE_PALETTE.sigilGoldHex
+          : WAND_BASE_PALETTE.hotCoreHex,
+  );
+  const glow = shard.isCritOverdrive
+    ? pal.glowHex
+    : shard.isAstralOrb
+      ? ASTRAL_ORB_BASE_PALETTE.glowHex
+      : shard.isTomeRune
+        ? TOME_BASE_PALETTE.sigilGlowHex
+        : WAND_BASE_PALETTE.glowHex;
   const dx = Math.cos(shard.angleRad) * (shard.isTomeRune ? 2.5 : 2); const dy = Math.sin(shard.angleRad) * (shard.isTomeRune ? 2.5 : 2);
   compositor.blendPixel(sx, sy + 1, hexToAbgr(INK_CONTOUR_HEX), alpha);
   compositor.drawLineAlpha(sx - dx, sy - dy, sx + dx, sy + dy, col, alpha);
@@ -451,6 +494,7 @@ export function renderRangedBattleLayer(
   if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile);
   if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile);
   if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
+  if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);
