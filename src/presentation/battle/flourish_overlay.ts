@@ -18,6 +18,7 @@ import { renderTomeFlourishFx } from '../render/tome_fx.ts';
 import {
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getAxeBladeEdgeWorld,
   getSpearButtWorld,
   getWeaponTipWorld,
 } from '../render/weapon_renderer.ts';
@@ -28,7 +29,7 @@ export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): numbe
   if (fighter.weaponId && isRangedWeaponId(fighter.weaponId)) {
     return fighter.swingAngleOffsetRad;
   }
-  if (fighter.weaponId === 'axe' || fighter.weaponId === 'greatsword') {
+  if (fighter.weaponId === 'greatsword') {
     return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
   }
   if (fighter.weaponId === 'spear') {
@@ -37,6 +38,9 @@ export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): numbe
   const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   if (fighter.weaponId === 'sword') {
     return localHand - 0.55 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
+  }
+  if (fighter.weaponId === 'axe') {
+    return localHand - 0.92 + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
   }
   return localHand + fighter.aimElevationRad + fighter.swingAngleOffsetRad;
 }
@@ -219,18 +223,42 @@ export function renderAttackerFlourishFx(
   const bladeAngle = pinnedSword ? pinnedSword.angleRad : resolveFighterWeaponAngleRad(fighter);
   const originX = pinnedSword ? pinnedSword.worldX : hand.x;
   const originY = pinnedSword ? pinnedSword.worldY : hand.y;
+  if (weaponId === 'axe') {
+    const blade = getAxeBladeEdgeWorld(originX, originY, bladeAngle, fighter.facing, fighter.perspectiveState);
+    renderAxeFlourishFx(
+      compositor,
+      {
+        elapsedMs,
+        durationMs,
+        tipX: blade.tipX,
+        tipY: blade.tipY,
+        guardX: originX + Math.cos(bladeAngle) * 2 * fighter.facing,
+        guardY: originY + Math.sin(bladeAngle) * 2,
+        edgeX: blade.edgeX,
+        edgeY: blade.edgeY,
+        facing: fighter.facing,
+        glintHex: '#f2c14e',
+      },
+      ox,
+      oy,
+    );
+    return true;
+  }
   const rawTip = getWeaponTipWorld(weaponId, originX, originY, bladeAngle, fighter.facing, fighter.perspectiveState);
-  const fxInput = {
-    elapsedMs,
-    durationMs,
-    tipX: rawTip.x,
-    tipY: pinnedSword ? Math.min(FLOOR_Y, rawTip.y) : rawTip.y,
-    guardX: originX + Math.cos(bladeAngle) * 2 * fighter.facing,
-    guardY: originY + Math.sin(bladeAngle) * 2,
-    facing: fighter.facing,
-    glintHex: '#f2c14e',
-  };
-  if (weaponId === 'axe') renderAxeFlourishFx(compositor, fxInput, ox, oy);
-  else renderSwordFlourishFx(compositor, fxInput, ox, oy);
+  renderSwordFlourishFx(
+    compositor,
+    {
+      elapsedMs,
+      durationMs,
+      tipX: rawTip.x,
+      tipY: pinnedSword ? Math.min(FLOOR_Y, rawTip.y) : rawTip.y,
+      guardX: originX + Math.cos(bladeAngle) * 2 * fighter.facing,
+      guardY: originY + Math.sin(bladeAngle) * 2,
+      facing: fighter.facing,
+      glintHex: '#f2c14e',
+    },
+    ox,
+    oy,
+  );
   return true;
 }

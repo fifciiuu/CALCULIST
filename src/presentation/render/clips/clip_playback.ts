@@ -98,7 +98,12 @@ export function applySampledClipToRig(
           backShoulderRad: Math.max(0.22, Math.min(1.15, 0.32 - sample.torsoLeanRad * 0.7)),
           backElbowFlexRad: Math.max(0.95, Math.min(1.85, 1.38 + sample.torsoLeanRad * 0.55)),
         }
-      : {};
+      : weaponId === 'axe' && sample.gripOffDist === null
+        ? {
+            backShoulderRad: Math.max(0.2, Math.min(0.85, 0.28 + sample.torsoLeanRad * 0.45)),
+            backElbowFlexRad: Math.max(0.32, Math.min(0.95, 0.48 + sample.torsoLeanRad * 0.4)),
+          }
+        : {};
   rig.setIKOverride(null);
   rig.setCustomPose(
     {
@@ -122,6 +127,10 @@ export function applySampledClipToRig(
   const swordAimRad =
     weaponId === 'sword' && !isNeutralPhase && sample.phase !== 'dashCarry'
       ? Math.max(-0.24, Math.min(0.12, aimElevationRad))
+      : 0;
+  const axeAimRad =
+    weaponId === 'axe' && !isNeutralPhase && sample.phase !== 'dashCarry'
+      ? Math.max(-0.22, Math.min(0.1, aimElevationRad * 0.65))
       : 0;
   const spearAimRad =
     weaponId === 'spear' && !isNeutralPhase
@@ -162,19 +171,21 @@ export function applySampledClipToRig(
   const shoulderAimRad =
     weaponId === 'sword'
       ? swordAimRad
-      : weaponId === 'spear'
-        ? spearAimRad
-        : weaponId === 'gauntlets'
-          ? gauntletAimRad
-          : weaponId === 'wand'
-            ? wandAimRad
-            : weaponId === 'tome'
-              ? tomeAimRad
-              : weaponId === 'bow'
-                ? bowAimRad
-                : weaponId === 'throwing_daggers'
-                  ? daggersAimRad
-                  : orbAimRad;
+      : weaponId === 'axe'
+        ? axeAimRad
+        : weaponId === 'spear'
+          ? spearAimRad
+          : weaponId === 'gauntlets'
+            ? gauntletAimRad
+            : weaponId === 'wand'
+              ? wandAimRad
+              : weaponId === 'tome'
+                ? tomeAimRad
+                : weaponId === 'bow'
+                  ? bowAimRad
+                  : weaponId === 'throwing_daggers'
+                    ? daggersAimRad
+                    : orbAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -184,26 +195,28 @@ export function applySampledClipToRig(
   const targetBladeAngle =
     (weaponId === 'sword'
       ? sample.weaponAngleRad + swordAimRad
-      : weaponId === 'spear'
-        ? sample.weaponAngleRad + spearAimRad
-        : weaponId === 'gauntlets'
-          ? sample.weaponAngleRad + gauntletAimRad
-          : weaponId === 'wand'
-            ? sample.weaponAngleRad + wandAimRad
-            : weaponId === 'tome'
-              ? sample.weaponAngleRad + tomeAimRad
-              : weaponId === 'bow'
-                ? sample.weaponAngleRad + bowAimRad
-                : weaponId === 'throwing_daggers'
-                  ? sample.weaponAngleRad + daggersAimRad
-                  : weaponId === 'astral_orb'
-                    ? sample.weaponAngleRad + orbAimRad
-                    : sample.weaponAngleRad) + overshootRad;
+      : weaponId === 'axe'
+        ? sample.weaponAngleRad + axeAimRad
+        : weaponId === 'spear'
+          ? sample.weaponAngleRad + spearAimRad
+          : weaponId === 'gauntlets'
+            ? sample.weaponAngleRad + gauntletAimRad
+            : weaponId === 'wand'
+              ? sample.weaponAngleRad + wandAimRad
+              : weaponId === 'tome'
+                ? sample.weaponAngleRad + tomeAimRad
+                : weaponId === 'bow'
+                  ? sample.weaponAngleRad + bowAimRad
+                  : weaponId === 'throwing_daggers'
+                    ? sample.weaponAngleRad + daggersAimRad
+                    : weaponId === 'astral_orb'
+                      ? sample.weaponAngleRad + orbAimRad
+                      : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 25.5
       : weaponId === 'axe'
-        ? 25
+        ? 21.5
         : weaponId === 'greatsword'
           ? 38
           : weaponId === 'gauntlets'
@@ -316,10 +329,11 @@ export function applySampledClipToRig(
   });
 
   let resolvedAngleRad = grip.weaponAngleRad;
-  if (weaponId === 'sword') {
+  if (weaponId === 'sword' || weaponId === 'axe') {
+    const baseOffset = weaponId === 'sword' ? 0.55 : 0.92;
     const solvedHand = rig.getSockets().hand_main;
     const localHandAngle = facing === 1 ? solvedHand.angleRad : Math.PI - solvedHand.angleRad;
-    resolvedAngleRad = grip.weaponAngleRad - (localHandAngle - 0.55) - aimElevationRad;
+    resolvedAngleRad = grip.weaponAngleRad - (localHandAngle - baseOffset) - aimElevationRad;
   }
 
   return {

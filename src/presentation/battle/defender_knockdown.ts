@@ -51,6 +51,7 @@ export interface BriefFloorCrushTracker {
   targetCollapse: number;
   dustFired: boolean;
   riseDustFired: boolean;
+  lethal: boolean;
   startPose: JointPose | null;
 }
 
@@ -74,6 +75,7 @@ export function createBriefFloorCrushTracker(): BriefFloorCrushTracker {
     targetCollapse: 0,
     dustFired: false,
     riseDustFired: false,
+    lethal: false,
     startPose: null,
   };
 }
@@ -103,20 +105,22 @@ export function triggerDefenderBriefFloorCrush(
   crush: BriefFloorCrushTracker,
   defenderRig: SkeletonRig,
   idleIdx: number,
+  lethal = false,
 ): void {
   const arch = defenderRig.getArchetypeId();
-  const targetCollapse = arch === 'ColossalPinnacle' ? 0.16 : arch === 'HeavyBrute' ? 0.42 : 0.85;
+  const targetCollapse = lethal ? 1 : arch === 'ColossalPinnacle' ? 0.16 : arch === 'HeavyBrute' ? 0.42 : 0.85;
   crush.active = true;
   crush.phase = 'crush_down';
   crush.elapsedMs = 0;
   crush.targetCollapse = targetCollapse;
   crush.dustFired = false;
   crush.riseDustFired = false;
+  crush.lethal = lethal;
   crush.startPose = defenderRig.getSolvedFrame().pose;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
-  const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
-  defenderRig.setCustomPose(lerpJointPoseRaw(crush.startPose, evaluateDefenderReactionPose(arch, poseKind, idleIdx), 0.12, arch), 0);
+  const poseKind = lethal ? 'death_flat' : arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
+  defenderRig.setCustomPose(lerpJointPoseRaw(crush.startPose, evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx), 0.12, arch), 0);
 }
 
 export function stepDefenderBriefFloorCrush(
@@ -127,25 +131,35 @@ export function stepDefenderBriefFloorCrush(
   idleIdx: number,
   simDtMs: number,
   onGroundDust: (x: number, count: number, colorHex: string) => void,
+  onStartCollapse?: (groundedFlat?: boolean) => void,
 ): boolean {
   if (!crush.active) return false;
   const arch = defenderRig.getArchetypeId();
-  const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
+  const poseKind = crush.lethal ? 'death_flat' : arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
   crush.elapsedMs += simDtMs;
 
   if (crush.phase === 'crush_down') {
     const u = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_DOWN_MS);
-    const s = smoothstep01(u);
-    const downPose = evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+    const s = crush.lethal ? 1 - (1 - u) * (1 - u) : smoothstep01(u);
+    const downPose = evaluateDefenderReactionPose(arch, poseKind, crush.lethal ? 0 : idleIdx);
     defenderRig.setCollapseProgress(crush.targetCollapse * s);
     defenderRig.setCustomPose(lerpJointPoseRaw(crush.startPose ?? downPose, downPose, s, arch), 0);
     if (u >= 1) {
-      crush.phase = 'grounded_brief';
-      crush.elapsedMs = 0;
       if (!crush.dustFired) {
         crush.dustFired = true;
         onGroundDust(defenderHomeX, 8, '#c6d4e1');
       }
+      if (crush.lethal) {
+        crush.active = false;
+        crush.phase = 'none';
+        crush.elapsedMs = 0;
+        crush.startPose = null;
+        defenderRig.setCollapseProgress(1);
+        onStartCollapse?.(true);
+        return true;
+      }
+      crush.phase = 'grounded_brief';
+      crush.elapsedMs = 0;
     }
     return true;
   }

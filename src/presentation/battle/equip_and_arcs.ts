@@ -24,6 +24,7 @@ import {
   computeGrazeDashX,
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getAxeBladeEdgeWorld,
   getRangedMuzzleWorld,
   getWeaponTipWorld,
   isRangedWeaponId,
@@ -320,6 +321,8 @@ export function findSpearRecoilHitIndex(
 export function resolveFinisherGlintAnchor(
   attackerRig: SkeletonRig,
   weaponId: WeaponId,
+  swingAngleRad = 0,
+  aimRad = 0,
 ): { readonly x: number; readonly y: number } {
   const sockets = attackerRig.getSockets();
   if (isRangedWeaponId(weaponId)) {
@@ -336,7 +339,15 @@ export function resolveFinisherGlintAnchor(
     }
     return { x: hand.x + 12 * f, y: hand.y - 5 };
   }
-  if (weaponId === 'axe' || weaponId === 'greatsword') {
+  if (weaponId === 'axe') {
+    const f = attackerRig.getFacing();
+    const hand = sockets.hand_main;
+    const localHand = f === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+    const ang = localHand - 0.92 + aimRad + swingAngleRad;
+    const blade = getAxeBladeEdgeWorld(hand.x, hand.y, ang, f, 'overhead_hoist');
+    return { x: blade.edgeX, y: blade.edgeY };
+  }
+  if (weaponId === 'greatsword') {
     const f = attackerRig.getFacing();
     const axis = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, f);
     const tip = getWeaponTipWorld(weaponId, sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'overhead_hoist');
@@ -408,7 +419,7 @@ export function applyDefenderHitReaction(
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
-  if (weaponId === 'greatsword' && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
+  if ((weaponId === 'greatsword' || weaponId === 'axe') && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
@@ -486,6 +497,10 @@ export function resolveActionDashX(
     const shortfallPx = 14 + extraMargin;
     return Math.max(attackerHomeX + 10, Math.min(fullDashX - 12, fullDashX - shortfallPx));
   }
+  if (weaponId === 'axe' && targetBodyHalfW !== undefined && targetBodyHalfW >= 14) {
+    const bossClearancePx = targetBodyHalfW >= 16 ? 1 : 2;
+    return Math.max(attackerHomeX + 12, fullDashX - bossClearancePx);
+  }
   return fullDashX;
 }
 
@@ -506,13 +521,16 @@ export function recordAttackerWeaponTip(
     trail.push(tip.x, tip.y, hand.x, hand.y, active);
     return;
   }
-  let angleRad = hand.angleRad + aimRad + swingAngleRad;
-  if (weaponId === 'greatsword' || weaponId === 'axe') {
+  const localHand = facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+  let angleRad = localHand + aimRad + swingAngleRad;
+  if (weaponId === 'greatsword') {
     angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'spear') {
     angleRad = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'sword') {
-    angleRad = hand.angleRad - 0.55 + aimRad + swingAngleRad;
+    angleRad = localHand - 0.55 + aimRad + swingAngleRad;
+  } else if (weaponId === 'axe') {
+    angleRad = localHand - 0.92 + aimRad + swingAngleRad;
   }
   const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, facing, perspective);
   trail.push(tip.x, tip.y, hand.x, hand.y, active);

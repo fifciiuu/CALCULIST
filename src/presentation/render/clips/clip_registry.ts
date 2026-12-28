@@ -264,8 +264,9 @@ export function applyWeaponActionClipPlayback(
   whipLagScale = 1,
   overshootScale = 1,
   outViolations?: AnatomyViolation[],
+  clipOverride?: WeaponAnimClip | null,
 ): ClipPlaybackResult {
-  const clip = slot !== null ? registry.getClip(weaponId, slot) : null;
+  const clip = clipOverride !== undefined ? clipOverride : slot !== null ? registry.getClip(weaponId, slot) : null;
   if (!clip) {
     return {
       usedClip: false,
@@ -282,7 +283,7 @@ export function applyWeaponActionClipPlayback(
   const activeWhipLagMs = Math.max(0, elapsedMs - laggedMs);
   const laggedSample = activeWhipLagMs > 0.01 ? sampleAnimClip(clip, laggedMs) : baseSample;
   const rawLagDelta = laggedSample.weaponAngleRad - baseSample.weaponAngleRad;
-  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : Math.PI;
+  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : weaponId === 'axe' ? 0.24 : Math.PI;
   const clampedLagDelta =
     rawLagDelta < -maxSafeLagRad ? -maxSafeLagRad : rawLagDelta > maxSafeLagRad ? maxSafeLagRad : rawLagDelta;
   const finalSample =
@@ -358,6 +359,7 @@ export interface AttackerPhaseDispatchInput {
   readonly weaponId: WeaponId;
   readonly verdict: ClipVerdictKind;
   readonly clipSlot: WeaponClipRegistrySlot | null;
+  readonly clipOverride?: WeaponAnimClip | null | undefined;
   readonly elapsedMs: number;
   readonly phase: MeleePosePhase;
   readonly hitIndex: number;
@@ -381,7 +383,8 @@ export function dispatchAttackerPhasePlayback(
 ): AttackerPhaseDispatchOutput {
   const reg = input.registry ?? DEFAULT_WEAPON_CLIP_REGISTRY;
   const key = `${input.phase}:${input.hitIndex}`;
-  if (input.clipSlot !== null && reg.hasClip(input.weaponId, input.clipSlot)) {
+  const hasOverride = input.clipOverride !== undefined && input.clipOverride !== null;
+  if (hasOverride || (input.clipSlot !== null && reg.hasClip(input.weaponId, input.clipSlot))) {
     const res = applyWeaponActionClipPlayback(
       input.rig,
       input.weaponId,
@@ -394,6 +397,7 @@ export function dispatchAttackerPhasePlayback(
       input.whipLagScale ?? 1,
       input.overshootScale ?? 1,
       input.outViolations,
+      input.clipOverride,
     );
     return { ...res, nextPoseKey: key };
   }

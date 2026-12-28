@@ -80,10 +80,10 @@ export const SWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
 };
 
 export const AXE_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
-  gripMinX: -14,
+  gripMinX: -7.5,
   gripMaxX: 0,
-  guardMinX: 0.2,
-  bladeMinX: 11.0,
+  guardMinX: 1.0,
+  bladeMinX: 10.6,
 };
 
 export const GREATSWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
@@ -376,36 +376,71 @@ export function rasterizeSwordState(
 export function rasterizeAxeState(
   angleRad: number,
   state: WeaponPerspectiveState,
-  gripLenPx = 11,
+  _gripLenPx = 8,
   scale = 1,
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
-  const clampedGrip = Math.max(6, Math.min(14, gripLenPx));
-  const tailX = -clampedGrip;
-  const chokeShift = Math.max(0, Math.min(5.5, clampedGrip - 7.0));
-  const headSocketStart = 15.6 - chokeShift;
-  const headSocketEnd = (state === 'overhead_hoist' ? 21.6 : 23.0) - chokeShift;
   const isDiag = state === 'diagonal_forehand' || state === 'diagonal_backhand';
-  const bladeScaleY = isDiag ? 0.88 : 1.0;
+  const sy = isDiag ? 0.92 : 1.0;
 
-  plotRotRect(c, s, tailX, 0.0, -0.95, 0.95, HAFT_DARK, scale, false);
-  plotRotRect(c, s, tailX, 0.0, -0.95, -0.15, HAFT_LIT, scale, false);
-  plotRotRect(c, s, tailX - 2.1, tailX + 0.5, -1.35, 1.35, IRON_GUARD, scale);
-  plotRotRect(c, s, tailX - 1.6, tailX - 0.3, -0.85, 0.85, STEEL_MID, scale);
-  plotRotRect(c, s, 0.2, 2.2, -1.4, 1.4, IRON_GUARD, scale);
-  plotRotRect(c, s, 0.6, 1.8, -1.0, 0.2, STEEL_MID, scale);
-  plotRotRect(c, s, 2.2, headSocketStart + 0.4, -0.95, 0.95, IRON_DARK, scale, false);
-  plotRotRect(c, s, 2.2, headSocketStart + 0.4, -0.95, -0.15, IRON_GUARD, scale, false);
-  plotRotRect(c, s, headSocketStart, headSocketEnd, -1.65, 1.65, IRON_DARK, scale);
-  plotRotRect(c, s, headSocketEnd - 0.5, headSocketEnd + 2.6, -0.75, 0.75, STEEL_MID, scale);
-  plotRotRect(c, s, headSocketStart + 1.4, headSocketStart + 4.4, -4.4 * bladeScaleY, -1.4, IRON_GUARD, scale);
-  plotRotRect(c, s, headSocketStart + 2.0, headSocketStart + 3.6, -6.2 * bladeScaleY, -3.8 * bladeScaleY, STEEL_LIT, scale);
+  plotRotRect(c, s, -8.2, -6.4, -1.3, 1.3, IRON_GUARD, scale);
+  plotRotRect(c, s, -7.7, -6.7, -0.8, 0.8, STEEL_MID, scale);
+  plotRotRect(c, s, -6.6, 0.0, -0.82, 0.82, HAFT_DARK, scale, false);
+  plotRotRect(c, s, -6.3, -0.2, -0.82, -0.14, HAFT_LIT, scale, false);
+  plotRotRect(c, s, -3.5, -2.9, -0.92, 0.92, IRON_GUARD, scale, false);
 
-  plotRotRect(c, s, headSocketStart + 0.4, headSocketEnd - 0.8, 1.3, 4.6 * bladeScaleY, STEEL_DARK, scale);
-  plotRotRect(c, s, headSocketStart - 0.8, headSocketEnd - 0.4, 3.0 * bladeScaleY, 5.9 * bladeScaleY, STEEL_MID, scale);
-  plotRotRect(c, s, headSocketStart - 2.0, headSocketEnd + 0.1, 4.7 * bladeScaleY, 6.6 * bladeScaleY, STEEL_LIT, scale);
-  plotRotRect(c, s, headSocketStart - 3.2, headSocketStart - 0.6, 3.5 * bladeScaleY, 6.2 * bladeScaleY, STEEL_LIT, scale);
+  plotRotRect(c, s, 0.9, 2.2, -1.12, 1.12, IRON_GUARD, scale);
+  plotRotRect(c, s, 1.2, 1.9, -0.75, 0.15, STEEL_MID, scale);
+  plotRotRect(c, s, 2.2, 13.8, -0.82, 0.82, IRON_DARK, scale, false);
+  plotRotRect(c, s, 2.2, 13.8, -0.82, -0.15, IRON_GUARD, scale, false);
+  plotRotRect(c, s, 7.2, 8.2, -1.0, 1.0, BRONZE_RIVET, scale);
+
+  plotRotRect(c, s, 13.4, 19.3, -1.35, 1.35, IRON_DARK, scale);
+  plotRotRect(c, s, 13.9, 19.1, -1.15, 0.25, IRON_GUARD, scale);
+  plotRotRect(c, s, 18.8, 19.6, -1.05, 1.05, STEEL_MID, scale);
+
+  for (let v = 1.2; v <= 5.4; v += 0.45) {
+    const t = (v - 1.2) / 4.2;
+    const x0 = 15.0 + t * 1.1;
+    const x1 = 17.8 - t * 1.2;
+    const col = t > 0.62 ? STEEL_LIT : t > 0.28 ? STEEL_MID : IRON_GUARD;
+    plotRotRect(c, s, x0, Math.max(x0 + 0.4, x1), -(v + 0.25) * sy, -(v - 0.25) * sy, col, scale);
+  }
+
+  for (let u = 10.6; u <= 20.4; u += 0.45) {
+    const uNorm = (u - 10.6) / 9.8;
+    const outerY = (4.8 + Math.sin(uNorm * Math.PI) * 2.0 + uNorm * 0.9) * sy;
+    const innerY = u < 14.0 ? (1.2 + (14.0 - u) * 0.92) * sy : 1.15 * sy;
+    if (outerY <= innerY + 0.35) continue;
+    const midY = innerY + (outerY - innerY) * 0.52;
+    const bevelY = Math.max(midY, outerY - 1.25 * sy);
+    plotRotRect(c, s, u - 0.25, u + 0.25, innerY, midY, STEEL_DARK, scale);
+    plotRotRect(c, s, u - 0.25, u + 0.25, midY, bevelY, STEEL_MID, scale);
+    plotRotRect(c, s, u - 0.25, u + 0.25, bevelY, outerY, STEEL_LIT, scale);
+  }
+}
+
+export function getAxeBladeEdgeWorld(
+  originX: number,
+  originY: number,
+  angleRad: number,
+  facing: FacingDirection,
+  state: WeaponPerspectiveState = 'profile',
+): { readonly edgeX: number; readonly edgeY: number; readonly tipX: number; readonly tipY: number } {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  const sy = state === 'diagonal_forehand' || state === 'diagonal_backhand' ? 0.92 : 1.0;
+  const edgeU = 15.6;
+  const edgeV = 6.4 * sy;
+  const tipU = 19.6;
+  const tipV = 5.6 * sy;
+  return {
+    edgeX: originX + (edgeU * c - edgeV * s) * facing,
+    edgeY: originY + edgeU * s + edgeV * c,
+    tipX: originX + (tipU * c - tipV * s) * facing,
+    tipY: originY + tipU * s + tipV * c,
+  };
 }
 
 export function rasterizeGreatswordState(
@@ -533,7 +568,7 @@ export function getWeaponTipWorld(
             ? 37
             : 38
         : weaponId === 'axe'
-          ? 25
+          ? 21.5
           : weaponId === 'sword'
             ? state === 'horizontal_forehand' || state === 'horizontal_backhand'
               ? 25.0

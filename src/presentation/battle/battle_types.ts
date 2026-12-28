@@ -152,6 +152,7 @@ export interface MeleeActionRequest {
   readonly targetHp?: number | undefined;
   readonly targetMaxHp?: number | undefined;
   readonly forceDodge?: boolean | undefined;
+  readonly dodgedHitIndices?: readonly number[] | undefined;
   readonly forceLethal?: boolean | undefined;
 }
 

@@ -331,12 +331,14 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
           if (snap.triggeredGates.length === 1 && !Number.isFinite(tipDistAtImpact)) {
             const socks = snap.attacker.frame.sockets;
             let angleRad = socks.hand_main.angleRad + snap.attacker.aimElevationRad + snap.attacker.swingAngleOffsetRad;
-            if (weaponId === 'greatsword' || weaponId === 'axe') {
+            if (weaponId === 'greatsword') {
               angleRad = computeTwoHandPommelAxis(socks.hand_main, socks.hand_off, 1).angleRad;
             } else if (weaponId === 'spear') {
               angleRad = -0.04 + snap.attacker.aimElevationRad;
             } else if (weaponId === 'sword') {
               angleRad = socks.hand_main.angleRad - 0.55 + snap.attacker.aimElevationRad + snap.attacker.swingAngleOffsetRad;
+            } else if (weaponId === 'axe') {
+              angleRad = socks.hand_main.angleRad - 0.92 + snap.attacker.aimElevationRad + snap.attacker.swingAngleOffsetRad;
             }
             const tip = getWeaponTipWorld(
               weaponId,

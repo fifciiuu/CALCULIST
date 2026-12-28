@@ -5,6 +5,7 @@ import {
   sampleDefenderCue,
 } from '../physics/contact_solver.ts';
 import type { DefenderCue } from '../physics/physics_types.ts';
+import { resolveDefenderCueHitIndex } from '../render/anim_clip.ts';
 import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
 import { spawnAnvilDropDustPlume } from '../render/gauntlet_fx.ts';
@@ -25,6 +26,7 @@ import {
   type LiveActionState,
   type VerticalLaunchTracker,
   clearFlinchTracker,
+  isHitDodgedForAction,
   stepDefenderReactionState,
 } from './choreographer_fx.ts';
 import { spawnGroundDustFx } from './combat_fx_emitters.ts';
@@ -111,6 +113,14 @@ export function createDefenderCueTracker(): DefenderCueTracker {
   };
 }
 
+export const X_GUARD_BEAT_A_FRAC = 0.415;
+
+function computeXGuardPushRamp(normalizedT: number): number {
+  if (normalizedT <= X_GUARD_BEAT_A_FRAC) return 0;
+  const u = Math.min(1, (normalizedT - X_GUARD_BEAT_A_FRAC) / (0.86 - X_GUARD_BEAT_A_FRAC));
+  return u * u * (3 - 2 * u);
+}
+
 function buildCuePose(
   basePose: JointPose,
   cue: DefenderCue,
@@ -118,8 +128,11 @@ function buildCuePose(
   facing: 1 | -1,
   isFloating: boolean,
 ): JointPose {
-  const localX = (sample.offsetX + sample.tremorPx) * facing;
-  const isOverheadGuard = cue.kind === 'x_guard_clash' || cue.targetSocket === 'overhead';
+  const isXGuard = cue.kind === 'x_guard_clash';
+  const pushRamp = isXGuard ? computeXGuardPushRamp(sample.normalizedT) : 0;
+  const effTremor = isXGuard && !sample.guardBroken ? sample.tremorPx * (1 + pushRamp * 0.85) : sample.tremorPx;
+  const localX = (sample.offsetX + effTremor) * facing;
+  const isOverheadGuard = isXGuard || cue.targetSocket === 'overhead';
   let frontSh = basePose.frontShoulderRad;
   let frontEl = basePose.frontElbowFlexRad;
   let backSh = basePose.backShoulderRad;
@@ -178,10 +191,10 @@ function buildCuePose(
     backSh = sample.guardBroken ? 0.22 : isOverheadGuard ? 1.36 : 0.68;
     backEl = sample.guardBroken ? 0.85 : isOverheadGuard ? 1.26 : 1.18;
   } else if (sample.archetypeAdapter === 'colossal_single_knee_brace') {
-    frontSh = sample.guardBroken ? 0.12 : isOverheadGuard ? 1.34 : 0.86;
-    frontEl = sample.guardBroken ? 0.95 : isOverheadGuard ? 0.96 : 1.16;
-    backSh = basePose.backShoulderRad;
-    backEl = basePose.backElbowFlexRad;
+    frontSh = sample.guardBroken ? 0.12 : isXGuard ? 0.82 - pushRamp * 0.08 : isOverheadGuard ? 1.34 : 0.86;
+    frontEl = sample.guardBroken ? 0.95 : isXGuard ? 0.86 + pushRamp * 0.1 : isOverheadGuard ? 0.96 : 1.16;
+    backSh = isXGuard ? (sample.guardBroken ? 0.18 : 0.22) : basePose.backShoulderRad;
+    backEl = isXGuard ? (sample.guardBroken ? 0.45 : 0.36) : basePose.backElbowFlexRad;
   } else {
     frontSh = sample.guardBroken ? -0.26 : isOverheadGuard ? 1.68 : 0.96;
     frontEl = sample.guardBroken ? 0.65 : isOverheadGuard ? 1.24 : 1.62;
@@ -189,13 +202,14 @@ function buildCuePose(
     backEl = sample.guardBroken ? 0.74 : isOverheadGuard ? 1.18 : 1.48;
   }
 
+  const isColossalKneel = isXGuard && sample.archetypeAdapter === 'colossal_single_knee_brace';
   const kneelBaseDrop =
-    cue.kind === 'x_guard_clash' && !isFloating
-      ? sample.archetypeAdapter === 'colossal_single_knee_brace'
-        ? 1.2
+    isXGuard && !isFloating
+      ? isColossalKneel
+        ? 14.5 + pushRamp * 3.2
         : sample.archetypeAdapter === 'clockwork_shield_plate'
-          ? 2.2
-          : 4.0
+          ? 1.8 + pushRamp * 2.2
+          : 2.6 + pushRamp * 3.6
       : 0;
 
   const isHighShellBodyBreak =
@@ -206,16 +220,16 @@ function buildCuePose(
   return {
     ...basePose,
     rootOffsetX: localX,
-    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + sample.kneeSinkPx,
+    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + (isColossalKneel ? 0 : sample.kneeSinkPx),
     hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
-    torsoLeanRad: isHighShellBodyBreak ? 0.34 : sample.torsoPitchRad,
+    torsoLeanRad: isHighShellBodyBreak ? 0.34 : isColossalKneel ? (sample.guardBroken ? -0.18 : 0.22 + pushRamp * 0.08) : sample.torsoPitchRad,
     headNodRad: isHighShellBodyBreak ? 0.24 : isShieldEyes ? -0.16 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
     backShoulderRad: backSh,
     backElbowFlexRad: backEl,
-    frontFootOffsetX: cue.kind === 'x_guard_clash' ? basePose.frontFootOffsetX - 2.0 : basePose.frontFootOffsetX,
-    backFootOffsetX: cue.kind === 'x_guard_clash' ? basePose.backFootOffsetX - 2.4 : basePose.backFootOffsetX,
+    frontFootOffsetX: isColossalKneel ? basePose.frontFootOffsetX - 3.6 : isXGuard ? basePose.frontFootOffsetX - 2.0 : basePose.frontFootOffsetX,
+    backFootOffsetX: isColossalKneel ? basePose.backFootOffsetX + 2.8 : isXGuard ? basePose.backFootOffsetX - 2.4 : basePose.backFootOffsetX,
     clothSwayBias: sample.guardBroken ? -2.2 : -0.9,
   };
 }
@@ -298,7 +312,8 @@ export function stepActiveDefenderCues(
     return false;
   }
 
-  if (tracker.activeCueIndex !== matchIndex) {
+  const isNewCue = tracker.activeCueIndex !== matchIndex;
+  if (isNewCue) {
     tracker.activeCueIndex = matchIndex;
     tracker.sparkAccumMs = 32;
     tracker.dustAccumMs = 90;
@@ -316,15 +331,51 @@ export function stepActiveDefenderCues(
   defenderRig.setIKOverride(null);
   defenderRig.setCustomPose(buildCuePose(basePose, matchCue, sample, facing, spec.isFloating), 0);
 
-  const sockets = defenderRig.getSockets();
+  const defFrame = defenderRig.getSolvedFrame();
+  const sockets = defFrame.sockets;
   const isXGuard = matchCue.kind === 'x_guard_clash';
   const isOverhead = isXGuard || matchCue.targetSocket === 'overhead';
-  const contactX = (isOverhead ? sockets.head.x : sockets.hand_main.x) + facing * 3;
-  const contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 7;
+  const pushRamp = isXGuard ? computeXGuardPushRamp(sample.normalizedT) : 0;
+  const isBeatB = isXGuard && sample.normalizedT >= X_GUARD_BEAT_A_FRAC;
+  let contactX = (isOverhead ? sockets.head.x : sockets.hand_main.x) + facing * 3;
+  let contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 7;
+  if (isXGuard) {
+    if (arch === 'ColossalPinnacle') {
+      const arm = defFrame.frontArmLocal;
+      contactX = defFrame.rootX + (arm.elbowX * 0.12 + arm.handX * 0.88) * facing;
+      contactY = defFrame.floorY + (arm.elbowY * 0.12 + arm.handY * 0.88);
+    } else if (arch === 'FloatingCaster') {
+      contactX = sockets.head.x + facing * 2;
+      contactY = sockets.head.y - 5;
+    } else {
+      contactX = (sockets.hand_main.x + sockets.head.x) * 0.5 + facing * 3;
+      contactY = Math.min(sockets.head.y + 4, sockets.hand_main.y);
+    }
+  }
+
+  if (isNewCue && isXGuard) {
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.CORE_BURST,
+      maxLifeMs: 145,
+      layer: 'front',
+      shape: 'ring',
+      x: contactX,
+      y: contactY,
+      vx: 0,
+      vy: 0,
+      sizePx: 6,
+      colorHex: '#fff3b0',
+      lightColorHex: '#f5b855',
+      lightRadiusPx: 11,
+      lightIntensity: 0.48,
+      glowBands: 2,
+    });
+    spawnRawCueSparks(pools, rng, contactX, contactY, facing);
+  }
 
   if (sample.emitsRawSparks) {
     tracker.sparkAccumMs += simDtMs;
-    const interval = isXGuard ? 30 : 28;
+    const interval = isXGuard ? (isBeatB ? Math.max(18, 42 - pushRamp * 24) : 68) : 28;
     while (tracker.sparkAccumMs >= interval) {
       tracker.sparkAccumMs -= interval;
       spawnRawCueSparks(pools, rng, contactX, contactY, facing);
@@ -332,10 +383,12 @@ export function stepActiveDefenderCues(
   }
   if (sample.emitsBootDust) {
     if (isXGuard) {
-      tracker.dustAccumMs += simDtMs;
-      while (tracker.dustAccumMs >= 90) {
-        tracker.dustAccumMs -= 90;
-        spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+      if (isBeatB) {
+        tracker.dustAccumMs += simDtMs;
+        while (tracker.dustAccumMs >= 75) {
+          tracker.dustAccumMs -= 75;
+          spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+        }
       }
     } else if (!tracker.dustFired) {
       tracker.dustFired = true;
@@ -356,7 +409,7 @@ export function stepActiveDefenderCues(
     emitsSilverGhosts: false,
     contactX,
     contactY,
-    tremorPx: sample.tremorPx,
+    tremorPx: isXGuard && !sample.guardBroken ? sample.tremorPx * (1 + pushRamp * 0.85) : sample.tremorPx,
   };
   return true;
 }
@@ -421,6 +474,10 @@ export function triggerDefenderFinisherPostEffect(
     triggerDefenderFloorSlamPancake(cueTracker.pancake, defenderRig, idleIdx, triggerLethalNow);
     return;
   }
+  if (weaponId === 'axe') {
+    triggerDefenderBriefFloorCrush(cueTracker.crush, defenderRig, idleIdx, triggerLethalNow);
+    return;
+  }
   if (triggerLethalNow) return;
   if (weaponId === 'sword') {
     triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon);
@@ -430,8 +487,6 @@ export function triggerDefenderFinisherPostEffect(
         ? SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE
         : SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE;
     triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon, impulse);
-  } else if (weaponId === 'axe') {
-    triggerDefenderBriefFloorCrush(cueTracker.crush, defenderRig, idleIdx);
   } else if (weaponId === 'astral_orb') {
     triggerDefenderGravityKneeBuckle(cueTracker.kneeBuckle, defenderRig, idleIdx);
   }
@@ -443,17 +498,15 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const blocked = hardBlocked || input.launch.active;
   let cueActive = false;
 
-  if (act && act.clipSlot !== null && act.request.forceDodge !== true && !hardBlocked) {
-    const activeClip = input.clipRegistry.getClip(act.request.weaponId, act.clipSlot);
+  if (act && act.clipSlot !== null && !hardBlocked) {
+    const activeClip = act.resolvedClip ?? input.clipRegistry.getClip(act.request.weaponId, act.clipSlot);
     const finalHitIdx = act.script.hits.length - 1;
     const finalHitFired = finalHitIdx >= 0 && act.firedHitIndices.has(finalHitIdx);
-    const cues = input.launch.active
-      ? input.launch.phase === 'air'
-        ? activeClip?.defenderCues?.filter((c) => c.kind === 'air_flail_catch')
-        : undefined
-      : finalHitFired
-        ? undefined
-        : activeClip?.defenderCues;
+    const cues = activeClip?.defenderCues?.filter((c) => {
+      if (isHitDodgedForAction(act.request, resolveDefenderCueHitIndex(c, act.script))) return false;
+      if (input.launch.active) return input.launch.phase === 'air' && c.kind === 'air_flail_catch';
+      return c.kind !== 'air_flail_catch' && !finalHitFired;
+    });
     cueActive = stepActiveDefenderCues(
       input.cueTracker,
       cues,
@@ -497,7 +550,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   const crushActive =
     !cueActive && !blocked && !pancakeActive
       ? stepDefenderBriefFloorCrush(
-          input.cueTracker.crush, input.defenderRig, input.defenderHomeX, meleeDefWep, input.idleIdx, input.simDtMs, onGroundDust,
+          input.cueTracker.crush, input.defenderRig, input.defenderHomeX, meleeDefWep, input.idleIdx, input.simDtMs, onGroundDust, input.onStartCollapse,
         )
       : false;
   const buckleActive =

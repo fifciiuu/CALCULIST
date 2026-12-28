@@ -21,6 +21,7 @@ import {
   LAUNCH_MASS_EXPONENT,
   REFERENCE_MASS_KG,
 } from '../physics/physics_types.ts';
+import type { WeaponAnimClip } from '../render/anim_clip.ts';
 import type { WeaponClipRegistrySlot } from '../render/clips/clip_registry.ts';
 import {
   type MeleePosePhase,
@@ -163,6 +164,7 @@ export interface LiveActionState {
   readonly request: MeleeActionRequest;
   readonly script: ActionScript;
   readonly clipSlot: WeaponClipRegistrySlot | null;
+  readonly resolvedClip: WeaponAnimClip | null;
   readonly damageType: DamageType;
   readonly hitDamages: readonly number[];
   readonly dashX: number;
@@ -179,10 +181,15 @@ export interface LiveActionState {
   lastPoseKey: string;
 }
 
+export function isHitDodgedForAction(request: MeleeActionRequest, hitIndex: number): boolean {
+  return request.forceDodge === true || request.dodgedHitIndices?.includes(hitIndex) === true;
+}
+
 export function createLiveActionState(
   request: MeleeActionRequest,
   script: ActionScript,
   clipSlot: WeaponClipRegistrySlot | null,
+  resolvedClip: WeaponAnimClip | null,
   damageType: DamageType,
   rawDamage: number,
   dashX: number,
@@ -192,6 +199,7 @@ export function createLiveActionState(
     request,
     script,
     clipSlot,
+    resolvedClip,
     damageType,
     hitDamages: splitDamageByWeights(rawDamage, script.hits),
     dashX,
@@ -252,7 +260,7 @@ export function getScriptForVerdict(weaponId: WeaponId, verdict: MeleeVerdict): 
 
 export function getFinisherGlintDurationMs(weaponId: WeaponId): number {
   if (weaponId === 'greatsword') return 500;
-  if (weaponId === 'axe') return 400;
+  if (weaponId === 'axe') return 760;
   if (weaponId === 'gauntlets' || weaponId === 'wand') return 390;
   return 380;
 }

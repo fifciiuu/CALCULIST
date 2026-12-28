@@ -144,9 +144,13 @@ export const SWORD_CRIT_CLIP: WeaponAnimClip = {
       tMs: SWORD_CRIT_CLASH_START_MS,
       durationMs: SWORD_CRIT_CLASH_DURATION_MS,
       kind: 'desperate_guard_break',
+      hitIndex: 1,
       pressForce: 1.45,
       targetSocket: 'weaponContactSocket',
     },
+  ],
+  contactHolds: [
+    { hitIndex: 1, startMs: SWORD_CRIT_CLASH_START_MS, endMs: 1280, bypassBridgeMs: 25 },
   ],
   anchorTrack: {
     keyframes: [
@@ -218,7 +222,7 @@ export const SWORD_CRIT_CLIP: WeaponAnimClip = {
     swordKf({
       tMs: 950, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: -1.5, pelvisDropPx: 0.6,
       torsoLeanRad: 0.04, headNodRad: 0.01, px: -12.9, py: -14.1, angleRad: 2.68,
-      wristNeutral: 0.85, gripOffDist: -7.0, fullExt: true, expressive: true, cloth: 2.2,
+      wristNeutral: 0.9, gripOffDist: -7.0, fullExt: true, expressive: true, cloth: 2.2,
     }),
     swordKf({
       tMs: 972, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 2.0,

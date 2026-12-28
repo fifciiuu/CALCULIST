@@ -1,105 +1,48 @@
-import type {
-  AnimEasingId,
-  WeaponAnimClip,
-  WeaponAnimKeyframe,
-  WeaponClipPhase,
-} from '../anim_clip.ts';
-import type { WeaponPerspectiveState } from '../weapon_states.ts';
+import type { WeaponAnimClip } from '../anim_clip.ts';
+import {
+  AXE_IDLE_ANGLE_RAD,
+  AXE_IDLE_OFF_X,
+  AXE_IDLE_OFF_Y,
+  AXE_IDLE_PX,
+  AXE_IDLE_PY,
+  AXE_VICTORY_DURATION_MS,
+  AXE_VICTORY_FLOURISH_CLIP,
+  axeIdleGuardKf,
+  axePoseKf,
+} from './axe_flourish_clip.ts';
 
-export const AXE_IDLE_ANGLE_RAD = -0.68;
-export const AXE_VICTORY_DURATION_MS = 2000;
+export {
+  AXE_IDLE_ANGLE_RAD,
+  AXE_VICTORY_DURATION_MS,
+  AXE_VICTORY_FLOURISH_CLIP,
+};
+
 export const AXE_BACKLASH_DURATION_MS = 780;
-export const AXE_CRIT_CLASH_START_MS = 1240;
-export const AXE_CRIT_CLASH_DURATION_MS = 380;
-
-const HUMANOID_UPPER_ARM = 8.4;
-const HUMANOID_FORE_ARM = 8.2;
-const HUMANOID_PELVIS_H = 18;
-const HUMANOID_TORSO_L = 12;
-const HUMANOID_FRONT_SH_X = -4.8;
-const HUMANOID_SH_Y = 1.2;
-
-interface AxeKeyInput {
-  readonly tMs: number;
-  readonly phase: WeaponClipPhase;
-  readonly easing?: AnimEasingId | undefined;
-  readonly rootOffsetX: number;
-  readonly pelvisDropPx: number;
-  readonly torsoLeanRad: number;
-  readonly headNodRad: number;
-  readonly weaponAngleRad: number;
-  readonly elbowFlexRad: number;
-  readonly gripOffDist: number;
-  readonly handSlide: number;
-  readonly perspectiveState: WeaponPerspectiveState;
-  readonly trailActive: boolean;
-  readonly allowOverheadReach?: boolean | undefined;
-  readonly allowFullExtension?: boolean | undefined;
-  readonly clothSwayBias: number;
-}
-
-// Forward-kinematics keyframe builder aligning lead forearm axis to weaponAngleRad (<= 0.22 rad wrist lock)
-function axeKf(k: AxeKeyInput): WeaponAnimKeyframe {
-  const pelvisY = -HUMANOID_PELVIS_H + k.pelvisDropPx;
-  const chestX = k.rootOffsetX + Math.sin(k.torsoLeanRad) * HUMANOID_TORSO_L;
-  const chestY = pelvisY - Math.cos(k.torsoLeanRad) * HUMANOID_TORSO_L;
-  const shX = chestX + HUMANOID_FRONT_SH_X;
-  const shY = chestY + HUMANOID_SH_Y;
-  const foreAng = Math.PI * 0.5 - k.weaponAngleRad;
-  const shAng = foreAng - k.elbowFlexRad;
-  const mainX = shX + Math.sin(shAng) * HUMANOID_UPPER_ARM + Math.sin(foreAng) * HUMANOID_FORE_ARM;
-  const mainY = shY + Math.cos(shAng) * HUMANOID_UPPER_ARM + Math.cos(foreAng) * HUMANOID_FORE_ARM;
-  return {
-    tMs: k.tMs,
-    phase: k.phase,
-    easing: k.easing,
-    rootOffsetX: k.rootOffsetX,
-    pelvisDropPx: k.pelvisDropPx,
-    torsoLeanRad: k.torsoLeanRad,
-    headNodRad: k.headNodRad,
-    weaponPivotLocalX: mainX - k.rootOffsetX - Math.cos(k.weaponAngleRad) * k.handSlide,
-    weaponPivotLocalY: mainY - Math.sin(k.weaponAngleRad) * k.handSlide,
-    weaponAngleRad: k.weaponAngleRad,
-    gripMainDist: 0,
-    gripOffDist: k.gripOffDist,
-    handSlide: k.handSlide,
-    perspectiveState: k.perspectiveState,
-    trailActive: k.trailActive,
-    allowOverheadReach: k.allowOverheadReach ?? true,
-    allowFullExtension: k.allowFullExtension ?? true,
-    clothSwayBias: k.clothSwayBias,
-  };
-}
+export const AXE_CRIT_CLASH_START_MS = 1300;
+export const AXE_CRIT_CLASH_BEAT_A_MS = 195;
+export const AXE_CRIT_CLASH_DURATION_MS = 470;
 
 export const AXE_IDLE_CLIP: WeaponAnimClip = {
   id: 'axe_idle',
   durationMs: 667,
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'land', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'land'),
+    axePoseKf({
+      tMs: 167, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.15, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.135, headNodRad: 0.03, px: AXE_IDLE_PX + 0.12, py: AXE_IDLE_PY + 0.25,
+      offX: AXE_IDLE_OFF_X + 0.2, offY: AXE_IDLE_OFF_Y + 0.25, angleRad: AXE_IDLE_ANGLE_RAD + 0.025, cloth: 0.56,
     }),
-    axeKf({
-      tMs: 167, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.2, pelvisDropPx: 2.2, torsoLeanRad: 0.1, headNodRad: 0.04,
-      weaponAngleRad: -0.65, elbowFlexRad: 1.46, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.62,
+    axePoseKf({
+      tMs: 333, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.26, pelvisDropPx: 2.05,
+      torsoLeanRad: 0.145, headNodRad: 0.035, px: AXE_IDLE_PX + 0.2, py: AXE_IDLE_PY + 0.35,
+      offX: AXE_IDLE_OFF_X + 0.35, offY: AXE_IDLE_OFF_Y + 0.35, angleRad: AXE_IDLE_ANGLE_RAD + 0.035, cloth: 0.38,
     }),
-    axeKf({
-      tMs: 333, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.35, pelvisDropPx: 2.4, torsoLeanRad: 0.11, headNodRad: 0.05,
-      weaponAngleRad: -0.64, elbowFlexRad: 1.45, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.36,
+    axePoseKf({
+      tMs: 500, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.125, headNodRad: 0.025, px: AXE_IDLE_PX + 0.06, py: AXE_IDLE_PY + 0.12,
+      offX: AXE_IDLE_OFF_X + 0.1, offY: AXE_IDLE_OFF_Y + 0.12, angleRad: AXE_IDLE_ANGLE_RAD - 0.015, cloth: 0.14,
     }),
-    axeKf({
-      tMs: 500, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.15, pelvisDropPx: 1.9, torsoLeanRad: 0.09, headNodRad: 0.03,
-      weaponAngleRad: -0.7, elbowFlexRad: 1.49, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.12,
-    }),
-    axeKf({
-      tMs: 667, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
+    axeIdleGuardKf(667, 'land', 'easeInOutCubic'),
   ],
 };
 
@@ -119,244 +62,247 @@ export const AXE_NORMAL_CLIP: WeaponAnimClip = {
     ],
   },
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'dashCarry', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'dashCarry'),
+    axePoseKf({
+      tMs: 340, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.3,
+      torsoLeanRad: 0.22, headNodRad: 0.04, px: 3.1, py: -26.1, offX: 8.4, offY: -13.6,
+      angleRad: AXE_IDLE_ANGLE_RAD - 0.02, fullExt: false, cloth: -1.1,
     }),
-    axeKf({
-      tMs: 160, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.05,
-      weaponAngleRad: -0.36, elbowFlexRad: 0.84, gripOffDist: -6.8, handSlide: 3.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.9,
+    axePoseKf({
+      tMs: 446, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.26, headNodRad: 0.05, px: 3.4, py: -25.8, offX: 13.6, offY: -15.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.02, fullExt: false, cloth: -1.8,
     }),
-    axeKf({
-      tMs: 270, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 3.2, torsoLeanRad: 0.24, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.26, gripOffDist: -6.4, handSlide: 0.6,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 552, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.7, pelvisDropPx: 2.6,
+      torsoLeanRad: 0.27, headNodRad: 0.05, px: 3.5, py: -25.7, offX: 5.4, offY: -14.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.04, fullExt: false, cloth: -2.0,
     }),
-    axeKf({
-      tMs: 340, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 3.2, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: -0.26, elbowFlexRad: 0.16, gripOffDist: -6.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.8,
+    axePoseKf({
+      tMs: 590, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.3, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.02, headNodRad: 0.0, px: 2.0, py: -30.5, offX: -0.6, offY: -16.4,
+      angleRad: -2.38, fullExt: true, expressive: true, cloth: 0.4,
     }),
-    axeKf({
-      tMs: 480, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 3.0, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.52, elbowFlexRad: 0.16, gripOffDist: -6.4, handSlide: -1.3,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 655, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.2, pelvisDropPx: 1.8,
+      torsoLeanRad: -0.2, headNodRad: -0.06, px: 1.75, py: -40.6, offX: -4.0, offY: -17.8,
+      angleRad: -2.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.9,
     }),
-    axeKf({
-      tMs: 540, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.0, pelvisDropPx: 2.7, torsoLeanRad: 0.04, headNodRad: 0.01,
-      weaponAngleRad: -0.88, elbowFlexRad: 0.24, gripOffDist: -7.2, handSlide: -1.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.4,
+    axePoseKf({
+      tMs: 688, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.14, headNodRad: 0.02, px: 12.4, py: -32.1, offX: -3.2, offY: -17.6,
+      angleRad: -0.76, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
-    axeKf({
-      tMs: 590, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.0, pelvisDropPx: 2.5, torsoLeanRad: -0.06, headNodRad: -0.02,
-      weaponAngleRad: -1.24, elbowFlexRad: 0.48, gripOffDist: -7.8, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.8,
+    axePoseKf({
+      tMs: 720, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
+      torsoLeanRad: 0.3, headNodRad: 0.08, px: 15.14, py: -25.1, offX: -2.4, offY: -17.4,
+      angleRad: 0.24, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
     }),
-    axeKf({
-      tMs: 642, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.0, pelvisDropPx: 2.4, torsoLeanRad: -0.14, headNodRad: -0.05,
-      weaponAngleRad: -1.46, elbowFlexRad: 0.74, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 1.6,
+    axePoseKf({
+      tMs: 775, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.2,
+      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.42, py: -23.9, offX: -2.2, offY: -17.2,
+      angleRad: 1.26, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.6,
     }),
-    axeKf({
-      tMs: 672, phase: 'swingArc', easing: 'linear', rootOffsetX: 0.6, pelvisDropPx: 2.5, torsoLeanRad: 0.04, headNodRad: 0.0,
-      weaponAngleRad: -0.96, elbowFlexRad: 0.36, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.3,
+    axePoseKf({
+      tMs: 855, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
+      torsoLeanRad: 0.32, headNodRad: 0.09, px: 15.1, py: -24.0, offX: -1.8, offY: -17.0,
+      angleRad: 1.22, fullExt: true, expressive: true, cloth: -2.0,
     }),
-    axeKf({
-      tMs: 698, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.8, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.05,
-      weaponAngleRad: -0.38, elbowFlexRad: 0.24, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.6,
+    axePoseKf({
+      tMs: 930, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.8, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.2, headNodRad: 0.05, px: 9.8, py: -25.4, offX: 4.2, offY: -14.8,
+      angleRad: -0.35, fullExt: true, expressive: true, cloth: 0.1,
     }),
-    axeKf({
-      tMs: 720, phase: 'contact', easing: 'linear', rootOffsetX: 4.4, pelvisDropPx: 3.4, torsoLeanRad: 0.3, headNodRad: 0.09,
-      weaponAngleRad: 0.14, elbowFlexRad: 0.42, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.5,
+    axePoseKf({
+      tMs: 1120, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 3.3, py: -27.2, offX: 9.8, offY: -13.4,
+      angleRad: -2.06, fullExt: false, cloth: 2.2,
     }),
-    axeKf({
-      tMs: 810, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 3.9, torsoLeanRad: 0.34, headNodRad: 0.11,
-      weaponAngleRad: 0.24, elbowFlexRad: 0.56, gripOffDist: -8.0, handSlide: -1.2,
-      perspectiveState: 'diagonal_forehand', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.2,
+    axePoseKf({
+      tMs: 1390, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.13, headNodRad: 0.03, px: 2.8, py: -26.9, offX: 11.0, offY: -12.8,
+      angleRad: -2.18, fullExt: false, cloth: 0.9,
     }),
-    axeKf({
-      tMs: 930, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.6, pelvisDropPx: 2.6, torsoLeanRad: 0.2, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.96, gripOffDist: -6.8, handSlide: 2.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.2,
-    }),
-    axeKf({
-      tMs: 1180, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.56, elbowFlexRad: 1.34, gripOffDist: -6.8, handSlide: 3.8,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 2.3,
-    }),
-    axeKf({
-      tMs: 1410, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.3, pelvisDropPx: 2.2, torsoLeanRad: 0.12, headNodRad: 0.04,
-      weaponAngleRad: -0.62, elbowFlexRad: 1.44, gripOffDist: -6.8, handSlide: 4.1,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 1.0,
-    }),
-    axeKf({
-      tMs: 1550, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
+    axeIdleGuardKf(1550, 'land', 'easeOutQuad'),
   ],
 };
 
 export const AXE_CRIT_CLIP: WeaponAnimClip = {
   id: 'axe_crit',
   verdictKey: 'crit',
-  durationMs: 2900,
+  durationMs: 3180,
   weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
   defenderCues: [
     {
       tMs: AXE_CRIT_CLASH_START_MS,
       durationMs: AXE_CRIT_CLASH_DURATION_MS,
       kind: 'x_guard_clash',
-      pressForce: 1.55,
+      hitIndex: 2,
+      pressForce: 1.65,
       targetSocket: 'weaponContactSocket',
     },
+  ],
+  contactHolds: [
+    { hitIndex: 2, startMs: AXE_CRIT_CLASH_START_MS, endMs: 1768, bypassBridgeMs: 28 },
   ],
   anchorTrack: {
     keyframes: [
       { tMs: 0, laneT: 0 },
-      { tMs: 280, laneT: 0, easing: 'easeInQuad' },
-      { tMs: 540, laneT: 1, easing: 'easeOutQuad' },
-      { tMs: 2220, laneT: 1, easing: 'linear' },
-      { tMs: 2770, laneT: 0, yOffsetPx: -13, easing: 'easeOutQuad' },
-      { tMs: 2900, laneT: 0, yOffsetPx: 0, easing: 'easeInOutCubic' },
+      { tMs: 260, laneT: 0, easing: 'easeInQuad' },
+      { tMs: 500, laneT: 1, easing: 'easeOutQuad' },
+      { tMs: 2480, laneT: 1, easing: 'linear' },
+      { tMs: 3040, laneT: 0, yOffsetPx: -13, easing: 'easeOutQuad' },
+      { tMs: 3180, laneT: 0, yOffsetPx: 0, easing: 'easeInOutCubic' },
     ],
   },
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'dashCarry', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'dashCarry'),
+    axePoseKf({
+      tMs: 260, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.3,
+      torsoLeanRad: 0.22, headNodRad: 0.04, px: 3.1, py: -26.1, offX: 8.4, offY: -13.6,
+      angleRad: AXE_IDLE_ANGLE_RAD - 0.02, fullExt: false, cloth: -1.1,
     }),
-    axeKf({
-      tMs: 130, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.05,
-      weaponAngleRad: -0.36, elbowFlexRad: 0.84, gripOffDist: -6.8, handSlide: 3.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.9,
+    axePoseKf({
+      tMs: 362, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.26, headNodRad: 0.05, px: 3.4, py: -25.8, offX: 13.6, offY: -15.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.02, fullExt: false, cloth: -1.8,
     }),
-    axeKf({
-      tMs: 220, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 3.2, torsoLeanRad: 0.24, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.26, gripOffDist: -6.4, handSlide: 0.6,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 464, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.7, pelvisDropPx: 2.6,
+      torsoLeanRad: 0.27, headNodRad: 0.05, px: 3.5, py: -25.7, offX: 5.4, offY: -14.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.04, fullExt: false, cloth: -2.0,
     }),
-    axeKf({
-      tMs: 280, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 3.2, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: -0.26, elbowFlexRad: 0.16, gripOffDist: -6.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.8,
+    axePoseKf({
+      tMs: 500, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.02, headNodRad: 0.0, px: 2.0, py: -30.5, offX: -0.6, offY: -16.4,
+      angleRad: -2.38, fullExt: true, expressive: true, cloth: 0.4,
     }),
-    axeKf({
-      tMs: 425, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 3.0, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.52, elbowFlexRad: 0.16, gripOffDist: -6.4, handSlide: -1.3,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 570, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.2, pelvisDropPx: 1.8,
+      torsoLeanRad: -0.2, headNodRad: -0.06, px: 1.75, py: -40.6, offX: -4.0, offY: -17.8,
+      angleRad: -2.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.9,
     }),
-    axeKf({
-      tMs: 488, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.0, pelvisDropPx: 2.7, torsoLeanRad: 0.04, headNodRad: 0.01,
-      weaponAngleRad: -0.88, elbowFlexRad: 0.24, gripOffDist: -7.2, handSlide: -1.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.4,
+    axePoseKf({
+      tMs: 606, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.14, headNodRad: 0.02, px: 12.4, py: -32.1, offX: -3.2, offY: -17.6,
+      angleRad: -0.74, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
-    axeKf({
-      tMs: 540, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.0, pelvisDropPx: 2.5, torsoLeanRad: -0.06, headNodRad: -0.02,
-      weaponAngleRad: -1.24, elbowFlexRad: 0.48, gripOffDist: -7.8, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.8,
+    axePoseKf({
+      tMs: 640, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
+      torsoLeanRad: 0.3, headNodRad: 0.08, px: 15.14, py: -25.1, offX: -2.4, offY: -17.4,
+      angleRad: 0.26, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
     }),
-    axeKf({
-      tMs: 605, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.0, pelvisDropPx: 2.3, torsoLeanRad: -0.14, headNodRad: -0.05,
-      weaponAngleRad: -1.46, elbowFlexRad: 0.74, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 1.6,
+    axePoseKf({
+      tMs: 720, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 1.2,
+      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.42, py: -23.9, offX: -2.0, offY: -17.2,
+      angleRad: 0.9, perspective: 'diagonal_forehand', fullExt: true, expressive: true, cloth: -2.2,
     }),
-    axeKf({
-      tMs: 636, phase: 'swingArc', easing: 'linear', rootOffsetX: 0.6, pelvisDropPx: 2.5, torsoLeanRad: 0.04, headNodRad: 0.0,
-      weaponAngleRad: -0.94, elbowFlexRad: 0.36, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.3,
+    axePoseKf({
+      tMs: 805, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 1.6,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 2.6, py: -16.0, offX: 6.4, offY: -16.2,
+      angleRad: 1.62, fullExt: true, expressive: true, cloth: -0.2,
     }),
-    axeKf({
-      tMs: 664, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.6, pelvisDropPx: 2.8, torsoLeanRad: 0.18, headNodRad: 0.05,
-      weaponAngleRad: -0.4, elbowFlexRad: 0.24, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.6,
+    axePoseKf({
+      tMs: 880, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.4, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.06, headNodRad: 0.01, px: -10.2, py: -15.8, offX: 12.2, offY: -19.5,
+      angleRad: 2.26, perspective: 'diagonal_backhand', fullExt: true, expressive: true, cloth: 1.8,
     }),
-    axeKf({
-      tMs: 690, phase: 'contact', easing: 'linear', rootOffsetX: 4.4, pelvisDropPx: 3.4, torsoLeanRad: 0.3, headNodRad: 0.09,
-      weaponAngleRad: 0.14, elbowFlexRad: 0.42, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.5,
+    axePoseKf({
+      tMs: 908, phase: 'swingArc', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.12, headNodRad: 0.02, px: -0.8, py: -15.6, offX: 8.2, offY: -18.4,
+      angleRad: 1.42, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: 0.6,
     }),
-    axeKf({
-      tMs: 790, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 3.6, pelvisDropPx: 3.8, torsoLeanRad: 0.3, headNodRad: 0.09,
-      weaponAngleRad: 0.22, elbowFlexRad: 0.58, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.8,
+    axePoseKf({
+      tMs: 938, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.18, headNodRad: 0.03, px: 8.6, py: -16.2, offX: 4.0, offY: -17.5,
+      angleRad: 0.54, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
-    axeKf({
-      tMs: 930, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.5, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: 0.04, elbowFlexRad: 0.56, gripOffDist: -8.0, handSlide: -1.2,
-      perspectiveState: 'diagonal_backhand', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.6,
+    axePoseKf({
+      tMs: 990, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.4, pelvisDropPx: 1.5,
+      torsoLeanRad: 0.06, headNodRad: -0.02, px: 10.6, py: -33.6, offX: -3.2, offY: -17.8,
+      angleRad: -0.82, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: -2.2,
     }),
-    axeKf({
-      tMs: 995, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.8, pelvisDropPx: 3.0, torsoLeanRad: 0.12, headNodRad: 0.02,
-      weaponAngleRad: -0.38, elbowFlexRad: 0.34, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_backhand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 1055, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 2.4, pelvisDropPx: 1.6,
+      torsoLeanRad: -0.08, headNodRad: -0.04, px: 5.8, py: -38.4, offX: 2.2, offY: -22.0,
+      angleRad: -1.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 0.6,
     }),
-    axeKf({
-      tMs: 1060, phase: 'contact', easing: 'linear', rootOffsetX: 4.6, pelvisDropPx: 2.4, torsoLeanRad: 0.0, headNodRad: -0.04,
-      weaponAngleRad: -0.78, elbowFlexRad: 0.28, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_backhand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.2,
+    axePoseKf({
+      tMs: 1165, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 1.6,
+      torsoLeanRad: -0.2, headNodRad: -0.06, px: 2.2, py: -39.9, offX: 9.2, offY: -29.2,
+      angleRad: -2.08, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.8,
     }),
-    axeKf({
-      tMs: 1185, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 2.0, torsoLeanRad: -0.14, headNodRad: -0.06,
-      weaponAngleRad: -1.5, elbowFlexRad: 0.78, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 1.7,
+    axePoseKf({
+      tMs: 1245, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.3, pelvisDropPx: 1.5,
+      torsoLeanRad: -0.24, headNodRad: -0.08, px: 1.4, py: -40.2, offX: 10.4, offY: -31.0,
+      angleRad: -2.24, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 2.2,
     }),
-    axeKf({
-      tMs: 1245, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 2.6, pelvisDropPx: 2.6, torsoLeanRad: 0.12, headNodRad: 0.04,
-      weaponAngleRad: -0.78, elbowFlexRad: 0.24, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.0,
+    axePoseKf({
+      tMs: 1278, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 1.2, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.06, headNodRad: 0.0, px: 10.2, py: -34.2, offX: 2.0, offY: -22.8,
+      angleRad: -1.16, perspective: 'overhead_hoist', trail: true, fullExt: true, expressive: true, cloth: -0.8,
     }),
-    axeKf({
-      tMs: 1300, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 3.4, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.07,
-      weaponAngleRad: -0.56, elbowFlexRad: 0.22, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.5,
+    axePoseKf({
+      tMs: AXE_CRIT_CLASH_START_MS, phase: 'contact', easing: 'linear', rootOffsetX: 3.4, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.18, headNodRad: 0.04, px: 13.8, py: -29.4, offX: -2.0, offY: -18.2,
+      angleRad: -0.44, perspective: 'overhead_hoist', trail: true, fullExt: true, expressive: true, cloth: -1.6,
     }),
-    axeKf({
-      tMs: 1580, phase: 'anticipation', easing: 'linear', rootOffsetX: 4.0, pelvisDropPx: 3.4, torsoLeanRad: 0.28, headNodRad: 0.09,
-      weaponAngleRad: -0.4, elbowFlexRad: 0.24, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.9,
+    axePoseKf({
+      tMs: AXE_CRIT_CLASH_START_MS + AXE_CRIT_CLASH_BEAT_A_MS, phase: 'anticipation', easing: 'linear', rootOffsetX: 3.5, pelvisDropPx: 2.3,
+      torsoLeanRad: 0.19, headNodRad: 0.05, px: 13.9, py: -29.2, offX: -2.2, offY: -18.0,
+      angleRad: -0.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -1.6,
     }),
-    axeKf({
-      tMs: 1612, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 4.8, pelvisDropPx: 3.8, torsoLeanRad: 0.34, headNodRad: 0.11,
-      weaponAngleRad: 0.02, elbowFlexRad: 0.36, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.4,
+    axePoseKf({
+      tMs: 1625, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: 4.3, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.29, headNodRad: 0.08, px: 14.3, py: -27.8, offX: 2.4, offY: -20.2,
+      angleRad: -0.32, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.0,
     }),
-    axeKf({
-      tMs: 1640, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 5.4, pelvisDropPx: 4.2, torsoLeanRad: 0.36, headNodRad: 0.12,
-      weaponAngleRad: 0.2, elbowFlexRad: 0.42, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.8,
+    axePoseKf({
+      tMs: 1735, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: 5.0, pelvisDropPx: 4.5,
+      torsoLeanRad: 0.36, headNodRad: 0.11, px: 14.6, py: -26.4, offX: 5.8, offY: -21.2,
+      angleRad: -0.22, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.4,
     }),
-    axeKf({
-      tMs: 1840, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.8, pelvisDropPx: 4.3, torsoLeanRad: 0.36, headNodRad: 0.12,
-      weaponAngleRad: 0.24, elbowFlexRad: 0.56, gripOffDist: -8.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.2,
+    axePoseKf({
+      tMs: 1768, phase: 'swingArc', easing: 'linear', rootOffsetX: 5.0, pelvisDropPx: 2.6,
+      torsoLeanRad: 0.36, headNodRad: 0.11, px: 15.0, py: -25.4, offX: -1.8, offY: -17.6,
+      angleRad: 0.06, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.7,
     }),
-    axeKf({
-      tMs: 2140, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 2.0, pelvisDropPx: 2.8, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.96, gripOffDist: -6.8, handSlide: 2.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.1,
+    axePoseKf({
+      tMs: 1790, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 5.3, pelvisDropPx: 1.5,
+      torsoLeanRad: 0.36, headNodRad: 0.12, px: 15.2, py: -24.4, offX: -2.2, offY: -17.4,
+      angleRad: 0.36, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.9,
     }),
-    axeKf({
-      tMs: 2480, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.56, elbowFlexRad: 1.34, gripOffDist: -6.8, handSlide: 3.8,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 2.4,
+    axePoseKf({
+      tMs: 1865, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 5.2, pelvisDropPx: 1.2,
+      torsoLeanRad: 0.38, headNodRad: 0.12, px: 15.4, py: -23.9, offX: -2.0, offY: -17.2,
+      angleRad: 0.84, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.8,
     }),
-    axeKf({
-      tMs: 2760, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.3, pelvisDropPx: 2.2, torsoLeanRad: 0.12, headNodRad: 0.04,
-      weaponAngleRad: -0.62, elbowFlexRad: 1.44, gripOffDist: -6.8, handSlide: 4.1,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 1.0,
+    axePoseKf({
+      tMs: 2095, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.4,
+      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.1, py: -24.1, offX: -1.8, offY: -17.0,
+      angleRad: 0.8, fullExt: true, expressive: true, cloth: -2.2,
     }),
-    axeKf({
-      tMs: 2900, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axePoseKf({
+      tMs: 2300, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 2.2, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.22, headNodRad: 0.06, px: 10.4, py: -26.2, offX: 4.2, offY: -14.8,
+      angleRad: -0.46, fullExt: true, expressive: true, cloth: 0.0,
     }),
+    axePoseKf({
+      tMs: 2480, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.16, headNodRad: 0.04, px: 3.4, py: -27.2, offX: 9.4, offY: -13.6,
+      angleRad: -2.04, fullExt: false, cloth: 0.6,
+    }),
+    axePoseKf({
+      tMs: 2760, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 3.0, py: -27.0, offX: 10.6, offY: -13.2,
+      angleRad: -2.14, fullExt: false, cloth: 2.3,
+    }),
+    axePoseKf({
+      tMs: 3030, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.13, headNodRad: 0.03, px: 2.75, py: -26.9, offX: 11.2, offY: -12.7,
+      angleRad: -2.2, fullExt: false, cloth: 0.9,
+    }),
+    axeIdleGuardKf(3180, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -366,76 +312,63 @@ export const AXE_GRAZE_CLIP: WeaponAnimClip = {
   durationMs: 1290,
   weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'dashCarry', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'dashCarry'),
+    axePoseKf({
+      tMs: 280, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.3,
+      torsoLeanRad: 0.22, headNodRad: 0.04, px: 3.1, py: -26.1, offX: 8.6, offY: -13.6,
+      angleRad: AXE_IDLE_ANGLE_RAD - 0.02, fullExt: false, cloth: -1.0,
     }),
-    axeKf({
-      tMs: 130, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.05,
-      weaponAngleRad: -0.36, elbowFlexRad: 0.84, gripOffDist: -6.8, handSlide: 3.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.9,
+    axePoseKf({
+      tMs: 360, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.3, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.25, headNodRad: 0.05, px: 3.4, py: -25.8, offX: 13.2, offY: -15.0,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.02, fullExt: false, cloth: -1.6,
     }),
-    axeKf({
-      tMs: 220, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 3.1, torsoLeanRad: 0.24, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.26, gripOffDist: -6.4, handSlide: 0.6,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.3,
+    axePoseKf({
+      tMs: 441, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.5, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.26, headNodRad: 0.05, px: 3.5, py: -25.7, offX: 6.2, offY: -14.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.03, fullExt: false, cloth: -1.8,
     }),
-    axeKf({
-      tMs: 280, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 3.1, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: -0.26, elbowFlexRad: 0.16, gripOffDist: -6.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.6,
+    axePoseKf({
+      tMs: 470, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.04, headNodRad: 0.01, px: 2.2, py: -30.0, offX: 0.4, offY: -16.2,
+      angleRad: -2.26, fullExt: true, expressive: true, cloth: 0.2,
     }),
-    axeKf({
-      tMs: 396, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 3.0, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.52, elbowFlexRad: 0.16, gripOffDist: -6.4, handSlide: -1.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 520, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 1.9,
+      torsoLeanRad: -0.14, headNodRad: -0.04, px: 2.2, py: -39.4, offX: -3.2, offY: -17.2,
+      angleRad: -2.18, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.4,
     }),
-    axeKf({
-      tMs: 446, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.0, pelvisDropPx: 2.8, torsoLeanRad: 0.06, headNodRad: 0.02,
-      weaponAngleRad: -0.82, elbowFlexRad: 0.24, gripOffDist: -7.2, handSlide: -1.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.5,
+    axePoseKf({
+      tMs: 552, phase: 'swingArc', easing: 'linear', rootOffsetX: 0.8, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 10.6, py: -31.8, offX: -4.0, offY: -16.8,
+      angleRad: -0.68, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.5,
     }),
-    axeKf({
-      tMs: 490, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.4, pelvisDropPx: 2.7, torsoLeanRad: -0.02, headNodRad: 0.0,
-      weaponAngleRad: -1.1, elbowFlexRad: 0.42, gripOffDist: -7.8, handSlide: -1.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.4,
+    axePoseKf({
+      tMs: 580, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 1.4, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.24, headNodRad: 0.06, px: 12.6, py: -25.2, offX: -4.8, offY: -16.5,
+      angleRad: 0.16, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.6,
     }),
-    axeKf({
-      tMs: 535, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 1.8, pelvisDropPx: 2.9, torsoLeanRad: 0.18, headNodRad: 0.05,
-      weaponAngleRad: -0.5, elbowFlexRad: 0.26, gripOffDist: -7.8, handSlide: -1.2,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.0,
+    axePoseKf({
+      tMs: 650, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 1.8, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.28, headNodRad: 0.08, px: 13.6, py: -24.2, offX: -4.2, offY: -16.2,
+      angleRad: 1.06, fullExt: true, expressive: true, cloth: -1.4,
     }),
-    axeKf({
-      tMs: 580, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 2.8, pelvisDropPx: 3.2, torsoLeanRad: 0.28, headNodRad: 0.08,
-      weaponAngleRad: 0.04, elbowFlexRad: 0.56, gripOffDist: -7.8, handSlide: -1.2,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.6,
+    axePoseKf({
+      tMs: 760, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.18, headNodRad: 0.05, px: 9.0, py: -25.6, offX: 4.5, offY: -14.8,
+      angleRad: -0.42, fullExt: true, expressive: true, cloth: 0.2,
     }),
-    axeKf({
-      tMs: 680, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 2.8, pelvisDropPx: 3.6, torsoLeanRad: 0.3, headNodRad: 0.09,
-      weaponAngleRad: 0.14, elbowFlexRad: 0.66, gripOffDist: -7.8, handSlide: -0.8,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
+    axePoseKf({
+      tMs: 960, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 3.3, py: -27.2, offX: 9.8, offY: -13.4,
+      angleRad: -2.06, fullExt: false, cloth: 2.1,
     }),
-    axeKf({
-      tMs: 800, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 2.6, torsoLeanRad: 0.18, headNodRad: 0.05,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.96, gripOffDist: -6.8, handSlide: 2.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.4,
+    axePoseKf({
+      tMs: 1170, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.13, headNodRad: 0.02, px: 2.8, py: -26.9, offX: 11.1, offY: -12.7,
+      angleRad: -2.18, fullExt: false, cloth: 0.8,
     }),
-    axeKf({
-      tMs: 1020, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.56, elbowFlexRad: 1.34, gripOffDist: -6.8, handSlide: 3.8,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 2.2,
-    }),
-    axeKf({
-      tMs: 1185, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.3, pelvisDropPx: 2.1, torsoLeanRad: 0.12, headNodRad: 0.03,
-      weaponAngleRad: -0.62, elbowFlexRad: 1.44, gripOffDist: -6.8, handSlide: 4.1,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.9,
-    }),
-    axeKf({
-      tMs: 1290, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
+    axeIdleGuardKf(1290, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -445,76 +378,63 @@ export const AXE_WHIFF_CLIP: WeaponAnimClip = {
   durationMs: 1260,
   weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'dashCarry', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'dashCarry'),
+    axePoseKf({
+      tMs: 260, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.3,
+      torsoLeanRad: 0.22, headNodRad: 0.04, px: 3.1, py: -26.1, offX: 8.6, offY: -13.6,
+      angleRad: AXE_IDLE_ANGLE_RAD - 0.02, fullExt: false, cloth: -1.0,
     }),
-    axeKf({
-      tMs: 120, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.05,
-      weaponAngleRad: -0.36, elbowFlexRad: 0.84, gripOffDist: -6.8, handSlide: 3.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.9,
+    axePoseKf({
+      tMs: 332, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.3, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.25, headNodRad: 0.05, px: 3.4, py: -25.8, offX: 13.4, offY: -15.0,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.02, fullExt: false, cloth: -1.6,
     }),
-    axeKf({
-      tMs: 205, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 3.1, torsoLeanRad: 0.24, headNodRad: 0.06,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.26, gripOffDist: -6.4, handSlide: 0.6,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.3,
+    axePoseKf({
+      tMs: 404, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 2.6,
+      torsoLeanRad: 0.27, headNodRad: 0.05, px: 3.5, py: -25.7, offX: 5.8, offY: -14.2,
+      angleRad: AXE_IDLE_ANGLE_RAD + 0.04, fullExt: false, cloth: -1.9,
     }),
-    axeKf({
-      tMs: 260, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 3.1, torsoLeanRad: 0.22, headNodRad: 0.06,
-      weaponAngleRad: -0.26, elbowFlexRad: 0.16, gripOffDist: -6.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.6,
+    axePoseKf({
+      tMs: 430, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.02, headNodRad: 0.0, px: 2.0, py: -30.5, offX: -0.4, offY: -16.4,
+      angleRad: -2.38, fullExt: true, expressive: true, cloth: 0.3,
     }),
-    axeKf({
-      tMs: 365, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 2.9, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.56, elbowFlexRad: 0.16, gripOffDist: -6.4, handSlide: -1.3,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.2,
+    axePoseKf({
+      tMs: 488, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.2, pelvisDropPx: 1.8,
+      torsoLeanRad: -0.2, headNodRad: -0.06, px: 1.75, py: -40.5, offX: -4.0, offY: -17.8,
+      angleRad: -2.4, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.8,
     }),
-    axeKf({
-      tMs: 418, phase: 'dashCarry', easing: 'linear', rootOffsetX: 0.8, pelvisDropPx: 2.7, torsoLeanRad: 0.02, headNodRad: 0.0,
-      weaponAngleRad: -0.94, elbowFlexRad: 0.26, gripOffDist: -7.4, handSlide: -1.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.2,
+    axePoseKf({
+      tMs: 528, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.0, pelvisDropPx: 1.6,
+      torsoLeanRad: 0.16, headNodRad: 0.03, px: 13.0, py: -31.1, offX: -3.0, offY: -17.6,
+      angleRad: -0.62, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.0,
     }),
-    axeKf({
-      tMs: 470, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.6, pelvisDropPx: 2.5, torsoLeanRad: -0.1, headNodRad: -0.04,
-      weaponAngleRad: -1.38, elbowFlexRad: 0.66, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'overhead_hoist', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 1.5,
+    axePoseKf({
+      tMs: 572, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 4.8, pelvisDropPx: 1.2,
+      torsoLeanRad: 0.36, headNodRad: 0.11, px: 15.65, py: -23.8, offX: -2.0, offY: -17.2,
+      angleRad: 1.32, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.6,
     }),
-    axeKf({
-      tMs: 520, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.4, pelvisDropPx: 2.9, torsoLeanRad: 0.18, headNodRad: 0.05,
-      weaponAngleRad: -0.48, elbowFlexRad: 0.24, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.5,
+    axePoseKf({
+      tMs: 655, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.3,
+      torsoLeanRad: 0.38, headNodRad: 0.12, px: 15.6, py: -23.9, offX: -1.8, offY: -17.0,
+      angleRad: 1.28, fullExt: true, expressive: true, cloth: -2.2,
     }),
-    axeKf({
-      tMs: 565, phase: 'swingArc', easing: 'linear', rootOffsetX: 4.8, pelvisDropPx: 3.8, torsoLeanRad: 0.36, headNodRad: 0.12,
-      weaponAngleRad: 0.22, elbowFlexRad: 0.44, gripOffDist: -8.0, handSlide: -1.4,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.6,
+    axePoseKf({
+      tMs: 745, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.6, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.2, headNodRad: 0.06, px: 9.6, py: -25.4, offX: 4.2, offY: -14.8,
+      angleRad: -0.35, fullExt: true, expressive: true, cloth: 0.2,
     }),
-    axeKf({
-      tMs: 655, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 5.2, pelvisDropPx: 4.4, torsoLeanRad: 0.38, headNodRad: 0.14,
-      weaponAngleRad: 0.26, elbowFlexRad: 0.58, gripOffDist: -8.0, handSlide: -1.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -2.4,
+    axePoseKf({
+      tMs: 950, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.14, headNodRad: 0.03, px: 3.3, py: -27.2, offX: 9.8, offY: -13.4,
+      angleRad: -2.06, fullExt: false, cloth: 2.1,
     }),
-    axeKf({
-      tMs: 760, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.6, pelvisDropPx: 2.8, torsoLeanRad: 0.22, headNodRad: 0.07,
-      weaponAngleRad: -0.18, elbowFlexRad: 0.96, gripOffDist: -6.8, handSlide: 2.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.4,
+    axePoseKf({
+      tMs: 1150, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.7,
+      torsoLeanRad: 0.13, headNodRad: 0.02, px: 2.8, py: -26.9, offX: 11.1, offY: -12.7,
+      angleRad: -2.18, fullExt: false, cloth: 0.8,
     }),
-    axeKf({
-      tMs: 990, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: -0.56, elbowFlexRad: 1.34, gripOffDist: -6.8, handSlide: 3.8,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 2.2,
-    }),
-    axeKf({
-      tMs: 1155, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.3, pelvisDropPx: 2.1, torsoLeanRad: 0.12, headNodRad: 0.03,
-      weaponAngleRad: -0.62, elbowFlexRad: 1.44, gripOffDist: -6.8, handSlide: 4.1,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.9,
-    }),
-    axeKf({
-      tMs: 1260, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
+    axeIdleGuardKf(1260, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -524,100 +444,38 @@ export const AXE_BACKLASH_CLIP: WeaponAnimClip = {
   durationMs: AXE_BACKLASH_DURATION_MS,
   weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    axeKf({
-      tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axeIdleGuardKf(0, 'anticipation'),
+    axePoseKf({
+      tMs: 95, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.16, headNodRad: 0.02, px: 4.8, py: -31.8, offX: 7.2, offY: -14.8,
+      angleRad: -1.42, fullExt: true, expressive: true, cloth: -0.4,
     }),
-    axeKf({
-      tMs: 160, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 2.4, torsoLeanRad: -0.06, headNodRad: -0.04,
-      weaponAngleRad: -0.82, elbowFlexRad: 1.54, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.9,
+    axePoseKf({
+      tMs: 168, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 0, pelvisDropPx: 2.4,
+      torsoLeanRad: 0.28, headNodRad: 0.06, px: 12.6, py: -27.4, offX: -2.6, offY: -16.8,
+      angleRad: -0.26, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.5,
     }),
-    axeKf({
-      tMs: 255, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 3.6, torsoLeanRad: -0.24, headNodRad: -0.2,
-      weaponAngleRad: -0.92, elbowFlexRad: 1.62, gripOffDist: -6.8, handSlide: 4.0,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 2.3,
+    axePoseKf({
+      tMs: 222, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 0, pelvisDropPx: 3.1,
+      torsoLeanRad: 0.34, headNodRad: 0.1, px: 14.3, py: -23.8, offX: -2.4, offY: -17.2,
+      angleRad: 0.72, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.2,
     }),
-    axeKf({
-      tMs: 425, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 3.2, torsoLeanRad: -0.18, headNodRad: -0.14,
-      weaponAngleRad: -0.84, elbowFlexRad: 1.56, gripOffDist: -6.8, handSlide: 4.1,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 1.8,
+    axePoseKf({
+      tMs: 262, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 3.6,
+      torsoLeanRad: -0.26, headNodRad: -0.22, px: 2.2, py: -30.2, offX: 13.8, offY: -18.8,
+      angleRad: -1.56, perspective: 'diagonal_backhand', fullExt: true, expressive: true, cloth: 2.6,
     }),
-    axeKf({
-      tMs: 615, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.2, torsoLeanRad: -0.02, headNodRad: -0.03,
-      weaponAngleRad: -0.74, elbowFlexRad: 1.5, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.7,
+    axePoseKf({
+      tMs: 410, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 3.1,
+      torsoLeanRad: -0.2, headNodRad: -0.15, px: 1.4, py: -27.6, offX: 12.2, offY: -16.4,
+      angleRad: -1.82, fullExt: true, expressive: true, cloth: 1.9,
     }),
-    axeKf({
-      tMs: AXE_BACKLASH_DURATION_MS, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
+    axePoseKf({
+      tMs: 600, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.02, headNodRad: -0.02, px: 2.6, py: -27.4, offX: 11.4, offY: -13.6,
+      angleRad: -2.08, fullExt: false, cloth: 0.7,
     }),
-  ],
-};
-
-export const AXE_VICTORY_FLOURISH_CLIP: WeaponAnimClip = {
-  id: 'axe_victory_flourish',
-  verdictKey: 'victory_flourish',
-  durationMs: AXE_VICTORY_DURATION_MS,
-  weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
-  keyframes: [
-    axeKf({
-      tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
-    axeKf({
-      tMs: 250, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 2.2, torsoLeanRad: -0.02, headNodRad: -0.02,
-      weaponAngleRad: -0.96, elbowFlexRad: 1.18, gripOffDist: -8.0, handSlide: 0.6,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: 0.8,
-    }),
-    axeKf({
-      tMs: 360, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 0.8, pelvisDropPx: 2.6, torsoLeanRad: 0.12, headNodRad: 0.04,
-      weaponAngleRad: -0.22, elbowFlexRad: 0.86, gripOffDist: -8.0, handSlide: 0.2,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -0.8,
-    }),
-    axeKf({
-      tMs: 460, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 1.6, pelvisDropPx: 3.1, torsoLeanRad: 0.2, headNodRad: 0.07,
-      weaponAngleRad: 0.2, elbowFlexRad: 0.72, gripOffDist: -8.0, handSlide: 0.0,
-      perspectiveState: 'diagonal_forehand', trailActive: true, allowOverheadReach: true, allowFullExtension: true, clothSwayBias: -1.4,
-    }),
-    axeKf({
-      tMs: 680, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 1.0, pelvisDropPx: 2.8, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: 0.1, elbowFlexRad: 0.94, gripOffDist: -7.8, handSlide: 1.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: false, allowFullExtension: true, clothSwayBias: -0.7,
-    }),
-    axeKf({
-      tMs: 920, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.4, pelvisDropPx: 2.6, torsoLeanRad: 0.02, headNodRad: -0.02,
-      weaponAngleRad: -0.88, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.4,
-    }),
-    axeKf({
-      tMs: 1180, phase: 'swingArc', easing: 'easeInOutCubic', rootOffsetX: -1.2, pelvisDropPx: 2.8, torsoLeanRad: -0.1, headNodRad: -0.04,
-      weaponAngleRad: -1.94, elbowFlexRad: 2.16, gripOffDist: -7.4, handSlide: 4.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 1.1,
-    }),
-    axeKf({
-      tMs: 1380, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: -1.0, pelvisDropPx: 3.3, torsoLeanRad: -0.06, headNodRad: 0.02,
-      weaponAngleRad: -2.02, elbowFlexRad: 2.22, gripOffDist: -7.4, handSlide: 4.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.7,
-    }),
-    axeKf({
-      tMs: 1620, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: -0.8, pelvisDropPx: 2.9, torsoLeanRad: -0.04, headNodRad: 0.0,
-      weaponAngleRad: -1.96, elbowFlexRad: 2.18, gripOffDist: -7.4, handSlide: 4.4,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.5,
-    }),
-    axeKf({
-      tMs: 1820, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 2.0, torsoLeanRad: 0.06, headNodRad: 0.02,
-      weaponAngleRad: -1.02, elbowFlexRad: 1.56, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.35,
-    }),
-    axeKf({
-      tMs: AXE_VICTORY_DURATION_MS, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02,
-      weaponAngleRad: AXE_IDLE_ANGLE_RAD, elbowFlexRad: 1.48, gripOffDist: -6.8, handSlide: 4.2,
-      perspectiveState: 'profile', trailActive: false, allowOverheadReach: true, allowFullExtension: false, clothSwayBias: 0.3,
-    }),
+    axeIdleGuardKf(AXE_BACKLASH_DURATION_MS, 'land', 'easeOutQuad'),
   ],
 };
 

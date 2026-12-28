@@ -39,11 +39,11 @@ import {
   SKELETON_ARCHETYPE_IDS,
   type SkeletonArchetypeId,
 } from '../src/presentation/render/skeletons.ts';
+import { resolveFighterWeaponAngleRad } from '../src/presentation/battle/flourish_overlay.ts';
 import {
   AXE_GRIP_RAIL_BOUNDS,
   HAFT_DARK_HEX,
   HAFT_LIT_HEX,
-  computeTwoHandPommelAxis,
   getWeaponTipWorld,
   renderMeleeWeapon,
 } from '../src/presentation/render/weapon_renderer.ts';
@@ -70,11 +70,8 @@ function stepChoreo(
 
 function getAxeRenderedAxis(snap: ReturnType<BattleChoreographer['getSnapshot']>): {
   readonly angleRad: number;
-  readonly gripLenPx: number;
 } {
-  const s = snap.attacker.frame.sockets;
-  const axis = computeTwoHandPommelAxis(s.hand_main, s.hand_off, snap.attacker.facing);
-  return { angleRad: axis.angleRad, gripLenPx: axis.gripLenPx };
+  return { angleRad: resolveFighterWeaponAngleRad(snap.attacker) };
 }
 
 describe('Pass 2B-M2 — Axe Clip Registration, ActionScript Pacing & Silhouette', () => {
@@ -94,10 +91,11 @@ describe('Pass 2B-M2 — Axe Clip Registration, ActionScript Pacing & Silhouette
       AXE_VICTORY_FLOURISH_CLIP,
     ]).toHaveLength(7);
 
-    expect(AXE_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(1950);
-    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('axe')).toBe(2000);
+    expect(AXE_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(2050);
+    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('axe')).toBe(2100);
 
     const def = getWeaponById('axe');
+    expect(def.handedness).toBe('ONE_HAND');
     const normalRealMs = getActionTotalDurationMs(def.normalScript) + def.normalScript.hits[0]!.freezeMs;
     expect(normalRealMs).toBeGreaterThanOrEqual(1600);
     expect(normalRealMs).toBeLessThanOrEqual(1700);
@@ -113,8 +111,8 @@ describe('Pass 2B-M2 — Axe Clip Registration, ActionScript Pacing & Silhouette
     expect(crit.hits[2]!.freezeMs).toBe(220);
 
     const critRealMs = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critRealMs).toBeGreaterThanOrEqual(3150);
-    expect(critRealMs).toBeLessThanOrEqual(3300);
+    expect(critRealMs).toBeGreaterThanOrEqual(3500);
+    expect(critRealMs).toBeLessThanOrEqual(3650);
   });
 });
 
@@ -143,6 +141,8 @@ describe('Pass 2B-M2 — Law 1 Grip Rail, handSlide, <= 0.22 rad Wrist-Lock & Fl
       biomeRimHex: '#a3b3cc',
       slot: 'equipped',
       perspectiveState: 'profile',
+      swingAngleOffsetRad: snap.attacker.swingAngleOffsetRad,
+      aimElevationRad: snap.attacker.aimElevationRad,
     });
 
     const cosA = Math.cos(axis.angleRad);
@@ -174,29 +174,26 @@ describe('Pass 2B-M2 — Law 1 Grip Rail, handSlide, <= 0.22 rad Wrist-Lock & Fl
     expect(matchedWrapPx).toBeGreaterThanOrEqual(2);
   });
 
-  it('enforces <= 0.22 rad wrist-lock, 0 AnatomyProfile violations, visible handSlide delta, and tipY <= ARENA_FLOOR_Y - 2 across all 7 Axe clips', () => {
+  it('enforces 1H grip (gripOffDist === null), <= 0.22 rad wrist-lock, 0 AnatomyProfile violations, and tipY <= ARENA_FLOOR_Y - 2 across all 7 Axe clips', () => {
     expect(WEAPON_PHYSICS_PROFILES.axe.wristLockCapRad).toBe(0.22);
     expect(WEAPON_PHYSICS_PROFILES.axe.comRatio).toBe(0.78);
 
     const idleSample = sampleAnimClip(AXE_IDLE_CLIP, 0);
-    const swingSample = sampleAnimClip(AXE_NORMAL_CLIP, 720);
-    expect(idleSample.handSlide - swingSample.handSlide).toBeGreaterThanOrEqual(4.5);
+    expect(idleSample.gripOffDist).toBeNull();
+    expect(idleSample.offHandLocalX).not.toBeNull();
 
     const idleClock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const idlePools = createRenderPools();
     const idleChoreo = new BattleChoreographer({ clock: idleClock, pools: idlePools, attackerWeapon: 'axe' });
     idleChoreo.setPhysicsTelemetryEnabled(true);
-    let idleGripLen = 0;
     stepChoreo(idleClock, idleChoreo, 700, 12, { now: 1000 }, (snap) => {
       expect(idleChoreo.getPhysicsTelemetry().violations).toHaveLength(0);
       const axis = getAxeRenderedAxis(snap);
-      idleGripLen = Math.max(idleGripLen, axis.gripLenPx);
       const hand = snap.attacker.frame.sockets.hand_main;
       const tip = getWeaponTipWorld('axe', hand.x, hand.y, axis.angleRad, 1, snap.attacker.perspectiveState);
       expect(tip.y).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2 + 0.5);
     });
 
-    let minSwingGripLen = Number.POSITIVE_INFINITY;
     for (const verdict of ['Normal', 'Crit', 'Graze', 'Whiff', 'Backlash'] as const) {
       const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
       const pools = createRenderPools();
@@ -204,26 +201,22 @@ describe('Pass 2B-M2 — Law 1 Grip Rail, handSlide, <= 0.22 rad Wrist-Lock & Fl
       choreo.setPhysicsTelemetryEnabled(true);
       choreo.playMeleeAction({ weaponId: 'axe', verdict, targetHp: 400, targetMaxHp: 400 });
 
-      stepChoreo(clock, choreo, 3450, 12, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 3650, 12, { now: 1000 }, (snap) => {
         const violations: readonly AnatomyViolation[] = choreo.getPhysicsTelemetry().violations;
-        expect(violations).toHaveLength(0);
+        expect(violations, `${verdict}@${snap.actionElapsedMs}ms`).toHaveLength(0);
         const axis = getAxeRenderedAxis(snap);
-        if (verdict === 'Normal' && snap.actionElapsedMs >= 640 && snap.actionElapsedMs <= 760) {
-          minSwingGripLen = Math.min(minSwingGripLen, axis.gripLenPx);
-        }
         const hand = snap.attacker.frame.sockets.hand_main;
         const tip = getWeaponTipWorld('axe', hand.x, hand.y, axis.angleRad, 1, snap.attacker.perspectiveState);
         expect(tip.y).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2 + 0.5);
       });
     }
-    expect(idleGripLen - minSwingGripLen).toBeGreaterThanOrEqual(4.0);
 
     const vicClock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const vicPools = createRenderPools();
     const vicChoreo = new BattleChoreographer({ clock: vicClock, pools: vicPools, attackerWeapon: 'axe' });
     vicChoreo.setPhysicsTelemetryEnabled(true);
     vicChoreo.playVictoryFlourish();
-    stepChoreo(vicClock, vicChoreo, 2100, 12, { now: 1000 }, (snap) => {
+    stepChoreo(vicClock, vicChoreo, 2200, 12, { now: 1000 }, (snap) => {
       expect(vicChoreo.getPhysicsTelemetry().violations).toHaveLength(0);
       const axis = getAxeRenderedAxis(snap);
       const hand = snap.attacker.frame.sockets.hand_main;
@@ -279,8 +272,8 @@ describe('Pass 2B-M2 — Law 2 Continuity, Coiled Back-Hop Parity & Backlash 0-X
 });
 
 describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle Graze & Flourish FX', () => {
-  it('fires ~380ms x_guard_clash with raw sparks, tremor, 0 silver dome, and 5-skeleton fallbacks followed by Hit 3 brief floor crush & recovery', () => {
-    expect(AXE_CRIT_CLASH_DURATION_MS).toBe(380);
+  it('fires ~470ms two-beat x_guard_clash with raw sparks, tremor, 0 silver dome, and 5-skeleton fallbacks followed by Hit 3 brief floor crush & recovery', () => {
+    expect(AXE_CRIT_CLASH_DURATION_MS).toBe(470);
 
     for (const targetArch of SKELETON_ARCHETYPE_IDS) {
       const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
@@ -302,7 +295,7 @@ describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle
       let adapterSeen = '';
       let maxBriefCrushCollapse = 0;
 
-      stepChoreo(clock, choreo, 3600, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 3850, 10, { now: 1000 }, (snap) => {
         if (snap.activeDefenderCue?.active && snap.activeDefenderCue.kind === 'x_guard_clash') {
           clashFirstMs = Math.min(clashFirstMs, snap.actionElapsedMs);
           clashLastMs = Math.max(clashLastMs, snap.actionElapsedMs);
@@ -320,8 +313,8 @@ describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle
         }
       });
 
-      expect(clashLastMs - clashFirstMs).toBeGreaterThanOrEqual(340);
-      expect(clashLastMs - clashFirstMs).toBeLessThanOrEqual(390);
+      expect(clashLastMs - clashFirstMs).toBeGreaterThanOrEqual(420);
+      expect(clashLastMs - clashFirstMs).toBeLessThanOrEqual(480);
       expect(sawRawSparks).toBe(true);
       expect(sawTremor).toBe(true);
       expect(sawGuardBroken).toBe(true);

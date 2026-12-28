@@ -24,7 +24,7 @@ import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
-import type { LiveActionState } from './choreographer_fx.ts';
+import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
 import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
@@ -357,7 +357,7 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
     state.launchedHits.add(i);
 
     const isGraze = verdict === 'Graze'; const isHeavy = win.kind === 'bow_crit_heavy';
-    const isDodged = liveAction.request.forceDodge === true;
+    const isDodged = isHitDodgedForAction(liveAction.request, i);
     state.releaseElapsedMs = 0; state.releaseDraw = isHeavy ? 1.0 : isGraze ? 0.55 : 0.88; state.releaseSnapped = false;
 
     const bodyHalfW = ARCHETYPE_SPECS[defenderRig.getArchetypeId()].hurtboxHalfWidthPx;

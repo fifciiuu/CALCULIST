@@ -132,14 +132,14 @@ const AXE_NORMAL: ActionScript = {
 
 const AXE_CRIT: ActionScript = {
   id: 'axe_crit',
-  windupMs: 280,
-  dashMs: 260,
-  activeMs: 1680,
-  recoveryMs: 680,
+  windupMs: 260,
+  dashMs: 240,
+  activeMs: 1980,
+  recoveryMs: 700,
   isContinuousRanged: false,
   hits: [
     {
-      t: 150,
+      t: 140,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
@@ -148,7 +148,7 @@ const AXE_CRIT: ActionScript = {
       sfxId: 'axe_chop',
     },
     {
-      t: 520,
+      t: 490,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
@@ -157,7 +157,7 @@ const AXE_CRIT: ActionScript = {
       sfxId: 'axe_chop',
     },
     {
-      t: 1100,
+      t: 1290,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -981,9 +981,9 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     id: 'axe',
     name: 'Axe',
     category: 'MELEE',
-    handedness: 'TWO_HAND',
+    handedness: 'ONE_HAND',
     reachPx: 38,
-    grazeTipOffsetPx: 37,
+    grazeTipOffsetPx: 33,
     hasCritOutline2px: false,
     normalScript: AXE_NORMAL,
     critScript: AXE_CRIT,

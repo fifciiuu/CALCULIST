@@ -50,6 +50,7 @@ export {
   type WeaponPerspectiveState,
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
+  getAxeBladeEdgeWorld,
   getSpearButtWorld,
   getWeaponTipWorld,
 } from './weapon_states.ts';
@@ -319,7 +320,7 @@ export function renderMeleeWeapon(
     const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + Math.abs(sway) * 0.25;
     resetWeaponBuffer();
     if (options.weaponId === 'sword') rasterizeSwordState(localAng, 'holstered', BACK_HOLSTER_SCALE);
-    else if (options.weaponId === 'axe') rasterizeAxeState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
+    else if (options.weaponId === 'axe') rasterizeAxeState(localAng, 'holstered', 8, BACK_HOLSTER_SCALE);
     else if (options.weaponId === 'greatsword') rasterizeGreatswordState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
     else rasterizeSpearState(localAng, 'holstered', BACK_HOLSTER_SCALE);
     flushWeaponBuffer(
@@ -383,7 +384,7 @@ export function renderMeleeWeapon(
 
   const state: WeaponPerspectiveState = options.perspectiveState ?? 'profile';
 
-  if ((options.weaponId === 'greatsword' || options.weaponId === 'axe' || options.weaponId === 'spear') && options.customOriginX === undefined) {
+  if ((options.weaponId === 'greatsword' || options.weaponId === 'spear') && options.customOriginX === undefined) {
     const axis =
       options.weaponId === 'spear'
         ? computePolearmShaftAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing)
@@ -391,8 +392,6 @@ export function renderMeleeWeapon(
     resetWeaponBuffer();
     if (options.weaponId === 'greatsword') {
       rasterizeGreatswordState(axis.angleRad, state, axis.gripLenPx, 1.0);
-    } else if (options.weaponId === 'axe') {
-      rasterizeAxeState(axis.angleRad, state, axis.gripLenPx, 1.0);
     } else {
       rasterizeSpearState(axis.angleRad, state, 1.0);
     }
@@ -424,20 +423,24 @@ export function renderMeleeWeapon(
   const originY = options.customOriginY !== undefined ? options.customOriginY : hand.y;
   const baseAng = getBaseWeaponAngle(options.weaponId, hand, options.facing);
   const angleRad =
-    options.weaponId !== 'sword' && (state === 'horizontal_forehand' || state === 'horizontal_backhand')
+    options.weaponId !== 'sword' &&
+    options.weaponId !== 'axe' &&
+    (state === 'horizontal_forehand' || state === 'horizontal_backhand')
       ? (options.aimElevationRad ?? 0) * 0.5
       : baseAng + (options.aimElevationRad ?? 0) + (options.swingAngleOffsetRad ?? 0);
 
   resetWeaponBuffer();
   if (options.weaponId === 'sword') rasterizeSwordState(angleRad, state, 1.0);
-  else if (options.weaponId === 'axe') rasterizeAxeState(angleRad, state, 10, 1.0);
+  else if (options.weaponId === 'axe') rasterizeAxeState(angleRad, state, 8, 1.0);
   else if (options.weaponId === 'greatsword') rasterizeGreatswordState(angleRad, state, 10, 1.0);
   else rasterizeSpearState(angleRad, state, 1.0);
 
   const clipY =
     options.allowFloorBurial === true
       ? toPx(options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y) + oyPx
-      : null;
+      : options.weaponId === 'axe'
+        ? toPx((options.frame?.floorY ?? FLOOR_Y) + 2) + oyPx
+        : null;
 
   flushWeaponBuffer(
     compositor,

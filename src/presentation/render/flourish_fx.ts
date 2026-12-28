@@ -17,6 +17,8 @@ export interface SwordFlourishFxInput {
   readonly tipY: number;
   readonly guardX: number;
   readonly guardY: number;
+  readonly edgeX?: number | undefined;
+  readonly edgeY?: number | undefined;
   readonly facing: FacingDirection;
   readonly glintHex?: string | undefined;
 }
@@ -47,10 +49,10 @@ export const SWORD_PLANT_IMPACT_MS = 1440;
 export const SWORD_PLANT_SPARK_END_MS = 1720;
 export const SWORD_FLOURISH_GLINT_START_MS = 1660;
 export const SWORD_FLOURISH_GLINT_END_MS = 2060;
-export const AXE_GRIT_FLICK_START_MS = 300;
-export const AXE_GRIT_FLICK_END_MS = 680;
-export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1220;
-export const AXE_SHOULDER_SETTLE_GLINT_END_MS = 1600;
+export const AXE_GRIT_FLICK_START_MS = 380;
+export const AXE_GRIT_FLICK_END_MS = 760;
+export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1320;
+export const AXE_SHOULDER_SETTLE_GLINT_END_MS = 1780;
 export const GREATSWORD_HAND_DUST_CLAP1_MS = 720;
 export const GREATSWORD_HAND_DUST_CLAP2_MS = 1080;
 export const GREATSWORD_HAND_DUST_SPAN_MS = 320;
@@ -223,13 +225,13 @@ export function sampleAxeGritFlickSparks(
   if (fade <= 0.04) return [];
 
   const result: BloodFlickSparkSample[] = [];
-  const palette = ['#c6d4e1', '#9b93a8', '#f5b855', '#736c82'] as const;
+  const palette = ['#d93b48', '#c6d4e1', '#f5b855', '#9b93a8'] as const;
   const prevU = Math.max(0, u - 0.14);
 
   for (let i = 0; i < 10; i += 1) {
-    const ang = 0.08 + i * 0.11;
-    const speedPx = 12 + i * 2.8;
-    const gravityPx = 18 + (i % 3) * 4.2;
+    const ang = 0.18 + i * 0.1;
+    const speedPx = 11 + i * 2.4;
+    const gravityPx = 14 + (i % 3) * 3.6;
     const dx = Math.cos(ang) * speedPx * input.facing;
     const dy = Math.sin(ang) * speedPx;
     const x = input.tipX + dx * u;
@@ -241,7 +243,7 @@ export function sampleAxeGritFlickSparks(
       y,
       prevX,
       prevY,
-      colorHex: palette[i % palette.length] ?? '#c6d4e1',
+      colorHex: palette[i % palette.length] ?? '#d93b48',
       alpha: clamp01(fade * (i % 3 === 0 ? 1.05 : 0.92)),
     });
   }
@@ -255,11 +257,12 @@ export function renderAxeFlourishFx(
   offsetY = 0,
 ): void {
   const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
-  const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2000);
+  const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2100);
   if (elapsed < 0 || elapsed > duration) return;
 
   const oxPx = toPx(offsetX);
   const oyPx = toPx(offsetY);
+  const floorPxY = INTERNAL_FLOOR_Y + oyPx;
   const sparks = sampleAxeGritFlickSparks(input);
   if (sparks.length > 0) {
     const flickU = clamp01((elapsed - AXE_GRIT_FLICK_START_MS) / (AXE_GRIT_FLICK_END_MS - AXE_GRIT_FLICK_START_MS));
@@ -269,22 +272,22 @@ export function renderAxeFlourishFx(
       if (!sp) continue;
       const abgr = hexToAbgr(sp.colorHex);
       const sx = toPx(sp.x) + oxPx;
-      const sy = toPx(sp.y) + oyPx;
+      const sy = Math.min(floorPxY, toPx(sp.y) + oyPx);
       if (i % 3 === 2 && sp.alpha > 0.25) {
-        compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, abgr, sp.alpha);
+        compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, Math.min(floorPxY, toPx(sp.prevY) + oyPx), sx, sy, abgr, sp.alpha);
       } else {
         compositor.ditherPixel(sx, sy, abgr, sp.alpha);
       }
     }
-    compositor.drawQuantizedGlow(toPx(input.tipX) + oxPx, toPx(input.tipY) + oyPx, toSize(8), '#f5b855', 0.3 * fade, 2);
+    compositor.drawQuantizedGlow(toPx(input.tipX) + oxPx, Math.min(floorPxY, toPx(input.tipY) + oyPx), toSize(8), '#f5b855', 0.3 * fade, 2);
   }
 
   if (elapsed >= AXE_SHOULDER_SETTLE_GLINT_START_MS && elapsed <= AXE_SHOULDER_SETTLE_GLINT_END_MS) {
     const glintU =
       (elapsed - AXE_SHOULDER_SETTLE_GLINT_START_MS) /
       (AXE_SHOULDER_SETTLE_GLINT_END_MS - AXE_SHOULDER_SETTLE_GLINT_START_MS);
-    const gx = input.guardX + (input.tipX - input.guardX) * 0.78;
-    const gy = input.guardY + (input.tipY - input.guardY) * 0.78;
+    const gx = input.edgeX ?? input.guardX + (input.tipX - input.guardX) * 0.78;
+    const gy = input.edgeY ?? input.guardY + (input.tipY - input.guardY) * 0.78;
     renderControlledFinisherGlint(compositor, gx, gy, glintU, offsetX, offsetY, input.glintHex ?? '#f2c14e');
   }
 }

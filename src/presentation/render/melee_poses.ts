@@ -92,11 +92,11 @@ export function evaluateMeleeStancePose(
     return clampJointPose({
       ...base,
       pelvisDropPx: base.pelvisDropPx + (spec.isFloating ? 0 : 1.1),
-      torsoLeanRad: base.torsoLeanRad + 0.08,
-      frontShoulderRad: 1.54 + breath * 0.04,
-      frontElbowFlexRad: 0.45 - breath * 0.04,
-      backShoulderRad: 0.2 + breath * 0.03,
-      backElbowFlexRad: 1.85 - breath * 0.03,
+      torsoLeanRad: base.torsoLeanRad + 0.06,
+      frontShoulderRad: -0.4 + breath * 0.04,
+      frontElbowFlexRad: 2.36 - breath * 0.04,
+      backShoulderRad: 0.26 + breath * 0.03,
+      backElbowFlexRad: 0.48 - breath * 0.03,
       frontFootOffsetX: -spec.stanceSpreadPx - 1.5,
       backFootOffsetX: spec.stanceSpreadPx + 1.3,
     }, spec);

@@ -502,7 +502,7 @@ export function renderBattleScene(
   const drewCustomFlourish =
     snapshot.victoryFlourishRunning &&
     renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
-  if (!drewCustomFlourish && snapshot.activeGlint) {
+  if (!drewCustomFlourish && snapshot.activeGlint && !snapshot.activeDefenderCue?.active) {
     renderControlledFinisherGlint(
       compositor,
       snapshot.activeGlint.x,

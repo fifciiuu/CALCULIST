@@ -287,6 +287,7 @@ export interface DefenderCue {
   readonly tMs: number;
   readonly durationMs: number;
   readonly kind: DefenderCueKind;
+  readonly hitIndex?: number | undefined;
   readonly pressForce?: number | undefined;
   readonly targetSocket?: DefenderCueTargetSocket | undefined;
 }

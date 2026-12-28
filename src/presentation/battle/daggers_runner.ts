@@ -22,7 +22,7 @@ import {
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
-import type { LiveActionState } from './choreographer_fx.ts';
+import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
 import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
@@ -337,7 +337,7 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
     state.launchedHits.add(i);
 
     const isGraze = verdict === 'Graze'; const isHeavy = win.kind === 'dagger_crit_heavy';
-    const isDodged = liveAction.request.forceDodge === true;
+    const isDodged = isHitDodgedForAction(liveAction.request, i);
     const launchHand = win.hand === 'off' ? sockets.hand_off : sockets.hand_main;
     const bodyHalfW = ARCHETYPE_SPECS[defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
     const frontArmorX = facing === 1

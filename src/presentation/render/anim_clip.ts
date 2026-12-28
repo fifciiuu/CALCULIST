@@ -1,3 +1,4 @@
+import type { ActionScript } from '../../core/timing/action_schema.ts';
 import type { DefenderCue } from '../physics/physics_types.ts';
 import type { AnchorTrack, VerdictClipKey, WeaponCue } from './clips/clip_contracts.ts';
 import type { WeaponPerspectiveState } from './weapon_states.ts';
@@ -51,6 +52,13 @@ export interface WeaponAnimKeyframe {
   readonly clothSwayBias: number;
 }
 
+export interface ClipContactHold {
+  readonly hitIndex: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly bypassBridgeMs: number;
+}
+
 export interface WeaponAnimClip {
   readonly id: string;
   readonly durationMs: number;
@@ -59,6 +67,7 @@ export interface WeaponAnimClip {
   readonly weaponCues?: readonly WeaponCue[] | undefined;
   readonly anchorTrack?: AnchorTrack | undefined;
   readonly defenderCues?: readonly DefenderCue[] | undefined;
+  readonly contactHolds?: readonly ClipContactHold[] | undefined;
 }
 
 export interface SampledWeaponAnimClip {
@@ -238,6 +247,107 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     allowFullExtension: a.allowFullExtension !== false || b.allowFullExtension !== false,
     expressiveSwing: a.expressiveSwing === true || b.expressiveSwing === true,
     clothSwayBias: lerp(a.clothSwayBias, b.clothSwayBias, easedU),
+  };
+}
+
+export function resolveDefenderCueHitIndex(cue: DefenderCue, script: ActionScript): number {
+  if (cue.hitIndex !== undefined) return cue.hitIndex;
+  const activeStartMs = script.windupMs + script.dashMs;
+  for (let i = 0; i < script.hits.length; i += 1) {
+    const h = script.hits[i];
+    if (h && activeStartMs + h.t >= cue.tMs) return i;
+  }
+  return Math.max(0, script.hits.length - 1);
+}
+
+export function compileResolvedActionTimeline(
+  script: ActionScript,
+  clip: WeaponAnimClip | null,
+  isHitDodged: (hitIndex: number) => boolean,
+): { readonly script: ActionScript; readonly clip: WeaponAnimClip | null } {
+  if (!clip) return { script, clip: null };
+  const holds = clip.contactHolds ?? [];
+  const bypassed: { readonly startMs: number; readonly endMs: number; readonly shiftMs: number }[] = [];
+  for (let i = 0; i < holds.length; i += 1) {
+    const h = holds[i];
+    if (!h || !isHitDodged(h.hitIndex)) continue;
+    const shiftMs = h.endMs - h.startMs - h.bypassBridgeMs;
+    if (shiftMs > 0) bypassed.push({ startMs: h.startMs, endMs: h.endMs, shiftMs });
+  }
+  bypassed.sort((a, b) => a.startMs - b.startMs);
+
+  const rawCues = clip.defenderCues;
+  const keptCues = rawCues
+    ? rawCues.filter((c) => !isHitDodged(resolveDefenderCueHitIndex(c, script)))
+    : undefined;
+  const cuesChanged = rawCues !== undefined && keptCues !== undefined && keptCues.length !== rawCues.length;
+  if (bypassed.length === 0 && !cuesChanged) return { script, clip };
+
+  const shiftTime = (tMs: number): number => {
+    let delta = 0;
+    for (let i = 0; i < bypassed.length; i += 1) {
+      const b = bypassed[i]!;
+      if (tMs >= b.endMs) delta += b.shiftMs;
+    }
+    return Math.max(0, tMs - delta);
+  };
+  const totalShiftMs = bypassed.reduce((sum, b) => sum + b.shiftMs, 0);
+  const activeStartMs = script.windupMs + script.dashMs;
+
+  const resolvedScript: ActionScript =
+    totalShiftMs > 0
+      ? {
+          ...script,
+          activeMs: Math.max(1, script.activeMs - totalShiftMs),
+          hits: script.hits.map((h) => ({
+            ...h,
+            t: Math.max(0, shiftTime(activeStartMs + h.t) - activeStartMs),
+          })),
+        }
+      : script;
+
+  const keyframes =
+    totalShiftMs > 0
+      ? clip.keyframes
+          .filter((kf) => !bypassed.some((b) => kf.tMs > b.startMs && kf.tMs < b.endMs))
+          .map((kf) => ({ ...kf, tMs: shiftTime(kf.tMs) }))
+      : clip.keyframes;
+
+  const anchorTrack =
+    totalShiftMs > 0 && clip.anchorTrack
+      ? {
+          keyframes: clip.anchorTrack.keyframes.map((ak) => ({
+            ...ak,
+            tMs: shiftTime(ak.tMs),
+          })),
+        }
+      : clip.anchorTrack;
+
+  const defenderCues = keptCues
+    ? keptCues.map((c) => ({
+        ...c,
+        hitIndex: resolveDefenderCueHitIndex(c, script),
+        tMs: shiftTime(c.tMs),
+      }))
+    : undefined;
+
+  const contactHolds =
+    totalShiftMs > 0 && clip.contactHolds
+      ? clip.contactHolds
+          .filter((h) => !isHitDodged(h.hitIndex))
+          .map((h) => ({ ...h, startMs: shiftTime(h.startMs), endMs: shiftTime(h.endMs) }))
+      : clip.contactHolds;
+
+  return {
+    script: resolvedScript,
+    clip: {
+      ...clip,
+      durationMs: Math.max(1, clip.durationMs - totalShiftMs),
+      keyframes,
+      anchorTrack,
+      defenderCues,
+      contactHolds,
+    },
   };
 }
 
