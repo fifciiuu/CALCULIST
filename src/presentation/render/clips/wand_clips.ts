@@ -6,13 +6,15 @@ import type {
 } from '../anim_clip.ts';
 import type { WeaponPerspectiveState } from '../weapon_states.ts';
 
-export const WAND_IDLE_ANGLE_RAD = -0.36;
+export const WAND_IDLE_ANGLE_RAD = -0.5;
+export const WAND_IDLE_ELBOW_FLEX_RAD = 1.04;
+export const WAND_IDLE_WRIST_OFFSET_RAD = -0.54;
 export const WAND_NORMAL_CAST_ANGLE_RAD = -0.06;
 export const WAND_CRIT_VORTEX_START_MS = 590;
 export const WAND_CRIT_VORTEX_END_MS = 980;
 export const WAND_CRIT_SIDESTEP_START_MS = 850;
 export const WAND_CRIT_SIDESTEP_DURATION_MS = 140;
-export const WAND_CRIT_BEAM_ANGLE_RAD = -0.04;
+export const WAND_CRIT_BEAM_ANGLE_RAD = -0.02;
 export const WAND_VICTORY_DURATION_MS = 1850;
 export const WAND_BACKLASH_DURATION_MS = 780;
 
@@ -62,17 +64,17 @@ function wandKf(k: WandKeyInput): WeaponAnimKeyframe {
 
   const backShX = chestX + HUMANOID_BACK_SH_X;
   const backShY = chestY + HUMANOID_SH_Y;
-  let offX = k.offHandLocalX ?? 7.4;
-  let offY = k.offHandLocalY ?? -15.4;
+  let offX = k.offHandLocalX ?? 9.2;
+  let offY = k.offHandLocalY ?? -12.5;
   if (k.braceWrist === true) {
-    offX = mainX - k.rootOffsetX - Math.cos(foreAxis) * 2.8;
-    offY = mainY - Math.sin(foreAxis) * 2.8 + 0.8;
+    offX = mainX - k.rootOffsetX - Math.cos(foreAxis) * 1.0;
+    offY = mainY - Math.sin(foreAxis) * 1.0 + 2.7;
   }
   const odx = offX + k.rootOffsetX - backShX;
   const ody = offY - backShY;
   const odist = Math.hypot(odx, ody);
   const maxOffReach = 14.8;
-  const minOffReach = 4.2;
+  const minOffReach = 6.0;
   if (odist > maxOffReach && odist > 1e-4) {
     const s = maxOffReach / odist;
     offX = backShX + odx * s - k.rootOffsetX;
@@ -109,15 +111,35 @@ function wandKf(k: WandKeyInput): WeaponAnimKeyframe {
   };
 }
 
+function wandIdleAnchorKf(tMs: number, phase: WeaponClipPhase, easing?: AnimEasingId): WeaponAnimKeyframe {
+  return wandKf({
+    tMs,
+    phase,
+    easing,
+    rootOffsetX: 0,
+    pelvisDropPx: 2.0,
+    torsoLeanRad: 0.08,
+    headNodRad: 0.02,
+    weaponAngleRad: WAND_IDLE_ANGLE_RAD,
+    elbowFlexRad: WAND_IDLE_ELBOW_FLEX_RAD,
+    wristOffsetRad: WAND_IDLE_WRIST_OFFSET_RAD,
+    offHandLocalX: 9.2,
+    offHandLocalY: -12.5,
+    trailActive: false,
+    allowFullExtension: false,
+    clothSwayBias: 0.16,
+  });
+}
+
 export const WAND_IDLE_CLIP: WeaponAnimClip = {
   id: 'wand_idle',
   durationMs: 667,
   keyframes: [
-    wandKf({ tMs: 0, phase: 'land', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 167, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.03, weaponAngleRad: -0.34, elbowFlexRad: 1.3, wristOffsetRad: -0.07, offHandLocalX: 7.1, offHandLocalY: -15.0, trailActive: false, allowFullExtension: false, clothSwayBias: 0.42 }),
-    wandKf({ tMs: 333, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.15, pelvisDropPx: 1.8, torsoLeanRad: 0.09, headNodRad: 0.04, weaponAngleRad: -0.33, elbowFlexRad: 1.28, wristOffsetRad: -0.06, offHandLocalX: 7.2, offHandLocalY: -14.8, trailActive: false, allowFullExtension: false, clothSwayBias: 0.25 }),
-    wandKf({ tMs: 500, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.08, pelvisDropPx: 1.4, torsoLeanRad: 0.07, headNodRad: 0.03, weaponAngleRad: -0.35, elbowFlexRad: 1.3, wristOffsetRad: -0.07, offHandLocalX: 7.0, offHandLocalY: -15.2, trailActive: false, allowFullExtension: false, clothSwayBias: 0.12 }),
-    wandKf({ tMs: 667, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'land'),
+    wandKf({ tMs: 167, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 2.35, torsoLeanRad: 0.095, headNodRad: 0.03, weaponAngleRad: -0.48, elbowFlexRad: 1.02, wristOffsetRad: -0.53, offHandLocalX: 9.4, offHandLocalY: -12.2, trailActive: false, allowFullExtension: false, clothSwayBias: 0.42 }),
+    wandKf({ tMs: 333, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.14, pelvisDropPx: 2.55, torsoLeanRad: 0.105, headNodRad: 0.04, weaponAngleRad: -0.47, elbowFlexRad: 1.0, wristOffsetRad: -0.52, offHandLocalX: 9.5, offHandLocalY: -12.0, trailActive: false, allowFullExtension: false, clothSwayBias: 0.26 }),
+    wandKf({ tMs: 500, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.07, pelvisDropPx: 2.2, torsoLeanRad: 0.09, headNodRad: 0.03, weaponAngleRad: -0.49, elbowFlexRad: 1.02, wristOffsetRad: -0.53, offHandLocalX: 9.3, offHandLocalY: -12.3, trailActive: false, allowFullExtension: false, clothSwayBias: 0.14 }),
+    wandIdleAnchorKf(667, 'land', 'easeInOutCubic'),
   ],
 };
 
@@ -133,15 +155,15 @@ export const WAND_NORMAL_CLIP: WeaponAnimClip = {
     ],
   },
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 150, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.8, pelvisDropPx: 1.8, torsoLeanRad: -0.08, headNodRad: -0.02, weaponAngleRad: -0.66, elbowFlexRad: 1.72, wristOffsetRad: -0.18, offHandLocalX: 5.2, offHandLocalY: -16.2, trailActive: false, clothSwayBias: 0.95 }),
-    wandKf({ tMs: 240, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.1, pelvisDropPx: 2.0, torsoLeanRad: -0.11, headNodRad: -0.03, weaponAngleRad: -0.74, elbowFlexRad: 1.82, wristOffsetRad: -0.22, offHandLocalX: 4.8, offHandLocalY: -16.6, trailActive: false, clothSwayBias: 1.25 }),
-    wandKf({ tMs: 290, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 1.7, torsoLeanRad: 0.12, headNodRad: 0.04, weaponAngleRad: -0.22, elbowFlexRad: 0.88, wristOffsetRad: 0.1, offHandLocalX: 7.4, offHandLocalY: -15.2, trailActive: true, clothSwayBias: -1.1 }),
-    wandKf({ tMs: 320, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 1.2, pelvisDropPx: 1.6, torsoLeanRad: 0.18, headNodRad: 0.05, weaponAngleRad: WAND_NORMAL_CAST_ANGLE_RAD, elbowFlexRad: 0.34, wristOffsetRad: 0.14, offHandLocalX: 7.8, offHandLocalY: -15.0, trailActive: true, clothSwayBias: -1.8 }),
-    wandKf({ tMs: 420, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.3, pelvisDropPx: 1.8, torsoLeanRad: 0.04, headNodRad: 0.01, weaponAngleRad: -0.14, elbowFlexRad: 0.56, wristOffsetRad: 0.04, offHandLocalX: 7.2, offHandLocalY: -15.2, trailActive: false, clothSwayBias: 0.9 }),
-    wandKf({ tMs: 660, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 1.5, torsoLeanRad: 0.05, headNodRad: 0.02, weaponAngleRad: -0.2, elbowFlexRad: 0.82, wristOffsetRad: 0.0, offHandLocalX: 7.0, offHandLocalY: -15.3, trailActive: false, clothSwayBias: 0.45 }),
-    wandKf({ tMs: 920, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.3, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: -0.32, elbowFlexRad: 1.18, wristOffsetRad: -0.06, offHandLocalX: 6.9, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.2 }),
-    wandKf({ tMs: 1250, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 150, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.8, pelvisDropPx: 2.3, torsoLeanRad: -0.07, headNodRad: -0.02, weaponAngleRad: -0.74, elbowFlexRad: 1.62, wristOffsetRad: -0.34, offHandLocalX: 5.8, offHandLocalY: -14.2, trailActive: false, clothSwayBias: 0.95 }),
+    wandKf({ tMs: 240, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.1, pelvisDropPx: 2.5, torsoLeanRad: -0.1, headNodRad: -0.03, weaponAngleRad: -0.82, elbowFlexRad: 1.72, wristOffsetRad: -0.34, offHandLocalX: 5.4, offHandLocalY: -14.8, trailActive: false, clothSwayBias: 1.25 }),
+    wandKf({ tMs: 290, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 2.2, torsoLeanRad: 0.12, headNodRad: 0.04, weaponAngleRad: -0.22, elbowFlexRad: 0.82, wristOffsetRad: 0.08, offHandLocalX: 7.4, offHandLocalY: -14.2, trailActive: true, clothSwayBias: -1.1 }),
+    wandKf({ tMs: 320, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 1.2, pelvisDropPx: 2.1, torsoLeanRad: 0.18, headNodRad: 0.05, weaponAngleRad: WAND_NORMAL_CAST_ANGLE_RAD, elbowFlexRad: 0.34, wristOffsetRad: 0.12, offHandLocalX: 7.8, offHandLocalY: -14.0, trailActive: true, clothSwayBias: -1.8 }),
+    wandKf({ tMs: 420, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.3, pelvisDropPx: 2.2, torsoLeanRad: 0.05, headNodRad: 0.01, weaponAngleRad: -0.16, elbowFlexRad: 0.56, wristOffsetRad: -0.06, offHandLocalX: 7.2, offHandLocalY: -13.6, trailActive: false, clothSwayBias: 0.9 }),
+    wandKf({ tMs: 660, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 2.1, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: -0.28, elbowFlexRad: 0.8, wristOffsetRad: -0.24, offHandLocalX: 6.9, offHandLocalY: -13.2, trailActive: false, clothSwayBias: 0.45 }),
+    wandKf({ tMs: 920, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.05, torsoLeanRad: 0.07, headNodRad: 0.02, weaponAngleRad: -0.44, elbowFlexRad: 0.96, wristOffsetRad: -0.44, offHandLocalX: 6.7, offHandLocalY: -12.7, trailActive: false, allowFullExtension: false, clothSwayBias: 0.2 }),
+    wandIdleAnchorKf(1250, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -155,6 +177,7 @@ export const WAND_CRIT_CLIP: WeaponAnimClip = {
       tMs: WAND_CRIT_SIDESTEP_START_MS,
       durationMs: WAND_CRIT_SIDESTEP_DURATION_MS,
       kind: 'failed_sidestep',
+      hitIndex: 2,
       pressForce: 1.25,
       targetSocket: 'torso',
     },
@@ -166,21 +189,21 @@ export const WAND_CRIT_CLIP: WeaponAnimClip = {
     ],
   },
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 180, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 1.7, torsoLeanRad: -0.04, headNodRad: -0.01, weaponAngleRad: -0.58, elbowFlexRad: 1.62, wristOffsetRad: -0.16, offHandLocalX: 5.8, offHandLocalY: -16.0, trailActive: false, clothSwayBias: 0.8 }),
-    wandKf({ tMs: 240, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.8, pelvisDropPx: 1.7, torsoLeanRad: 0.14, headNodRad: 0.04, weaponAngleRad: -0.12, elbowFlexRad: 0.56, wristOffsetRad: 0.12, offHandLocalX: 7.4, offHandLocalY: -15.2, trailActive: true, clothSwayBias: -1.3 }),
-    wandKf({ tMs: 330, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.5, pelvisDropPx: 1.8, torsoLeanRad: -0.02, headNodRad: 0.0, weaponAngleRad: -0.54, elbowFlexRad: 1.54, wristOffsetRad: -0.14, offHandLocalX: 6.0, offHandLocalY: -16.4, trailActive: false, clothSwayBias: 0.7 }),
-    wandKf({ tMs: 400, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 1.0, pelvisDropPx: 1.7, torsoLeanRad: 0.16, headNodRad: 0.05, weaponAngleRad: -0.05, elbowFlexRad: 0.44, wristOffsetRad: 0.14, offHandLocalX: 7.6, offHandLocalY: -15.6, trailActive: true, clothSwayBias: -1.5 }),
-    wandKf({ tMs: 530, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.4, pelvisDropPx: 2.2, torsoLeanRad: 0.1, headNodRad: 0.03, weaponAngleRad: -0.1, elbowFlexRad: 0.92, wristOffsetRad: 0.0, braceWrist: true, trailActive: false, clothSwayBias: 0.5 }),
-    wandKf({ tMs: WAND_CRIT_VORTEX_START_MS, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.8, pelvisDropPx: 2.7, torsoLeanRad: 0.15, headNodRad: 0.05, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.72, wristOffsetRad: 0.0, braceWrist: true, trailActive: false, clothSwayBias: 1.2 }),
-    wandKf({ tMs: 790, phase: 'anticipation', easing: 'linear', rootOffsetX: -1.0, pelvisDropPx: 2.9, torsoLeanRad: 0.17, headNodRad: 0.06, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.66, wristOffsetRad: 0.0, braceWrist: true, trailActive: false, clothSwayBias: 1.7 }),
-    wandKf({ tMs: WAND_CRIT_VORTEX_END_MS, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.6, pelvisDropPx: 2.8, torsoLeanRad: 0.14, headNodRad: 0.04, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.36, wristOffsetRad: 0.02, braceWrist: true, trailActive: true, clothSwayBias: -1.4 }),
-    wandKf({ tMs: 1040, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: -0.6, pelvisDropPx: 2.6, torsoLeanRad: -0.12, headNodRad: -0.05, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.38, wristOffsetRad: 0.0, braceWrist: true, trailActive: true, clothSwayBias: 2.6 }),
-    wandKf({ tMs: 1220, phase: 'contact', easing: 'linear', rootOffsetX: -0.8, pelvisDropPx: 2.5, torsoLeanRad: -0.14, headNodRad: -0.06, weaponAngleRad: -0.08, elbowFlexRad: 0.44, wristOffsetRad: -0.02, braceWrist: true, trailActive: true, clothSwayBias: 2.8 }),
-    wandKf({ tMs: 1380, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: -0.4, pelvisDropPx: 2.1, torsoLeanRad: -0.06, headNodRad: -0.02, weaponAngleRad: -0.14, elbowFlexRad: 0.68, wristOffsetRad: -0.04, braceWrist: true, trailActive: false, clothSwayBias: 1.6 }),
-    wandKf({ tMs: 1600, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 1.6, torsoLeanRad: 0.03, headNodRad: 0.01, weaponAngleRad: -0.26, elbowFlexRad: 1.06, wristOffsetRad: -0.06, offHandLocalX: 6.9, offHandLocalY: -15.6, trailActive: false, clothSwayBias: 0.6 }),
-    wandKf({ tMs: 1860, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.3, torsoLeanRad: 0.05, headNodRad: 0.02, weaponAngleRad: -0.34, elbowFlexRad: 1.24, wristOffsetRad: -0.07, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.25 }),
-    wandKf({ tMs: 2140, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 180, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 2.2, torsoLeanRad: -0.04, headNodRad: -0.01, weaponAngleRad: -0.66, elbowFlexRad: 1.52, wristOffsetRad: -0.28, offHandLocalX: 6.0, offHandLocalY: -14.4, trailActive: false, clothSwayBias: 0.8 }),
+    wandKf({ tMs: 240, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.8, pelvisDropPx: 2.2, torsoLeanRad: 0.12, headNodRad: 0.04, weaponAngleRad: -0.1, elbowFlexRad: 0.52, wristOffsetRad: 0.08, offHandLocalX: 7.4, offHandLocalY: -14.2, trailActive: true, clothSwayBias: -1.3 }),
+    wandKf({ tMs: 330, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.5, pelvisDropPx: 2.3, torsoLeanRad: -0.02, headNodRad: 0.0, weaponAngleRad: -0.6, elbowFlexRad: 1.44, wristOffsetRad: -0.24, offHandLocalX: 6.2, offHandLocalY: -15.0, trailActive: false, clothSwayBias: 0.7 }),
+    wandKf({ tMs: 400, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 1.0, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04, weaponAngleRad: -0.04, elbowFlexRad: 0.42, wristOffsetRad: 0.1, offHandLocalX: 7.6, offHandLocalY: -15.2, trailActive: true, clothSwayBias: -1.5 }),
+    wandKf({ tMs: 530, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.3, pelvisDropPx: 2.45, torsoLeanRad: 0.04, headNodRad: 0.01, weaponAngleRad: -0.04, elbowFlexRad: 0.54, wristOffsetRad: -0.08, braceWrist: true, trailActive: false, clothSwayBias: 0.45 }),
+    wandKf({ tMs: WAND_CRIT_VORTEX_START_MS, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 2.7, torsoLeanRad: 0.06, headNodRad: 0.01, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.38, wristOffsetRad: -0.08, braceWrist: true, trailActive: false, clothSwayBias: 1.1 }),
+    wandKf({ tMs: 790, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.8, pelvisDropPx: 2.8, torsoLeanRad: 0.08, headNodRad: 0.02, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.32, wristOffsetRad: -0.08, braceWrist: true, trailActive: false, clothSwayBias: 1.6 }),
+    wandKf({ tMs: WAND_CRIT_VORTEX_END_MS, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 2.8, torsoLeanRad: 0.06, headNodRad: 0.01, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.22, wristOffsetRad: -0.06, braceWrist: true, trailActive: true, clothSwayBias: -1.2 }),
+    wandKf({ tMs: 1040, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: -0.5, pelvisDropPx: 2.75, torsoLeanRad: -0.07, headNodRad: -0.03, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.26, wristOffsetRad: -0.06, braceWrist: true, trailActive: true, clothSwayBias: 2.4 }),
+    wandKf({ tMs: 1240, phase: 'contact', easing: 'linear', rootOffsetX: -0.7, pelvisDropPx: 2.65, torsoLeanRad: -0.08, headNodRad: -0.03, weaponAngleRad: WAND_CRIT_BEAM_ANGLE_RAD, elbowFlexRad: 0.28, wristOffsetRad: -0.06, braceWrist: true, trailActive: true, clothSwayBias: 2.6 }),
+    wandKf({ tMs: 1380, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: -0.3, pelvisDropPx: 2.35, torsoLeanRad: -0.03, headNodRad: -0.01, weaponAngleRad: -0.1, elbowFlexRad: 0.54, wristOffsetRad: -0.14, braceWrist: true, trailActive: false, clothSwayBias: 1.4 }),
+    wandKf({ tMs: 1620, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 2.15, torsoLeanRad: 0.03, headNodRad: 0.01, weaponAngleRad: -0.32, elbowFlexRad: 0.82, wristOffsetRad: -0.34, offHandLocalX: 6.8, offHandLocalY: -13.6, trailActive: false, clothSwayBias: 0.55 }),
+    wandKf({ tMs: 1880, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.05, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: -0.45, elbowFlexRad: 0.98, wristOffsetRad: -0.48, offHandLocalX: 6.7, offHandLocalY: -12.8, trailActive: false, allowFullExtension: false, clothSwayBias: 0.24 }),
+    wandIdleAnchorKf(2140, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -190,12 +213,12 @@ export const WAND_GRAZE_CLIP: WeaponAnimClip = {
   durationMs: 1160,
   weaponCues: [{ tMs: 0, mainSlot: 'wand', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 220, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 1.8, torsoLeanRad: -0.06, headNodRad: -0.02, weaponAngleRad: -0.62, elbowFlexRad: 1.68, wristOffsetRad: -0.16, offHandLocalX: 5.4, offHandLocalY: -16.0, trailActive: false, clothSwayBias: 0.9 }),
-    wandKf({ tMs: 300, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.9, pelvisDropPx: 1.7, torsoLeanRad: 0.14, headNodRad: 0.04, weaponAngleRad: 0.02, elbowFlexRad: 0.44, wristOffsetRad: 0.18, offHandLocalX: 7.5, offHandLocalY: -15.0, trailActive: true, clothSwayBias: -1.4 }),
-    wandKf({ tMs: 540, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.02, weaponAngleRad: -0.12, elbowFlexRad: 0.68, wristOffsetRad: 0.04, offHandLocalX: 7.1, offHandLocalY: -15.2, trailActive: false, clothSwayBias: 0.5 }),
-    wandKf({ tMs: 760, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 1.4, torsoLeanRad: 0.04, headNodRad: 0.01, weaponAngleRad: -0.26, elbowFlexRad: 1.04, wristOffsetRad: -0.04, offHandLocalX: 6.9, offHandLocalY: -15.4, trailActive: false, clothSwayBias: 0.3 }),
-    wandKf({ tMs: 1160, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 220, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 2.3, torsoLeanRad: -0.06, headNodRad: -0.02, weaponAngleRad: -0.7, elbowFlexRad: 1.56, wristOffsetRad: -0.3, offHandLocalX: 5.8, offHandLocalY: -14.2, trailActive: false, clothSwayBias: 0.9 }),
+    wandKf({ tMs: 300, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.9, pelvisDropPx: 2.2, torsoLeanRad: 0.14, headNodRad: 0.04, weaponAngleRad: 0.02, elbowFlexRad: 0.44, wristOffsetRad: 0.14, offHandLocalX: 7.5, offHandLocalY: -13.8, trailActive: true, clothSwayBias: -1.4 }),
+    wandKf({ tMs: 540, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 2.1, torsoLeanRad: 0.08, headNodRad: 0.02, weaponAngleRad: -0.14, elbowFlexRad: 0.68, wristOffsetRad: -0.04, offHandLocalX: 7.1, offHandLocalY: -13.4, trailActive: false, clothSwayBias: 0.5 }),
+    wandKf({ tMs: 760, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.1, pelvisDropPx: 2.05, torsoLeanRad: 0.06, headNodRad: 0.01, weaponAngleRad: -0.34, elbowFlexRad: 0.88, wristOffsetRad: -0.32, offHandLocalX: 6.8, offHandLocalY: -12.8, trailActive: false, clothSwayBias: 0.3 }),
+    wandIdleAnchorKf(1160, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -205,12 +228,12 @@ export const WAND_WHIFF_CLIP: WeaponAnimClip = {
   durationMs: 1050,
   weaponCues: [{ tMs: 0, mainSlot: 'wand', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 210, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.5, pelvisDropPx: 1.6, torsoLeanRad: -0.04, headNodRad: -0.02, weaponAngleRad: -0.58, elbowFlexRad: 1.6, wristOffsetRad: -0.14, offHandLocalX: 5.8, offHandLocalY: -15.8, trailActive: false, clothSwayBias: 0.7 }),
-    wandKf({ tMs: 290, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.7, pelvisDropPx: 1.9, torsoLeanRad: 0.16, headNodRad: 0.08, weaponAngleRad: 0.24, elbowFlexRad: 0.56, wristOffsetRad: 0.28, offHandLocalX: 7.4, offHandLocalY: -14.8, trailActive: true, clothSwayBias: -1.1 }),
-    wandKf({ tMs: 470, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.3, pelvisDropPx: 1.8, torsoLeanRad: 0.12, headNodRad: 0.1, weaponAngleRad: 0.14, elbowFlexRad: 0.86, wristOffsetRad: 0.14, offHandLocalX: 7.1, offHandLocalY: -15.0, trailActive: false, clothSwayBias: -0.4 }),
-    wandKf({ tMs: 740, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.4, torsoLeanRad: 0.07, headNodRad: 0.04, weaponAngleRad: -0.24, elbowFlexRad: 1.16, wristOffsetRad: -0.04, offHandLocalX: 6.9, offHandLocalY: -15.3, trailActive: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 1050, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 210, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.5, pelvisDropPx: 2.2, torsoLeanRad: -0.04, headNodRad: -0.02, weaponAngleRad: -0.66, elbowFlexRad: 1.5, wristOffsetRad: -0.28, offHandLocalX: 6.0, offHandLocalY: -14.0, trailActive: false, clothSwayBias: 0.7 }),
+    wandKf({ tMs: 290, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.7, pelvisDropPx: 2.3, torsoLeanRad: 0.16, headNodRad: 0.08, weaponAngleRad: 0.24, elbowFlexRad: 0.56, wristOffsetRad: 0.26, offHandLocalX: 7.4, offHandLocalY: -13.6, trailActive: true, clothSwayBias: -1.1 }),
+    wandKf({ tMs: 470, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.3, pelvisDropPx: 2.2, torsoLeanRad: 0.12, headNodRad: 0.09, weaponAngleRad: 0.12, elbowFlexRad: 0.84, wristOffsetRad: 0.08, offHandLocalX: 7.0, offHandLocalY: -13.2, trailActive: false, clothSwayBias: -0.4 }),
+    wandKf({ tMs: 740, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.05, torsoLeanRad: 0.08, headNodRad: 0.04, weaponAngleRad: -0.32, elbowFlexRad: 0.96, wristOffsetRad: -0.34, offHandLocalX: 6.8, offHandLocalY: -12.8, trailActive: false, clothSwayBias: 0.18 }),
+    wandIdleAnchorKf(1050, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -220,12 +243,13 @@ export const WAND_BACKLASH_CLIP: WeaponAnimClip = {
   durationMs: WAND_BACKLASH_DURATION_MS,
   weaponCues: [{ tMs: 0, mainSlot: 'wand', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 155, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.9, torsoLeanRad: 0.1, headNodRad: 0.04, weaponAngleRad: -0.14, elbowFlexRad: 0.94, wristOffsetRad: -0.04, offHandLocalX: 7.4, offHandLocalY: -17.0, trailActive: false, allowFullExtension: false, clothSwayBias: 0.5 }),
-    wandKf({ tMs: 255, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 0, pelvisDropPx: 3.4, torsoLeanRad: -0.24, headNodRad: -0.22, weaponAngleRad: -0.78, elbowFlexRad: 1.88, wristOffsetRad: -0.22, offHandLocalX: 4.4, offHandLocalY: -20.5, trailActive: false, allowFullExtension: false, clothSwayBias: 2.5 }),
-    wandKf({ tMs: 440, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.6, torsoLeanRad: -0.12, headNodRad: -0.1, weaponAngleRad: -0.58, elbowFlexRad: 1.62, wristOffsetRad: -0.14, offHandLocalX: 5.6, offHandLocalY: -17.6, trailActive: false, allowFullExtension: false, clothSwayBias: 1.5 }),
-    wandKf({ tMs: 620, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.6, torsoLeanRad: 0.02, headNodRad: 0.0, weaponAngleRad: -0.42, elbowFlexRad: 1.42, wristOffsetRad: -0.1, offHandLocalX: 6.5, offHandLocalY: -15.8, trailActive: false, allowFullExtension: false, clothSwayBias: 0.5 }),
-    wandKf({ tMs: WAND_BACKLASH_DURATION_MS, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 135, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.85, torsoLeanRad: 0.12, headNodRad: 0.06, weaponAngleRad: -0.62, elbowFlexRad: 1.48, wristOffsetRad: -0.24, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.45 }),
+    wandKf({ tMs: 235, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.9, torsoLeanRad: 0.14, headNodRad: 0.08, weaponAngleRad: -0.82, elbowFlexRad: 1.64, wristOffsetRad: -0.28, offHandLocalX: 7.4, offHandLocalY: -17.6, trailActive: false, allowFullExtension: false, clothSwayBias: 0.7 }),
+    wandKf({ tMs: 272, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 0, pelvisDropPx: 3.5, torsoLeanRad: -0.34, headNodRad: -0.3, weaponAngleRad: -1.32, elbowFlexRad: 1.88, wristOffsetRad: -0.3, offHandLocalX: 6.2, offHandLocalY: -22.2, trailActive: false, allowFullExtension: false, clothSwayBias: 2.8 }),
+    wandKf({ tMs: 450, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.9, torsoLeanRad: -0.18, headNodRad: -0.16, weaponAngleRad: -0.92, elbowFlexRad: 1.56, wristOffsetRad: -0.28, offHandLocalX: 6.4, offHandLocalY: -17.4, trailActive: false, allowFullExtension: false, clothSwayBias: 1.65 }),
+    wandKf({ tMs: 630, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 2.2, torsoLeanRad: 0.02, headNodRad: -0.02, weaponAngleRad: -0.62, elbowFlexRad: 1.24, wristOffsetRad: -0.44, offHandLocalX: 6.6, offHandLocalY: -13.6, trailActive: false, allowFullExtension: false, clothSwayBias: 0.5 }),
+    wandIdleAnchorKf(WAND_BACKLASH_DURATION_MS, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -235,15 +259,15 @@ export const WAND_VICTORY_FLOURISH_CLIP: WeaponAnimClip = {
   durationMs: WAND_VICTORY_DURATION_MS,
   weaponCues: [{ tMs: 0, mainSlot: 'wand', swapSpeed: 'standard', swapFx: 'none' }],
   keyframes: [
-    wandKf({ tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
-    wandKf({ tMs: 280, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 1.5, torsoLeanRad: -0.08, headNodRad: -0.04, weaponAngleRad: -0.92, elbowFlexRad: 1.78, wristOffsetRad: -0.22, offHandLocalX: 5.4, offHandLocalY: -16.4, trailActive: false, clothSwayBias: 0.9 }),
-    wandKf({ tMs: 360, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.6, pelvisDropPx: 1.8, torsoLeanRad: 0.12, headNodRad: 0.04, weaponAngleRad: -0.1, elbowFlexRad: 0.96, wristOffsetRad: 0.12, offHandLocalX: 7.4, offHandLocalY: -15.0, trailActive: true, clothSwayBias: -1.4 }),
-    wandKf({ tMs: 470, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 1.0, pelvisDropPx: 2.0, torsoLeanRad: 0.18, headNodRad: 0.08, weaponAngleRad: 0.34, elbowFlexRad: 0.58, wristOffsetRad: 0.24, offHandLocalX: 7.6, offHandLocalY: -14.8, trailActive: true, clothSwayBias: -1.9 }),
-    wandKf({ tMs: 620, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.5, pelvisDropPx: 1.6, torsoLeanRad: 0.08, headNodRad: 0.04, weaponAngleRad: 0.14, elbowFlexRad: 0.86, wristOffsetRad: 0.08, offHandLocalX: 7.0, offHandLocalY: -15.2, trailActive: false, clothSwayBias: -0.5 }),
-    wandKf({ tMs: 920, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.0, torsoLeanRad: -0.04, headNodRad: -0.08, weaponAngleRad: -0.56, elbowFlexRad: 1.66, wristOffsetRad: -0.14, offHandLocalX: 6.2, offHandLocalY: -16.0, trailActive: false, allowFullExtension: false, clothSwayBias: 0.3 }),
-    wandKf({ tMs: 1260, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.1, torsoLeanRad: -0.03, headNodRad: -0.07, weaponAngleRad: -0.52, elbowFlexRad: 1.62, wristOffsetRad: -0.12, offHandLocalX: 6.3, offHandLocalY: -15.8, trailActive: false, allowFullExtension: false, clothSwayBias: 0.22 }),
-    wandKf({ tMs: 1580, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 1.1, torsoLeanRad: 0.01, headNodRad: -0.02, weaponAngleRad: -0.46, elbowFlexRad: 1.5, wristOffsetRad: -0.1, offHandLocalX: 6.6, offHandLocalY: -15.6, trailActive: false, allowFullExtension: false, clothSwayBias: 0.18 }),
-    wandKf({ tMs: WAND_VICTORY_DURATION_MS, phase: 'land', easing: 'easeOutQuad', rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: 0.06, headNodRad: 0.02, weaponAngleRad: WAND_IDLE_ANGLE_RAD, elbowFlexRad: 1.32, wristOffsetRad: -0.08, offHandLocalX: 6.8, offHandLocalY: -15.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.15 }),
+    wandIdleAnchorKf(0, 'anticipation'),
+    wandKf({ tMs: 280, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 2.1, torsoLeanRad: -0.07, headNodRad: -0.04, weaponAngleRad: -0.96, elbowFlexRad: 1.66, wristOffsetRad: -0.34, offHandLocalX: 6.2, offHandLocalY: -14.0, trailActive: false, clothSwayBias: 0.9 }),
+    wandKf({ tMs: 370, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.6, pelvisDropPx: 2.3, torsoLeanRad: 0.12, headNodRad: 0.04, weaponAngleRad: -0.1, elbowFlexRad: 0.88, wristOffsetRad: 0.14, offHandLocalX: 7.4, offHandLocalY: -14.2, trailActive: true, clothSwayBias: -1.4 }),
+    wandKf({ tMs: 480, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: 1.0, pelvisDropPx: 2.4, torsoLeanRad: 0.16, headNodRad: 0.07, weaponAngleRad: 0.3, elbowFlexRad: 0.56, wristOffsetRad: 0.24, offHandLocalX: 7.6, offHandLocalY: -14.0, trailActive: true, clothSwayBias: -1.9 }),
+    wandKf({ tMs: 640, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 0.5, pelvisDropPx: 2.1, torsoLeanRad: 0.07, headNodRad: 0.03, weaponAngleRad: 0.08, elbowFlexRad: 0.86, wristOffsetRad: 0.02, offHandLocalX: 7.0, offHandLocalY: -13.6, trailActive: false, clothSwayBias: -0.5 }),
+    wandKf({ tMs: 940, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.9, torsoLeanRad: -0.04, headNodRad: -0.07, weaponAngleRad: -0.66, elbowFlexRad: 1.48, wristOffsetRad: -0.42, offHandLocalX: 6.4, offHandLocalY: -13.4, trailActive: false, allowFullExtension: false, clothSwayBias: 0.3 }),
+    wandKf({ tMs: 1280, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.9, torsoLeanRad: -0.03, headNodRad: -0.06, weaponAngleRad: -0.62, elbowFlexRad: 1.42, wristOffsetRad: -0.44, offHandLocalX: 6.5, offHandLocalY: -13.0, trailActive: false, allowFullExtension: false, clothSwayBias: 0.22 }),
+    wandKf({ tMs: 1580, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 2.0, torsoLeanRad: 0.03, headNodRad: -0.01, weaponAngleRad: -0.54, elbowFlexRad: 1.18, wristOffsetRad: -0.5, offHandLocalX: 6.6, offHandLocalY: -12.6, trailActive: false, allowFullExtension: false, clothSwayBias: 0.18 }),
+    wandIdleAnchorKf(WAND_VICTORY_DURATION_MS, 'land', 'easeOutQuad'),
   ],
 };
 

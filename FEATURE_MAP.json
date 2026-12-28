@@ -69,7 +69,7 @@
       "queryFlag": "?lab=1",
       "hash": "#devlab",
       "status": "implemented_pass_2b_polish_2",
-      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules on native 640..854x360 adaptive-wide over 480..640x270 logical space via pixel_grid.ts (locked 480-centered anchors, zero backdrop strobe, right-side keybind rail, WeaponClipRegistry seam, [Y] Physics Telemetry HUD with red joint-cap violation markers & ephemeral global sliders, and all 10 base weapons including Pass 2B-POLISH-1..1e Sword, Pass 2B-POLISH-2..2b 1H Bearded Battle-Axe, Pass 2B-POLISH-3 Greatsword, and Pass 2B-POLISH-4 deeper 5-melee dash leans + Spear & Gauntlets polish)."
+      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules on native 640..854x360 adaptive-wide over 480..640x270 logical space via pixel_grid.ts (locked 480-centered anchors, zero backdrop strobe, right-side keybind rail, WeaponClipRegistry seam, [Y] Physics Telemetry HUD with red joint-cap violation markers & ephemeral global sliders, and all 10 base weapons including Pass 2B-POLISH-1..1e Sword, Pass 2B-POLISH-2..2b 1H Bearded Battle-Axe, Pass 2B-POLISH-3 Greatsword, Pass 2B-POLISH-4 deeper 5-melee dash leans + Spear & Gauntlets polish, and Pass 2B-POLISH-5 Wand overhaul)."
     }
   },
   "queryFlags": {
@@ -249,6 +249,7 @@
         "src/presentation/render/melee_poses.ts",
         "src/presentation/render/weapon_states.ts",
         "src/presentation/render/ranged_renderer.ts",
+        "src/presentation/render/wand_fx.ts",
         "src/presentation/render/tome_fx.ts",
         "src/presentation/render/bow_fx.ts",
         "src/presentation/render/daggers_fx.ts",
@@ -284,10 +285,11 @@
         "tests/pass2b_polish1_sword.test.ts",
         "tests/pass2b_polish2_axe.test.ts",
         "tests/pass2b_polish3_greatsword.test.ts",
-        "tests/pass2b_polish4_melee_finish.test.ts"
+        "tests/pass2b_polish4_melee_finish.test.ts",
+        "tests/pass2b_polish5_wand.test.ts"
       ],
-      "status": "implemented_pass_2b_polish_4",
-      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 base weapons (deeper athletic +0.36..+0.44 rad mid-dash sprint leans across all 5 melee weapons inside Humanoid's +0.48 rad cap at VIOL 0; Sword; 1H Bearded Battle-Axe; Greatsword; Spear with 360-deg mid-shaft spin -> Iron Butt-Plant flourish in `spear_flourish_clip.ts`, `gripShiftPx` shaft centering, continuous spin arcs, mishandled-polearm Backlash & Hit-3 `failed_sidestep` Dodge suppression; Gauntlets with chest/ribs-elevated `ColossalPinnacle` Hit-4 Uppercut aim & front-sweeping uppercut crescent, wild-punch Backlash, 4-hit Dodge parity & Knuckle-Slam flourish; Wand; Tome; Bow; Throwing Daggers; and Astral Orb), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_polish_5",
+      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 base weapons (deeper athletic +0.36..+0.44 rad mid-dash sprint leans across all 5 melee weapons inside Humanoid's +0.48 rad cap at VIOL 0; Sword; 1H Bearded Battle-Axe; Greatsword; Spear with 360-deg mid-shaft spin -> Iron Butt-Plant flourish in `spear_flourish_clip.ts`, `gripShiftPx` shaft centering, continuous spin arcs, mishandled-polearm Backlash & Hit-3 `failed_sidestep` Dodge suppression; Gauntlets with chest/ribs-elevated `ColossalPinnacle` Hit-4 Uppercut aim & front-sweeping uppercut crescent, wild-punch Backlash, 4-hit Dodge parity & Knuckle-Slam flourish; Wand with broken-angle grounded caster idle, beefier multi-layered fireballs, wider muzzle-welded Crit beam with curved `(====` flare, braced torso alignment & symmetrical 1px core collapse in `wand_fx.ts`, face-level fireball Backlash, grip-synced Ember Whip flourish & outcome-resolved Dodge pass-through; Tome; Bow; Throwing Daggers; and Astral Orb), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -361,7 +363,7 @@
         "tests/pass2b_polish0_global.test.ts",
         "tests/pass2b_polish1e_dodge_recovery_sword.test.ts"
       ],
-      "status": "implemented_pass_2b_polish_4"
+      "status": "implemented_pass_2b_polish_5"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

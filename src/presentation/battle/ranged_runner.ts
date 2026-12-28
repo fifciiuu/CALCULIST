@@ -189,8 +189,7 @@ export function spawnRangedBacklashFx(
     spawnTomeBacklashPageFlareFx(pools, rng, bx, by, attackerRig, damage);
     return;
   }
-  spawnWandBacklashMuzzleFx(pools, rng, muzzleX, muzzleY, attackerRig, damage);
-  state.wand.tipSmoke = { elapsedMs: 0, durationMs: 420 };
+  spawnWandBacklashMuzzleFx(pools, rng, muzzleX, muzzleY, attackerRig, damage, state.wand);
 }
 
 export function stepRangedRunner(ctx: RangedStepContext): void {
@@ -276,12 +275,42 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     if (allExpired) state.shatters.splice(i, 1);
   }
 
-  stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng);
+  stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng, attackerWeapon === 'wand');
+
+  if (attackerWeapon === 'wand') {
+    const postMuzzle = resolveLiveRangedMuzzle(attackerRig, 'wand', ctx.weaponAngleRad);
+    state.muzzleX = postMuzzle.x;
+    state.muzzleY = postMuzzle.y;
+    if (state.wand.beam) {
+      state.wand.beam.startX = postMuzzle.x;
+      state.wand.beam.startY = postMuzzle.y;
+    }
+    if (state.wand.vortex) {
+      state.wand.vortex = { ...state.wand.vortex, x: postMuzzle.x, y: postMuzzle.y };
+    }
+    if (state.wand.backlashSwell) {
+      state.wand.backlashSwell = { ...state.wand.backlashSwell, x: postMuzzle.x, y: postMuzzle.y };
+    }
+  }
+}
+
+function shiftRigRootWithOptionalIk(attackerRig: SkeletonRig, nextRootX: number, carryIk: boolean): void {
+  const prevRootX = attackerRig.getRootX();
+  const dx = nextRootX - prevRootX;
+  attackerRig.setRootX(nextRootX);
+  if (!carryIk || Math.abs(dx) <= 1e-6) return;
+  const ik = attackerRig.getIKOverride();
+  if (!ik) return;
+  attackerRig.setIKOverride({
+    ...ik,
+    handMain: ik.handMain ? { ...ik.handMain, worldX: ik.handMain.worldX + dx } : null,
+    handOff: ik.handOff ? { ...ik.handOff, worldX: ik.handOff.worldX + dx } : null,
+  });
 }
 
 function stepActiveCastRecoil(
   state: RangedRunnerState, attackerRig: SkeletonRig, attackerHomeX: number,
-  allowReturnHome: boolean, simDtMs: number, pools: RenderPools, rng: SeededRng,
+  allowReturnHome: boolean, simDtMs: number, pools: RenderPools, rng: SeededRng, carryIk = false,
 ): void {
   const r = state.recoil;
   if (!r.active || !r.params) return;
@@ -289,7 +318,7 @@ function stepActiveCastRecoil(
     r.elapsedMs += simDtMs;
     const sample = sampleCastRecoil(r.params, r.elapsedMs, r.scratch);
     r.currentOffsetX = sample.offsetX;
-    attackerRig.setRootX(attackerHomeX + sample.offsetX);
+    shiftRigRootWithOptionalIk(attackerRig, attackerHomeX + sample.offsetX, carryIk);
     if (sample.bootDigInActive && r.elapsedMs <= simDtMs + 20) spawnGroundDustFx(pools, rng, attackerHomeX + sample.offsetX, ARENA_FLOOR_Y, 3, '#9b93a8');
     if (sample.settled && allowReturnHome) { r.returning = true; r.returnElapsedMs = 0; r.fromOffsetX = r.currentOffsetX; }
     return;
@@ -297,8 +326,8 @@ function stepActiveCastRecoil(
   r.returnElapsedMs += simDtMs;
   const u = Math.min(1, r.returnElapsedMs / 240);
   r.currentOffsetX = r.fromOffsetX * (1 - (1 - (1 - u) * (1 - u)));
-  attackerRig.setRootX(attackerHomeX + r.currentOffsetX);
-  if (u >= 1) { r.active = false; r.params = null; r.currentOffsetX = 0; attackerRig.setRootX(attackerHomeX); }
+  shiftRigRootWithOptionalIk(attackerRig, attackerHomeX + r.currentOffsetX, carryIk);
+  if (u >= 1) { r.active = false; r.params = null; r.currentOffsetX = 0; shiftRigRootWithOptionalIk(attackerRig, attackerHomeX, carryIk); }
 }
 
 export function onRangedImpactGate(input: {
@@ -338,6 +367,7 @@ export function buildRangedSceneSnapshot(
     state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 || state.astralOrb.smokeCurl !== null;
   const hasVisual =
     state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
+    state.wand.backlashSwell !== null || state.wand.backlashDetonate !== null ||
     state.wand.targetRings.length > 0 || state.shatters.length > 0 || state.wand.tipSmoke !== null ||
     tomeHasVisual || bowHasVisual || daggersHasVisual || orbHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
   if (!activeWeapon || (!isRangedWeaponId(attackerWeapon ?? '') && !hasVisual)) return null;
@@ -361,7 +391,7 @@ export function buildRangedSceneSnapshot(
     weaponId: activeWeapon, aimAngleRad: state.aimAngleRad, recoilOffsetX: state.recoil.currentOffsetX,
     muzzleX: state.muzzleX, muzzleY: state.muzzleY,
     projectiles: wandParts.projectiles, vortex: wandParts.vortex, beamBolt: wandParts.beamBolt,
-    targetRings: wandParts.targetRings, shatterShards, tipSmoke: wandParts.tipSmoke,
+    backlashBlast: wandParts.backlashBlast, targetRings: wandParts.targetRings, shatterShards, tipSmoke: wandParts.tipSmoke,
     tome: tomeHasVisual ? buildTomeSceneSnapshot(state.tome) : null,
     bow: bowHasVisual ? buildBowSceneSnapshot(state.bow) : null,
     daggers: daggersHasVisual ? buildDaggersSceneSnapshot(state.daggers) : null,

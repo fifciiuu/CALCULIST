@@ -103,7 +103,12 @@ export function applySampledClipToRig(
             backShoulderRad: Math.max(0.2, Math.min(0.85, 0.28 + sample.torsoLeanRad * 0.45)),
             backElbowFlexRad: Math.max(0.32, Math.min(0.95, 0.48 + sample.torsoLeanRad * 0.4)),
           }
-        : {};
+        : weaponId === 'wand'
+          ? {
+              frontFootOffsetX: -spec.stanceSpreadPx - 2.1,
+              backFootOffsetX: spec.stanceSpreadPx + 1.9,
+            }
+          : {};
   rig.setIKOverride(null);
   rig.setCustomPose(
     {

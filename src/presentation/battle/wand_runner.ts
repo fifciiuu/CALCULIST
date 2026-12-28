@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
 import {
   type BallisticProjectileParams, type BallisticProjectileSample,
   sampleBallisticProjectile, solveBallisticProjectileParams,
@@ -10,11 +10,12 @@ import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
   type RangedBeamBoltVisual, type RangedProjectileVisual, type RangedProjectileVisualKind,
-  type RangedTargetRingVisual, type RangedTipSmokeVisual, type RangedVortexVisual, WAND_BASE_PALETTE,
+  type RangedTargetRingVisual, type RangedTipSmokeVisual, type RangedVortexVisual,
+  WAND_BASE_PALETTE, type WandBacklashBlastVisual,
 } from '../render/ranged_renderer.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
-import type { LiveActionState } from './choreographer_fx.ts';
+import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
 import { computeBacklashFloaterY } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
@@ -29,27 +30,35 @@ export const WAND_CRIT_VORTEX_ACTIVE_START_MS = 390;
 export const WAND_CRIT_VORTEX_ACTIVE_END_MS = 780;
 export const WAND_CRIT_BEAM_RELEASE_ACTIVE_MS = 780;
 export const WAND_CRIT_BEAM_DURATION_MS = 380;
+export const WAND_BACKLASH_SWELL_START_MS = 60;
+export const WAND_BACKLASH_DETONATE_MS = 250;
+export const WAND_BACKLASH_BLAST_DURATION_MS = 230;
 
 export interface ActiveWandProjectile {
   readonly hitIndex: number; readonly kind: RangedProjectileVisualKind;
   readonly params: BallisticProjectileParams; readonly isCritOverdrive: boolean;
-  readonly isWhiff: boolean; readonly isGraze: boolean;
+  readonly isWhiff: boolean; readonly isGraze: boolean; readonly isDodged: boolean;
   elapsedMs: number; arrivedHandled: boolean; readonly sample: BallisticProjectileSample;
 }
 export interface ActiveWandBeam {
   startX: number; startY: number; readonly targetX: number; readonly targetY: number;
-  exitX: number; exitY: number; readonly pierceExt: number; readonly isCritOverdrive: boolean;
-  elapsedMs: number; readonly durationMs: number;
+  readonly exitX: number; readonly exitY: number; readonly isCritOverdrive: boolean;
+  readonly isDodged: boolean; elapsedMs: number; readonly durationMs: number;
 }
 export interface ActiveWandTargetRing {
   readonly x: number; readonly y: number; readonly isCritOverdrive: boolean;
   elapsedMs: number; readonly durationMs: number;
 }
 export interface ActiveWandTipSmoke { elapsedMs: number; readonly durationMs: number; }
+export interface ActiveWandBacklashBlast {
+  readonly x: number; readonly y: number; elapsedMs: number; readonly durationMs: number;
+}
 export interface WandRunnerState {
   readonly launchedHits: Set<number>; whiffLaunched: boolean; beamLaunched: boolean;
   vortexPullAccumMs: number; vortex: RangedVortexVisual | null;
   beam: ActiveWandBeam | null; tipSmoke: ActiveWandTipSmoke | null;
+  backlashSwell: WandBacklashBlastVisual | null;
+  backlashDetonate: ActiveWandBacklashBlast | null;
   readonly projectiles: ActiveWandProjectile[]; readonly targetRings: ActiveWandTargetRing[];
 }
 export interface WandStepContext {
@@ -63,13 +72,15 @@ export interface WandStepContext {
 export function createWandRunnerState(): WandRunnerState {
   return {
     launchedHits: new Set<number>(), whiffLaunched: false, beamLaunched: false, vortexPullAccumMs: 0,
-    vortex: null, beam: null, tipSmoke: null, projectiles: [], targetRings: [],
+    vortex: null, beam: null, tipSmoke: null, backlashSwell: null, backlashDetonate: null,
+    projectiles: [], targetRings: [],
   };
 }
 
 export function clearWandRunnerState(state: WandRunnerState): void {
   state.launchedHits.clear(); state.whiffLaunched = false; state.beamLaunched = false; state.vortexPullAccumMs = 0;
   state.vortex = null; state.beam = null; state.tipSmoke = null;
+  state.backlashSwell = null; state.backlashDetonate = null;
   state.projectiles.length = 0; state.targetRings.length = 0;
 }
 
@@ -98,8 +109,10 @@ function spawnWandSootSputter(pools: RenderPools, rng: SeededRng, x: number, y: 
 function spawnWandVortexPullParticle(pools: RenderPools, rng: SeededRng, cx: number, cy: number): void {
   const ang = rng.next() * Math.PI * 2;
   const dist = 12 + rng.next() * 12;
-  const sx = cx + Math.cos(ang) * dist; const sy = cy + Math.sin(ang) * dist;
-  const lifeMs = 120 + rng.nextInt(0, 50); const sec = lifeMs * 0.001;
+  const sx = cx + Math.cos(ang) * dist;
+  const sy = cy + Math.sin(ang) * dist;
+  const lifeMs = 120 + rng.nextInt(0, 50);
+  const sec = lifeMs * 0.001;
   pools.spawnCombatFx({
     priority: POOL_PRIORITY.HIGH, maxLifeMs: lifeMs, layer: 'front', shape: 'spark_line',
     x: sx, y: sy, vx: (cx - sx) / sec, vy: (cy - sy) / sec, sizePx: 1,
@@ -129,21 +142,38 @@ function spawnWandGrazeEarlyPopFx(pools: RenderPools, rng: SeededRng, popX: numb
 
 export function spawnWandBacklashMuzzleFx(
   pools: RenderPools, rng: SeededRng, muzzleX: number, muzzleY: number, attackerRig: SkeletonRig, damage: number,
+  state?: WandRunnerState,
 ): void {
+  const head = attackerRig.getSockets().head;
+  const blastX = muzzleX * 0.62 + head.x * 0.38;
+  const blastY = muzzleY * 0.62 + head.y * 0.38;
+  if (state) {
+    state.backlashSwell = null;
+    state.backlashDetonate = { x: blastX, y: blastY, elapsedMs: 0, durationMs: WAND_BACKLASH_BLAST_DURATION_MS };
+    state.tipSmoke = { elapsedMs: 0, durationMs: 560 };
+  }
   pools.spawnCombatFx({
-    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 190, layer: 'front', shape: 'ring', x: muzzleX, y: muzzleY,
-    vx: 0, vy: 0, sizePx: 7, colorHex: '#e03c4b', lightColorHex: '#b91c1c', lightRadiusPx: 12, lightIntensity: 0.52, glowBands: 2,
+    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 210, layer: 'front', shape: 'ring', x: blastX, y: blastY,
+    vx: 0, vy: 0, sizePx: 9, colorHex: '#f97316', lightColorHex: '#f97316', lightRadiusPx: 15, lightIntensity: 0.6, glowBands: 3,
   });
-  const colors = ['#b91c1c', '#e03c4b', '#47405c', '#7c2d12', '#f97316'] as const;
-  for (let i = 0; i < 12; i += 1) {
-    const ang = (i / 12) * Math.PI * 2 + (rng.next() - 0.5) * 0.35;
-    const spd = 22 + rng.next() * 42;
+  pools.spawnCombatFx({
+    priority: POOL_PRIORITY.HIGH, maxLifeMs: 240, layer: 'front', shape: 'ring', x: blastX, y: blastY,
+    vx: 0, vy: -4, sizePx: 6, colorHex: '#47405c',
+  });
+  const emberColors = ['#fffbeb', '#fde047', '#f97316', '#dc2626'] as const;
+  const sootColors = ['#1c1917', '#47405c', '#736c82'] as const;
+  for (let i = 0; i < 18; i += 1) {
+    const isSoot = i % 3 === 0;
+    const ang = (i / 18) * Math.PI * 2 + (rng.next() - 0.5) * 0.32;
+    const spd = (isSoot ? 18 : 28) + rng.next() * (isSoot ? 30 : 48);
     pools.spawnCombatFx({
-      priority: i < 4 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH, maxLifeMs: 210 + rng.nextInt(0, 140),
-      layer: 'front', shape: i % 3 === 0 ? 'spark_line' : 'pixel', x: muzzleX, y: muzzleY,
-      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 16, gravityPxPerSec2: 95, dragPerSec: 2.4,
-      sizePx: i % 2 === 0 ? 2 : 1, colorHex: colors[i % colors.length] ?? '#b91c1c',
-      lightColorHex: i % 2 === 0 ? '#e03c4b' : null, lightRadiusPx: 5, lightIntensity: 0.3, glowBands: 2,
+      priority: i < 6 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH, maxLifeMs: (isSoot ? 280 : 210) + rng.nextInt(0, 140),
+      layer: 'front', shape: isSoot ? 'pixel' : i % 2 === 0 ? 'spark_line' : 'shard', x: blastX, y: blastY,
+      vx: Math.cos(ang) * spd - 10 * attackerRig.getFacing(), vy: Math.sin(ang) * spd - (isSoot ? 20 : 14),
+      gravityPxPerSec2: isSoot ? -16 : 110, dragPerSec: isSoot ? 2.6 : 2.1,
+      sizePx: isSoot || i % 4 === 1 ? 2 : 1,
+      colorHex: isSoot ? (sootColors[i % sootColors.length] ?? '#47405c') : (emberColors[i % emberColors.length] ?? '#f97316'),
+      lightColorHex: isSoot ? null : '#f97316', lightRadiusPx: isSoot ? 0 : 6, lightIntensity: isSoot ? 0 : 0.36, glowBands: 2,
     });
   }
   pools.spawnFloater({
@@ -174,13 +204,30 @@ function resolveWandHitLaunchWindow(
 export function stepWandRunner(ctx: WandStepContext): void {
   const { state, liveAction, attackerRig, defenderRig, muzzleX, muzzleY, aimAngleRad, simDtMs, pools, rng } = ctx;
   const defHb = defenderRig.getSockets().hurtbox;
+  const facing = attackerRig.getFacing();
 
   for (let i = state.projectiles.length - 1; i >= 0; i -= 1) {
     const p = state.projectiles[i];
     if (!p) continue;
     p.elapsedMs += simDtMs;
+    if (p.isDodged && p.elapsedMs > p.params.flightMs) {
+      const postSec = (p.elapsedMs - p.params.flightMs) * 0.001;
+      const rawVy = p.params.vy0 + p.params.gravityPxS2 * p.params.flightSec;
+      const vyPass = rawVy < -70 ? -70 : rawVy > 50 ? 50 : rawVy;
+      p.sample.x = p.params.targetX + p.params.vx * postSec;
+      p.sample.y = Math.min(ARENA_FLOOR_Y - 3, p.params.targetY + vyPass * postSec);
+      p.sample.vx = p.params.vx;
+      p.sample.vy = vyPass;
+      p.sample.speedPxS = Math.hypot(p.sample.vx, p.sample.vy);
+      p.sample.angleRad = Math.atan2(p.sample.vy, p.sample.vx);
+      p.sample.progress = 1;
+      p.sample.arrived = false;
+      const pastEdge = facing === 1 ? p.sample.x >= LOGICAL_ARENA_WIDTH + 32 : p.sample.x <= -32;
+      if (pastEdge || p.elapsedMs >= p.params.flightMs + 1200) state.projectiles.splice(i, 1);
+      continue;
+    }
     sampleBallisticProjectile(p.params, p.elapsedMs, p.sample);
-    if (p.sample.arrived) {
+    if (p.sample.arrived && !p.isDodged) {
       if (!p.arrivedHandled) {
         p.arrivedHandled = true;
         if (p.isWhiff) spawnWandSootSputter(pools, rng, p.sample.x, p.sample.y);
@@ -190,22 +237,42 @@ export function stepWandRunner(ctx: WandStepContext): void {
     }
   }
   if (state.beam) {
-    state.beam.startX = muzzleX; state.beam.startY = muzzleY;
-    const bdx = state.beam.targetX - muzzleX; const bdy = state.beam.targetY - muzzleY;
-    const bDist = Math.max(1, Math.hypot(bdx, bdy));
-    state.beam.exitX = state.beam.targetX + (bdx / bDist) * state.beam.pierceExt;
-    state.beam.exitY = state.beam.targetY + (bdy / bDist) * state.beam.pierceExt;
+    state.beam.startX = muzzleX;
+    state.beam.startY = muzzleY;
     state.beam.elapsedMs += simDtMs;
     if (state.beam.elapsedMs >= state.beam.durationMs) state.beam = null;
   }
-  if (state.tipSmoke) { state.tipSmoke.elapsedMs += simDtMs; if (state.tipSmoke.elapsedMs >= state.tipSmoke.durationMs) state.tipSmoke = null; }
+  if (state.backlashDetonate) {
+    state.backlashDetonate.elapsedMs += simDtMs;
+    if (state.backlashDetonate.elapsedMs >= state.backlashDetonate.durationMs) state.backlashDetonate = null;
+  }
+  if (state.tipSmoke) {
+    state.tipSmoke.elapsedMs += simDtMs;
+    if (state.tipSmoke.elapsedMs >= state.tipSmoke.durationMs) state.tipSmoke = null;
+  }
   for (let i = state.targetRings.length - 1; i >= 0; i -= 1) {
     const r = state.targetRings[i];
     if (r) { r.elapsedMs += simDtMs; if (r.elapsedMs >= r.durationMs) state.targetRings.splice(i, 1); }
   }
 
-  if (!liveAction || liveAction.request.weaponId !== 'wand') { state.vortex = null; return; }
+  if (!liveAction || liveAction.request.weaponId !== 'wand') {
+    state.vortex = null;
+    state.backlashSwell = null;
+    return;
+  }
   const verdict = liveAction.request.verdict;
+  if (verdict === 'Backlash') {
+    state.vortex = null;
+    if (liveAction.elapsedMs >= WAND_BACKLASH_SWELL_START_MS && liveAction.elapsedMs < WAND_BACKLASH_DETONATE_MS && state.backlashDetonate === null) {
+      const swellP = (liveAction.elapsedMs - WAND_BACKLASH_SWELL_START_MS) / (WAND_BACKLASH_DETONATE_MS - WAND_BACKLASH_SWELL_START_MS);
+      state.backlashSwell = { phase: 'swell', x: muzzleX, y: muzzleY, progress: Math.max(0, Math.min(1, swellP)) };
+    } else {
+      state.backlashSwell = null;
+    }
+    return;
+  }
+  state.backlashSwell = null;
+
   const script = liveAction.script;
   const activeElapsed = liveAction.elapsedMs - script.windupMs;
   if (activeElapsed < 0) { state.vortex = null; return; }
@@ -220,7 +287,7 @@ export function stepWandRunner(ctx: WandStepContext): void {
         flightMs: 140, mode: 'tangent', arcHeightPx: 2, floorY: ARENA_FLOOR_Y,
       });
       state.projectiles.push({
-        hitIndex: -1, kind: 'wand_whiff_spark', params, isCritOverdrive: false, isWhiff: true, isGraze: false,
+        hitIndex: -1, kind: 'wand_whiff_spark', params, isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false,
         elapsedMs: 0, arrivedHandled: false, sample: sampleBallisticProjectile(params, 0),
       });
     }
@@ -239,13 +306,18 @@ export function stepWandRunner(ctx: WandStepContext): void {
     }
     if (!state.beamLaunched && activeElapsed >= WAND_CRIT_BEAM_RELEASE_ACTIVE_MS) {
       state.beamLaunched = true;
-      const dx = defHb.centerX - muzzleX; const dy = defHb.centerY - muzzleY;
-      const dist = Math.max(1, Math.hypot(dx, dy));
-      const pierceExt = Math.max(22, defHb.width * 0.75 + 14);
+      const dx = defHb.centerX - muzzleX;
+      const dy = defHb.centerY - muzzleY;
+      const fullExitX = facing === 1
+        ? Math.max(LOGICAL_ARENA_WIDTH + 110, defHb.centerX + 180)
+        : Math.min(-110, defHb.centerX - 180);
+      const tExit = Math.abs(dx) > 1 ? (fullExitX - muzzleX) / dx : 2;
+      const fullExitY = muzzleY + dy * tExit;
       state.beam = {
         startX: muzzleX, startY: muzzleY, targetX: defHb.centerX, targetY: defHb.centerY,
-        exitX: defHb.centerX + (dx / dist) * pierceExt, exitY: defHb.centerY + (dy / dist) * pierceExt,
-        pierceExt, isCritOverdrive: true, elapsedMs: 0, durationMs: WAND_CRIT_BEAM_DURATION_MS,
+        exitX: fullExitX, exitY: fullExitY, isCritOverdrive: true,
+        isDodged: isHitDodgedForAction(liveAction.request, 2),
+        elapsedMs: 0, durationMs: WAND_CRIT_BEAM_DURATION_MS,
       };
       ctx.onTriggerRecoil('crit', WAND_CRIT_BEAM_RECOIL_IMPULSE_PX_S);
     }
@@ -260,9 +332,10 @@ export function stepWandRunner(ctx: WandStepContext): void {
     if (!win || activeElapsed < win.launchActiveMs) continue;
     state.launchedHits.add(i);
     const isGraze = verdict === 'Graze';
-    const frontEdgeX = attackerRig.getFacing() === 1 ? defHb.x : defHb.x + defHb.width;
-    const targetX = isGraze ? muzzleX + (frontEdgeX - muzzleX) * RANGED_GRAZE_DISTANCE_T : defHb.centerX;
-    const targetY = isGraze
+    const isDodged = isHitDodgedForAction(liveAction.request, i);
+    const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+    const targetX = isGraze && !isDodged ? muzzleX + (frontEdgeX - muzzleX) * RANGED_GRAZE_DISTANCE_T : defHb.centerX;
+    const targetY = isGraze && !isDodged
       ? muzzleY + (defHb.centerY - muzzleY) * RANGED_GRAZE_DISTANCE_T
       : defHb.centerY + (verdict === 'Crit' ? (i === 0 ? -4 : 4) : 0);
     const params = solveBallisticProjectileParams({
@@ -271,7 +344,7 @@ export function stepWandRunner(ctx: WandStepContext): void {
     });
     const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
     state.projectiles.push({
-      hitIndex: i, kind: win.kind, params, isCritOverdrive: verdict === 'Crit', isWhiff: false, isGraze,
+      hitIndex: i, kind: win.kind, params, isCritOverdrive: verdict === 'Crit', isWhiff: false, isGraze, isDodged,
       elapsedMs: initElapsed, arrivedHandled: false, sample: sampleBallisticProjectile(params, initElapsed),
     });
     if (verdict === 'Normal') ctx.onTriggerRecoil('normal', WAND_NORMAL_RECOIL_IMPULSE_PX_S);
@@ -289,19 +362,44 @@ export function onWandImpactGate(input: {
   if (hitDodged) return;
   const defHb = defenderRig.getSockets().hurtbox;
   if (verdict === 'Normal') {
-    for (let i = 0; i < 6; i += 1) {
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 185, layer: 'front', shape: 'ring',
+      x: defHb.centerX, y: defHb.centerY, vx: 0, vy: 0, sizePx: 9,
+      colorHex: WAND_BASE_PALETTE.hotCoreHex, lightColorHex: WAND_BASE_PALETTE.glowHex,
+      lightRadiusPx: 14, lightIntensity: 0.52, glowBands: 3,
+    });
+    const burstColors = ['#fffbeb', '#fde047', '#f97316', '#c2410c', '#47405c'] as const;
+    for (let i = 0; i < 12; i += 1) {
+      const ang = (i / 12) * Math.PI * 2 + (rng.next() - 0.5) * 0.4;
+      const spd = 24 + rng.next() * 44;
+      const isSoot = i % 5 === 4;
       pools.spawnCombatFx({
-        priority: POOL_PRIORITY.HIGH, maxLifeMs: 220 + rng.nextInt(0, 140), layer: 'front', shape: 'pixel',
-        x: defHb.centerX + (rng.next() - 0.5) * 8, y: defHb.centerY + (rng.next() - 0.5) * 8,
-        vx: (rng.next() - 0.5) * 28, vy: -24 - rng.next() * 28, gravityPxPerSec2: -18, dragPerSec: 1.8,
-        sizePx: i % 2 === 0 ? 2 : 1, colorHex: i % 2 === 0 ? WAND_BASE_PALETTE.coreHex : WAND_BASE_PALETTE.hotCoreHex,
-        lightColorHex: WAND_BASE_PALETTE.glowHex, lightRadiusPx: 5, lightIntensity: 0.34, glowBands: 2,
+        priority: i < 4 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH, maxLifeMs: 210 + rng.nextInt(0, 150),
+        layer: 'front', shape: isSoot ? 'pixel' : i % 2 === 0 ? 'spark_line' : 'shard',
+        x: defHb.centerX + (rng.next() - 0.5) * 6, y: defHb.centerY + (rng.next() - 0.5) * 6,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 18, gravityPxPerSec2: isSoot ? -16 : 90, dragPerSec: 2.0,
+        sizePx: i % 2 === 0 ? 2 : 1, colorHex: burstColors[i % burstColors.length] ?? WAND_BASE_PALETTE.coreHex,
+        lightColorHex: isSoot ? null : WAND_BASE_PALETTE.glowHex, lightRadiusPx: isSoot ? 0 : 6, lightIntensity: isSoot ? 0 : 0.36, glowBands: 2,
       });
     }
     return;
   }
   if (verdict === 'Crit' && !isFinalHit) {
-    state.targetRings.push({ x: defHb.centerX + (hitIndex === 0 ? -3 : 3), y: defHb.centerY + (hitIndex === 0 ? -4 : 4), isCritOverdrive: true, elapsedMs: 0, durationMs: 360 });
+    const rx = defHb.centerX + (hitIndex === 0 ? -3 : 3);
+    const ry = defHb.centerY + (hitIndex === 0 ? -4 : 4);
+    state.targetRings.push({ x: rx, y: ry, isCritOverdrive: true, elapsedMs: 0, durationMs: 360 });
+    const primeColors = ['#ffffff', '#bae6fd', '#48d6ff', '#0284c7'] as const;
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i / 8) * Math.PI * 2 + (rng.next() - 0.5) * 0.4;
+      const spd = 26 + rng.next() * 42;
+      pools.spawnCombatFx({
+        priority: POOL_PRIORITY.HIGH, maxLifeMs: 175 + rng.nextInt(0, 95), layer: 'front',
+        shape: i % 2 === 0 ? 'spark_line' : 'shard', x: rx, y: ry,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 12, gravityPxPerSec2: 120, dragPerSec: 2.1,
+        sizePx: i % 3 === 0 ? 2 : 1, colorHex: primeColors[i % primeColors.length] ?? '#48d6ff',
+        lightColorHex: '#29b6f6', lightRadiusPx: 6, lightIntensity: 0.36, glowBands: 2,
+      });
+    }
     return;
   }
   if (verdict === 'Crit' && isFinalHit && !triggerLethalNow) {
@@ -314,8 +412,8 @@ export function buildWandVisualParts(
   state: WandRunnerState, muzzleX: number, muzzleY: number,
 ): {
   readonly projectiles: readonly RangedProjectileVisual[]; readonly vortex: RangedVortexVisual | null;
-  readonly beamBolt: RangedBeamBoltVisual | null; readonly targetRings: readonly RangedTargetRingVisual[];
-  readonly tipSmoke: RangedTipSmokeVisual | null;
+  readonly beamBolt: RangedBeamBoltVisual | null; readonly backlashBlast: WandBacklashBlastVisual | null;
+  readonly targetRings: readonly RangedTargetRingVisual[]; readonly tipSmoke: RangedTipSmokeVisual | null;
 } {
   const projectiles: RangedProjectileVisual[] = state.projectiles.map((p) => ({
     kind: p.kind, x: p.sample.x, y: p.sample.y, vx: p.sample.vx, vy: p.sample.vy,
@@ -327,14 +425,20 @@ export function buildWandVisualParts(
         startX: state.beam.startX, startY: state.beam.startY, targetX: state.beam.targetX, targetY: state.beam.targetY,
         exitX: state.beam.exitX, exitY: state.beam.exitY,
         progress: Math.min(1, state.beam.elapsedMs / Math.max(1, state.beam.durationMs)),
-        isCritOverdrive: state.beam.isCritOverdrive,
+        isCritOverdrive: state.beam.isCritOverdrive, isDodged: state.beam.isDodged,
       }
     : null;
+  const backlashBlast: WandBacklashBlastVisual | null = state.backlashDetonate
+    ? {
+        phase: 'detonate', x: state.backlashDetonate.x, y: state.backlashDetonate.y,
+        progress: Math.min(1, state.backlashDetonate.elapsedMs / Math.max(1, state.backlashDetonate.durationMs)),
+      }
+    : state.backlashSwell;
   const targetRings: RangedTargetRingVisual[] = state.targetRings.map((r) => ({
     x: r.x, y: r.y, progress: Math.min(1, r.elapsedMs / Math.max(1, r.durationMs)), isCritOverdrive: r.isCritOverdrive,
   }));
   const tipSmoke: RangedTipSmokeVisual | null = state.tipSmoke
     ? { x: muzzleX, y: muzzleY, progress: Math.min(1, state.tipSmoke.elapsedMs / Math.max(1, state.tipSmoke.durationMs)) }
     : null;
-  return { projectiles, vortex: state.vortex, beamBolt, targetRings, tipSmoke };
+  return { projectiles, vortex: state.vortex, beamBolt, backlashBlast, targetRings, tipSmoke };
 }
