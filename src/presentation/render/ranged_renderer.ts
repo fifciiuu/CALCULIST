@@ -13,6 +13,7 @@ import {
   type BowSceneSnapshot,
   type BowWeaponVisual,
   renderBowBattleLayer,
+  renderBowPinnedArrow,
   renderBowWeapon,
 } from './bow_fx.ts';
 import {
@@ -23,7 +24,7 @@ import {
 } from './daggers_fx.ts';
 import {
   TOME_BASE_PALETTE, type TomeGrimoireVisual, type TomeSceneSnapshot,
-  renderTomeBattleLayer, renderTomeWeapon,
+  renderTomeBattleLayer, renderTomeMandala, renderTomeWeapon,
 } from './tome_fx.ts';
 import {
   type RangedBeamBoltVisual, type RangedProjectileVisual, type RangedProjectileVisualKind,
@@ -201,6 +202,7 @@ export function renderRangedShatterShard(
 export function renderRangedBattleLayer(
   compositor: DualBufferCompositor, ranged: RangedSceneSnapshot | null | undefined, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
   skipTomeMandala = false,
+  skipBowPinned = false,
 ): void {
   if (!ranged) return;
   if (ranged.tipSmoke) renderRangedTipSmoke(compositor, ranged.tipSmoke, ox, oy);
@@ -216,11 +218,23 @@ export function renderRangedBattleLayer(
     if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile);
   }
   if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile, skipTomeMandala);
-  if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile);
+  if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile, skipBowPinned);
   if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
   if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);
   }
+}
+
+export function renderRangedImpactOverlay(
+  compositor: DualBufferCompositor,
+  ranged: RangedSceneSnapshot | null | undefined,
+  ox = 0,
+  oy = 0,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  if (!ranged) return;
+  if (ranged.tome?.mandala) renderTomeMandala(compositor, ranged.tome.mandala, ox, oy, profile);
+  if (ranged.bow?.pinnedArrow) renderBowPinnedArrow(compositor, ranged.bow.pinnedArrow, ox, oy, profile);
 }

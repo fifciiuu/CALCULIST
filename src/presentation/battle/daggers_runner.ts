@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
+import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
 import type { SurfaceMaterialId } from '../physics/physics_types.ts';
 import {
   type BallisticProjectileParams, type BallisticProjectileSample,
@@ -23,6 +23,7 @@ import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
+import { stepUnalteredDodgedBallistic } from './ballistic_dodge.ts';
 import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
@@ -374,21 +375,21 @@ function stepActiveDaggerProjectiles(
     if (!p) continue;
     p.elapsedMs += simDtMs;
     if (p.isDodged && p.elapsedMs > p.params.flightMs) {
-      const postSec = (p.elapsedMs - p.params.flightMs) * 0.001;
-      const rawVyPass = p.params.vy0 + p.params.gravityPxS2 * p.params.flightSec;
-      const vyPass = rawVyPass < -75 ? -75 : rawVyPass > 55 ? 55 : rawVyPass;
-      const gPost = 95;
-      p.sample.x = p.params.targetX + p.params.vx * postSec;
-      p.sample.y = Math.min(ARENA_FLOOR_Y - 2, p.params.targetY + vyPass * postSec + 0.5 * gPost * postSec * postSec);
-      p.sample.vx = p.params.vx;
-      p.sample.vy = vyPass + gPost * postSec;
-      p.sample.speedPxS = Math.hypot(p.sample.vx, p.sample.vy);
-      p.sample.angleRad = p.params.initialAngleRad + p.params.spinOmegaRadS * (p.elapsedMs * 0.001);
-      p.sample.progress = 1;
-      p.sample.arrived = false;
+      const res = stepUnalteredDodgedBallistic(p.params, p.elapsedMs, facing, p.sample);
       sampleSteppedMotionBlur('projectile', p.sample.vx, p.sample.vy, p.blur);
-      const pastEdge = facing === 1 ? p.sample.x >= LOGICAL_ARENA_WIDTH + 24 : p.sample.x <= -24;
-      if (pastEdge || p.elapsedMs >= p.params.flightMs + 1200) state.projectiles.splice(i, 1);
+      if (res.hitFloor) {
+        spawnGroundDustFx(pools, rng, res.floorX, ARENA_FLOOR_Y, 3, '#cbd5e1');
+        state.groundBlades.push({
+          x: res.floorX,
+          y: ARENA_FLOOR_Y,
+          angleRad: facing === 1 ? 0.24 : Math.PI - 0.24,
+          elapsedMs: 0,
+          fadeMs: DAGGERS_WHIFF_GROUND_FADE_MS,
+        });
+        state.projectiles.splice(i, 1);
+      } else if (res.offScreen) {
+        state.projectiles.splice(i, 1);
+      }
       continue;
     }
     sampleBallisticProjectile(p.params, p.elapsedMs, p.sample);

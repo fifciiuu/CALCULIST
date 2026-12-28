@@ -485,6 +485,7 @@ describe('Pass 2B-POLISH-0 — 6. Ranged Dodge Fly-Through (Zero Mid-Air Bounce 
 
       let bowMaxX = 0;
       let bowSawRicochet = false;
+      let bowStuckPastDef = false;
       const bowT = { now: 1000 };
       stepChoreo(bowClock, bowChoreo, 3200, 10, bowT, (snap) => {
         const bow = snap.ranged?.bow;
@@ -493,11 +494,18 @@ describe('Pass 2B-POLISH-0 — 6. Ranged Dodge Fly-Through (Zero Mid-Air Bounce 
         for (const a of bow.arrows) {
           if (a.x > bowMaxX) bowMaxX = a.x;
         }
+        for (const ga of bow.groundArrows) {
+          if (ga.x > DESKTOP_ENEMY_X + 20 && ga.y === ARENA_FLOOR_Y) bowStuckPastDef = true;
+          if (ga.x > bowMaxX) bowMaxX = ga.x;
+        }
       });
 
       expect(bowSawRicochet, `Bow ${verdict} dodged arrow ricocheted off empty air`).toBe(false);
       expect(bowMaxX, `Bow ${verdict} dodged arrow stopped at defender`).toBeGreaterThan(DESKTOP_ENEMY_X + 30);
-      expect(bowMaxX, `Bow ${verdict} dodged arrow did not reach right bound`).toBeGreaterThanOrEqual(LOGICAL_ARENA_WIDTH - 24);
+      expect(
+        bowStuckPastDef || bowMaxX >= LOGICAL_ARENA_WIDTH - 24,
+        `Bow ${verdict} dodged arrow neither landed cleanly on stone behind defender nor exited off-screen`,
+      ).toBe(true);
       expect(bowChoreo.getSnapshot().ranged?.bow?.arrows ?? []).toHaveLength(0);
 
       const dagClock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
@@ -507,6 +515,7 @@ describe('Pass 2B-POLISH-0 — 6. Ranged Dodge Fly-Through (Zero Mid-Air Bounce 
 
       let dagMaxX = 0;
       let dagSawRicochet = false;
+      let dagClatteredPastDef = false;
       const dagT = { now: 1000 };
       stepChoreo(dagClock, dagChoreo, 3000, 10, dagT, (snap) => {
         const dag = snap.ranged?.daggers;
@@ -515,11 +524,18 @@ describe('Pass 2B-POLISH-0 — 6. Ranged Dodge Fly-Through (Zero Mid-Air Bounce 
         for (const p of dag.projectiles) {
           if (p.x > dagMaxX) dagMaxX = p.x;
         }
+        for (const gb of dag.groundBlades) {
+          if (gb.x > DESKTOP_ENEMY_X + 20 && gb.y === ARENA_FLOOR_Y) dagClatteredPastDef = true;
+          if (gb.x > dagMaxX) dagMaxX = gb.x;
+        }
       });
 
       expect(dagSawRicochet, `Daggers ${verdict} dodged blade ricocheted off empty air`).toBe(false);
       expect(dagMaxX, `Daggers ${verdict} dodged blade stopped at defender`).toBeGreaterThan(DESKTOP_ENEMY_X + 30);
-      expect(dagMaxX, `Daggers ${verdict} dodged blade did not reach right bound`).toBeGreaterThanOrEqual(LOGICAL_ARENA_WIDTH - 24);
+      expect(
+        dagClatteredPastDef || dagMaxX >= LOGICAL_ARENA_WIDTH - 24,
+        `Daggers ${verdict} dodged blade neither clattered cleanly on stone behind defender nor exited off-screen`,
+      ).toBe(true);
       expect(dagChoreo.getSnapshot().ranged?.daggers?.projectiles ?? []).toHaveLength(0);
     }
 

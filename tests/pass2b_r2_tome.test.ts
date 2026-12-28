@@ -120,7 +120,7 @@ describe('Pass 2B-R2 — Tome Registration, Pacing & Hovering Grimoire Anatomy',
     expect(critReal).toBeLessThanOrEqual(2980);
   });
 
-  it('enforces <= 0.55 rad wrist cap, 0 AnatomyProfile violations across all 7 Tome clips, tipY <= FLOOR_Y - 2, 6-8px Crit hover lift, closed 0.68x back holster, and Backlash rootOffsetX === 0', () => {
+  it('enforces <= 0.55 rad wrist cap, 0 AnatomyProfile violations across all 7 Tome clips, tipY <= FLOOR_Y - 2, palm-cradled Crit anchor on hand_off, closed 0.68x back holster, and Backlash rootOffsetX === 0', () => {
     expect(WEAPON_PHYSICS_PROFILES.tome.wristLockCapRad).toBe(0.55);
 
     const allClips = [
@@ -162,8 +162,7 @@ describe('Pass 2B-R2 — Tome Registration, Pacing & Hovering Grimoire Anatomy',
       const lift = snap.ranged?.tome?.grimoire?.hoverLiftPx ?? 0;
       if (lift > peakHoverLiftPx) peakHoverLiftPx = lift;
     });
-    expect(peakHoverLiftPx).toBeGreaterThanOrEqual(6.0);
-    expect(peakHoverLiftPx).toBeLessThanOrEqual(8.5);
+    expect(peakHoverLiftPx).toBeLessThanOrEqual(0.5);
 
     const comp = new DualBufferCompositor();
     comp.clear('#101018');
@@ -338,7 +337,7 @@ describe('Pass 2B-R2 — Grounded Failures, Overhead desperate_guard_break, Tele
     const defCenter = choreo.getDefenderRig().getSockets().hurtbox.centerX;
     const expectedWhiffX = whiffStartX + (defCenter - whiffStartX) * RANGED_WHIFF_DISTANCE_T;
     expect(sawWhiffSeal).toBe(true);
-    expect(sawWhiffClosedBook).toBe(true);
+    expect(sawWhiffClosedBook).toBe(false);
     expect(Math.abs(whiffPeakX - expectedWhiffX)).toBeLessThanOrEqual(10);
     expect(sawWhiffHitstop).toBe(false);
     expect(choreo.getSnapshot().dodgeStepCount).toBe(0);

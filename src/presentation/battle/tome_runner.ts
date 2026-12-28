@@ -7,7 +7,7 @@ import {
   sampleBallisticProjectile, solveBallisticProjectileParams,
 } from '../physics/ranged_contact_solver.ts';
 import {
-  type PropSpringState, applyPropHitJolt, createPropSpringState, resetPropSpring, stepPropSpring,
+  type PropSpringState, createPropSpringState, resetPropSpring, stepPropSpring,
 } from '../physics/secondary_springs.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
@@ -68,7 +68,7 @@ interface TelekineticJoltState {
 }
 
 export interface TomeRunnerState {
-  readonly spring: PropSpringState; springInitialized: boolean; bookState: TomeBookState;
+  readonly spring: PropSpringState; springInitialized: boolean; springDetached: boolean; bookState: TomeBookState;
   hoverLiftPx: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
   isCritOverdrive: boolean; isBacklashFlare: boolean; snapJoltFired: boolean;
   mandalaPullAccumMs: number; bookMoteAccumMs: number; mandalaSlamLaunched: boolean; whiffLaunched: boolean;
@@ -82,7 +82,7 @@ export interface TomeRunnerState {
 export function createTomeRunnerState(): TomeRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 20, maxJoltSpeedPxS: 180, maxDisplacementPx: 22 }),
-    springInitialized: false, bookState: 'open', hoverLiftPx: 0, pageFrame: 0, flutterActive: false,
+    springInitialized: false, springDetached: false, bookState: 'open', hoverLiftPx: 0, pageFrame: 0, flutterActive: false,
     glowIntensity: 0.22, isCritOverdrive: false, isBacklashFlare: false, snapJoltFired: false,
     mandalaPullAccumMs: 0, bookMoteAccumMs: 0, mandalaSlamLaunched: false, whiffLaunched: false,
     backlashOverload: null, backlashDetonate: null,
@@ -92,7 +92,7 @@ export function createTomeRunnerState(): TomeRunnerState {
 }
 
 export function clearTomeRunnerState(state: TomeRunnerState): void {
-  state.springInitialized = false; state.bookState = 'open'; state.hoverLiftPx = 0;
+  state.springInitialized = false; state.springDetached = false; state.bookState = 'open'; state.hoverLiftPx = 0;
   state.flutterActive = false; state.glowIntensity = 0.22; state.isCritOverdrive = false;
   state.isBacklashFlare = false; state.snapJoltFired = false; state.mandalaPullAccumMs = 0;
   state.bookMoteAccumMs = 0; state.mandalaSlamLaunched = false; state.whiffLaunched = false;
@@ -140,43 +140,41 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   const verdict = liveAction?.request.verdict ?? null;
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
 
-  let targetHoverLiftPx = 0; let bookState: TomeBookState = 'open'; let flutterActive = false;
+  let bookState: TomeBookState = 'open'; let flutterActive = false;
   let glowIntensity = 0.22; let isCritOverdrive = false; let isBacklashFlare = false;
 
   if (victoryFlourishElapsedMs >= 0) {
+    state.springDetached = false;
     if (victoryFlourishElapsedMs < TOME_FLOURISH_SNAP_MS) {
       const u = Math.min(1, victoryFlourishElapsedMs / TOME_FLOURISH_SNAP_MS);
-      targetHoverLiftPx = (1 - u) * 3.5; bookState = 'open'; flutterActive = u < 0.7; state.snapJoltFired = false;
+      bookState = 'open'; flutterActive = u < 0.7; state.snapJoltFired = false;
     } else if (victoryFlourishElapsedMs < TOME_FLOURISH_TUCK_HOLD_END_MS) {
-      targetHoverLiftPx = 0; bookState = 'closed'; glowIntensity = 0;
-      if (!state.snapJoltFired) { state.snapJoltFired = true; applyPropHitJolt(state.spring, 0, 52); }
+      bookState = 'closed'; glowIntensity = 0; state.snapJoltFired = true;
     } else {
       const reopenU = Math.min(1, (victoryFlourishElapsedMs - TOME_FLOURISH_TUCK_HOLD_END_MS) / 480);
-      targetHoverLiftPx = reopenU; bookState = 'open'; flutterActive = reopenU > 0.15 && reopenU < 0.85; glowIntensity = 0.22 * reopenU;
+      bookState = 'open'; flutterActive = reopenU > 0.15 && reopenU < 0.85; glowIntensity = 0.22 * reopenU;
     }
   } else if (liveAction && liveAction.request.weaponId === 'tome') {
+    if (verdict !== 'Backlash') state.springDetached = false;
     if (verdict === 'Crit') {
       isCritOverdrive = true;
       const inRecovery = liveAction.elapsedMs > liveAction.script.windupMs + liveAction.script.activeMs - 240;
-      targetHoverLiftPx = inRecovery ? 0 : 7.0; flutterActive = !inRecovery; glowIntensity = inRecovery ? 0.26 : 0.44;
+      flutterActive = !inRecovery; glowIntensity = inRecovery ? 0.26 : 0.44;
     } else if (verdict === 'Backlash') {
       isBacklashFlare = liveAction.elapsedMs >= TOME_BACKLASH_OVERLOAD_START_MS && liveAction.elapsedMs <= 390;
-      targetHoverLiftPx = liveAction.elapsedMs < TOME_BACKLASH_DETONATE_MS ? 3.2 : isBacklashFlare ? 2.2 : 0;
       flutterActive = isBacklashFlare; glowIntensity = isBacklashFlare ? 0.56 : 0.18;
     } else if (verdict === 'Whiff') {
-      bookState = activeElapsed >= 260 && activeElapsed <= 660 ? 'closed' : 'open';
-      targetHoverLiftPx = bookState === 'open' && activeElapsed >= 0 && activeElapsed < 260 ? 2.0 : 0;
-      flutterActive = bookState === 'open' && activeElapsed >= 0 && activeElapsed < 220;
-      glowIntensity = bookState === 'closed' ? 0 : 0.2;
+      bookState = 'open';
+      flutterActive = activeElapsed >= 0 && activeElapsed < 240;
+      glowIntensity = activeElapsed >= 240 ? 0.12 : 0.2;
     } else {
       const inCast = liveAction.elapsedMs < liveAction.script.windupMs + liveAction.script.activeMs;
-      targetHoverLiftPx = inCast ? 3.5 : 0; flutterActive = inCast; glowIntensity = inCast ? 0.36 : 0.22;
+      flutterActive = inCast; glowIntensity = inCast ? 0.36 : 0.22;
     }
   } else {
     state.snapJoltFired = false;
   }
 
-  const idleBob = victoryFlourishElapsedMs < 0 && !liveAction ? Math.sin(simTimeMs * 0.0055) * 0.75 : 0;
   const forwardOffset =
     bookState === 'closed'
       ? TOME_FORWARD_OFFSET_CLOSED_PX
@@ -184,17 +182,21 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
         ? TOME_FORWARD_OFFSET_CRIT_PX
         : TOME_FORWARD_OFFSET_OPEN_PX;
   const targetX = handOff.x + forwardOffset * facing;
-  const targetY = handOff.y - 2.5 - targetHoverLiftPx + idleBob;
-  if (!state.springInitialized) {
+  const targetY = handOff.y - 2.3;
+  if (!state.springInitialized || !state.springDetached) {
     resetPropSpring(state.spring, targetX, targetY);
     state.springInitialized = true;
   } else {
     stepPropSpring(state.spring, targetX, targetY, simDtMs, false);
-    const minY = handOff.y - 2.5 - 8.2;
+    const minY = handOff.y - 2.3 - 8.2;
     if (state.spring.y < minY) state.spring.y = minY;
+    if (Math.hypot(state.spring.x - targetX, state.spring.y - targetY) < 0.2 && Math.hypot(state.spring.vx, state.spring.vy) < 4) {
+      resetPropSpring(state.spring, targetX, targetY);
+      state.springDetached = false;
+    }
   }
   state.bookState = bookState;
-  state.hoverLiftPx = Math.max(0, handOff.y - 2.5 - state.spring.y);
+  state.hoverLiftPx = Math.max(0, handOff.y - 2.3 - state.spring.y);
   state.flutterActive = flutterActive; state.glowIntensity = glowIntensity;
   state.isCritOverdrive = isCritOverdrive; state.isBacklashFlare = isBacklashFlare;
   state.pageFrame = Math.floor(Math.max(0, simTimeMs) / (flutterActive ? 1000 / 12 : 1000 / 6)) % 4;
@@ -248,7 +250,6 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 70) {
       state.whiffLaunched = true;
-      applyPropHitJolt(state.spring, -28 * facing, -18);
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY,
         targetX: muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT,
@@ -280,7 +281,6 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
       }
     } else if (!state.mandalaSlamLaunched && activeElapsed >= TOME_CRIT_MANDALA_ACTIVE_END_MS) {
       state.mandalaSlamLaunched = true;
-      applyPropHitJolt(state.spring, -58 * facing, 38);
       state.mandala = {
         x: defHb.centerX, y: mandalaStartY, startY: mandalaStartY, targetY: defHb.centerY,
         phase: 'slam', elapsedMs: activeElapsed - TOME_CRIT_MANDALA_ACTIVE_END_MS,
@@ -296,7 +296,6 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
     const win = resolveTomeHitWindow(verdict!, i, hit);
     if (!win || activeElapsed < win.launchActiveMs) continue;
     state.launchedHits.add(i);
-    applyPropHitJolt(state.spring, -42 * facing, win.flankSide * 18);
 
     const isGraze = verdict === 'Graze';
     const isDodged = isHitDodgedForAction(liveAction.request, i);

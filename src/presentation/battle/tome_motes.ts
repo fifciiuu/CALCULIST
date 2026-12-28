@@ -56,6 +56,7 @@ export interface ActiveTomeBacklashDetonate {
 
 export interface TomeMoteCarrier {
   readonly spring: PropSpringState;
+  springDetached: boolean;
   backlashOverload: TomeBacklashGlyphVisual | null;
   backlashDetonate: ActiveTomeBacklashDetonate | null;
   readonly motes: ActiveTomeMote[];
@@ -217,6 +218,7 @@ export function spawnTomeBacklashPageFlareFx(
   const facing = attackerRig.getFacing();
   const flareY = bookY - 5;
   if (state) {
+    state.springDetached = true;
     state.backlashOverload = null;
     state.backlashDetonate = { x: bookX, y: flareY, elapsedMs: 0, durationMs: TOME_BACKLASH_DETONATE_DURATION_MS };
     applyPropHitJolt(state.spring, -95 * facing, -26);

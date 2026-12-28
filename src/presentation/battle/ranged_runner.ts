@@ -276,7 +276,23 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     if (allExpired) state.shatters.splice(i, 1);
   }
 
-  stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng, attackerWeapon === 'wand');
+  const preRecoilRootX = attackerRig.getRootX();
+  const carryIk = attackerWeapon === 'wand' || attackerWeapon === 'tome' || attackerWeapon === 'bow';
+  stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng, carryIk);
+  const recoilDx = attackerRig.getRootX() - preRecoilRootX;
+
+  if (attackerWeapon === 'tome' && Math.abs(recoilDx) > 1e-6 && !state.tome.springDetached && state.tome.springInitialized) {
+    state.tome.spring.x += recoilDx;
+    state.muzzleX += recoilDx;
+  } else if (attackerWeapon === 'bow' && Math.abs(recoilDx) > 1e-6 && state.bow.weaponVisual) {
+    const bw = state.bow.weaponVisual;
+    state.bow.weaponVisual = {
+      ...bw,
+      gripX: bw.gripX + recoilDx, handMainX: bw.handMainX + recoilDx,
+      upperTipX: bw.upperTipX + recoilDx, lowerTipX: bw.lowerTipX + recoilDx, nockX: bw.nockX + recoilDx,
+    };
+    state.muzzleX += recoilDx;
+  }
 
   if (attackerWeapon === 'wand') {
     const postMuzzle = resolveLiveRangedMuzzle(attackerRig, 'wand', ctx.weaponAngleRad);

@@ -19,10 +19,10 @@ export const BOW_BRACE_OFFSET_PX = 3.5;
 export const BOW_CRIT_OUTLINE_HEX = '#450a0a';
 export const BOW_CRIT_ARROW_SCALE = 1.2;
 export const BOW_SUMMON_CONDENSE_MS = 90;
-export const BOW_FLOURISH_DURATION_MS = 1850;
+export const BOW_FLOURISH_DURATION_MS = 1950;
 export const BOW_FLOURISH_PLUCK_MS = 580;
 export const BOW_FLOURISH_PLUCK_END_MS = BOW_FLOURISH_PLUCK_MS + BOW_STRING_RELEASE_DURATION_MS;
-export const BOW_FLOURISH_SPARK_COUNT = 8;
+export const BOW_FLOURISH_SPARK_COUNT = 10;
 
 export const BOW_BASE_PALETTE = {
   woodDarkHex: '#3a2318', woodMidHex: '#6e4429', woodLitHex: '#a46e42',
@@ -70,6 +70,7 @@ export interface BowPinnedArrowVisual {
 }
 export interface BowStuckGroundArrowVisual {
   readonly x: number; readonly y: number; readonly angleRad: number; readonly alpha: number; readonly quiverRad: number;
+  readonly isHeavyCrit?: boolean | undefined; readonly isCritOverdrive?: boolean | undefined;
 }
 export interface BowRicochetArrowVisual {
   readonly x: number; readonly y: number; readonly angleRad: number; readonly alpha: number;
@@ -208,15 +209,19 @@ function drawBowString(
   if (bow.releaseActive) {
     const cosA = Math.cos(bow.aimAngleRad); const sinA = Math.sin(bow.aimAngleRad);
     const midX = (ux + lx) * 0.5; const midY = (uy + ly) * 0.5;
-    const waveOff = bow.releaseWaveOffsetPx * RENDER_SCALE;
+    const rawWave = bow.releaseWaveOffsetPx * RENDER_SCALE * 1.35;
+    const waveOff = Math.sign(rawWave || 1) * Math.max(2.2, Math.abs(rawWave));
     const waveX = midX + cosA * waveOff; const waveY = midY + sinA * waveOff;
-    const env = Math.max(1, bow.releaseEnvelopePx * 0.65 * RENDER_SCALE);
-    compositor.drawLineAlpha(ux, uy, midX + cosA * env, midY + sinA * env, dimCol, alpha * 0.52);
-    compositor.drawLineAlpha(midX + cosA * env, midY + sinA * env, lx, ly, dimCol, alpha * 0.52);
-    compositor.drawLineAlpha(ux, uy, midX - cosA * env, midY - sinA * env, dimCol, alpha * 0.52);
-    compositor.drawLineAlpha(midX - cosA * env, midY - sinA * env, lx, ly, dimCol, alpha * 0.52);
-    compositor.drawLineAlpha(ux, uy, waveX, waveY, strCol, alpha);
-    compositor.drawLineAlpha(waveX, waveY, lx, ly, strCol, alpha);
+    const env = Math.max(3.0, bow.releaseEnvelopePx * 1.05 * RENDER_SCALE);
+    compositor.drawLineAlpha(ux, uy, midX + cosA * env, midY + sinA * env, flashAbgr ?? BRASS_LIT, alpha * 0.65);
+    compositor.drawLineAlpha(midX + cosA * env, midY + sinA * env, lx, ly, flashAbgr ?? BRASS_LIT, alpha * 0.65);
+    compositor.drawLineAlpha(ux, uy, midX - cosA * env, midY - sinA * env, dimCol, alpha * 0.68);
+    compositor.drawLineAlpha(midX - cosA * env, midY - sinA * env, lx, ly, dimCol, alpha * 0.68);
+    compositor.drawLineAlpha(ux, uy, waveX + cosA, waveY + sinA, INK_ABGR, alpha * 0.72);
+    compositor.drawLineAlpha(waveX + cosA, waveY + sinA, lx, ly, INK_ABGR, alpha * 0.72);
+    compositor.drawLineAlpha(ux, uy, waveX, waveY, flashAbgr ?? STEEL_HOT, alpha);
+    compositor.drawLineAlpha(waveX, waveY, lx, ly, flashAbgr ?? STEEL_HOT, alpha);
+    compositor.blendPixel(snapPx(waveX), snapPx(waveY), flashAbgr ?? BRASS_LIT, alpha);
     return;
   }
   compositor.drawLineAlpha(ux, uy, lx, ly, dimCol, alpha * 0.9);
@@ -410,29 +415,60 @@ export function renderBowPinnedArrow(
   const len = pin.isHeavyCrit ? 18 * BOW_CRIT_ARROW_SCALE : 15;
   const lenPx = len * RENDER_SCALE;
   const pal = resolveSlashPalette(profile, 'hero_overdrive');
+  const rimCol = hexToAbgr(pal.rimHex);
   const tailX = tipPxX - Math.cos(ang) * lenPx; const tailY = tipPxY - Math.sin(ang) * lenPx;
+  const pivotX = tipPxX - Math.cos(ang) * 4; const pivotY = tipPxY - Math.sin(ang) * 4;
 
+  // Stepped 1px pixel motion-blur twang fan around the vibrating fletching tail
+  const envRad = Math.max(0.03, pin.envelopeRad);
+  const echoLevels: readonly (readonly [number, number])[] = [[0.82, 0.52], [0.44, 0.72]];
+  for (let e = 0; e < echoLevels.length; e += 1) {
+    const lvl = echoLevels[e]!;
+    const aScale = lvl[0]; const alpha = lvl[1] * (0.45 + 0.55 * pin.motionBlurIntensity);
+    for (const sign of [-1, 1] as const) {
+      const ea = pin.baseAngleRad + sign * envRad * aScale;
+      const ex = tipPxX - Math.cos(ea) * lenPx;
+      const ey = tipPxY - Math.sin(ea) * lenPx;
+      const perpX = -Math.sin(ea); const perpY = Math.cos(ea);
+      compositor.drawLineAlpha(pivotX, pivotY, ex + perpX, ey + perpY, CRIT_OUTLINE, alpha * 0.86);
+      compositor.drawLineAlpha(pivotX, pivotY, ex - perpX, ey - perpY, INK_ABGR, alpha * 0.6);
+      compositor.drawLineAlpha(pivotX, pivotY, ex, ey, e === 0 ? rimCol : STEEL_HOT, alpha);
+      compositor.blendPixel(snapPx(ex + perpX * 2), snapPx(ey + perpY * 2), rimCol, alpha * 0.9);
+      compositor.blendPixel(snapPx(ex - perpX * 2), snapPx(ey - perpY * 2), rimCol, alpha * 0.9);
+      compositor.blendPixel(snapPx(ex + perpX * 3), snapPx(ey + perpY * 3), CRIT_OUTLINE, alpha * 0.85);
+      compositor.blendPixel(snapPx(ex - perpX * 3), snapPx(ey - perpY * 3), CRIT_OUTLINE, alpha * 0.85);
+    }
+  }
   for (let i = 0; i < pin.blur.echoCount; i += 1) {
     const echo = pin.blur.echoes[i];
     if (!echo || echo.alpha <= 0.04) continue;
     const exOff = echo.offsetX * RENDER_SCALE; const eyOff = echo.offsetY * RENDER_SCALE;
-    const gx = tailX + exOff; const gy = tailY + eyOff;
-    compositor.drawLineAlpha(tipPxX - Math.cos(ang) * 5, tipPxY - Math.sin(ang) * 5, gx, gy, hexToAbgr(pal.rimHex), echo.alpha * 0.75);
-    compositor.drawLineAlpha(tipPxX - Math.cos(ang) * 5, tipPxY - Math.sin(ang) * 5, tailX - exOff, tailY - eyOff, CRIT_OUTLINE, echo.alpha * 0.65);
+    compositor.drawLineAlpha(pivotX, pivotY, tailX + exOff, tailY + eyOff, rimCol, echo.alpha * 0.78);
+    compositor.drawLineAlpha(pivotX, pivotY, tailX - exOff, tailY - eyOff, CRIT_OUTLINE, echo.alpha * 0.72);
   }
+
+  // Crisp #08070d entry socket notch on chest so the embedded shaft never washes out over white hit-flash
+  compositor.fillRectAlpha(tipPxX - 2, tipPxY - 2, 5, 5, INK_ABGR, 0.92);
   paintArrowCore(compositor, tipPxX, tipPxY, ang, len, pin.isHeavyCrit, true, 1.0, profile, null);
-  compositor.drawQuantizedGlow(tipPxX, tipPxY, toSize(9), pal.glowHex, 0.45 * (1 - pin.progress * 0.5), 2);
+  compositor.drawQuantizedGlow(tipPxX, tipPxY, toSize(9), pal.glowHex, 0.42 * (1 - pin.progress * 0.45), 2);
 }
 
 export function renderBowBattleLayer(
-  compositor: DualBufferCompositor, bow: BowSceneSnapshot | null | undefined, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, bow: BowSceneSnapshot | null | undefined, ox = 0, oy = 0,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, skipPinned = false,
 ): void {
   if (!bow) return;
   const oxPx = toPx(ox); const oyPx = toPx(oy);
   const floorClipY = INTERNAL_FLOOR_Y + oyPx;
   for (let i = 0; i < bow.groundArrows.length; i += 1) {
     const ga = bow.groundArrows[i];
-    if (ga && ga.alpha > 0.04) paintArrowCore(compositor, toPx(ga.x) + oxPx, toPx(ga.y + 2) + oyPx, ga.angleRad + ga.quiverRad, 14, false, false, ga.alpha, profile, floorClipY);
+    if (ga && ga.alpha > 0.04) {
+      const len = ga.isHeavyCrit ? 17 * BOW_CRIT_ARROW_SCALE : 14;
+      paintArrowCore(
+        compositor, toPx(ga.x) + oxPx, toPx(ga.y + 2) + oyPx, ga.angleRad + ga.quiverRad, len,
+        ga.isHeavyCrit === true, ga.isCritOverdrive === true, ga.alpha, profile, floorClipY,
+      );
+    }
   }
   for (let i = 0; i < bow.ricochetArrows.length; i += 1) {
     const ra = bow.ricochetArrows[i];
@@ -442,7 +478,7 @@ export function renderBowBattleLayer(
     const arrow = bow.arrows[i];
     if (arrow) renderBowArrow(compositor, arrow, ox, oy, profile);
   }
-  if (bow.pinnedArrow) renderBowPinnedArrow(compositor, bow.pinnedArrow, ox, oy, profile);
+  if (!skipPinned && bow.pinnedArrow) renderBowPinnedArrow(compositor, bow.pinnedArrow, ox, oy, profile);
 }
 
 export function sampleBowFlourishPluckWave(elapsedMs: number): { readonly active: boolean; readonly waveOffsetPx: number; readonly envelopePx: number } {
@@ -457,14 +493,16 @@ export function sampleBowFlourishPluckSparks(input: BowFlourishFxInput): readonl
   if (fade <= 0.04) return [];
 
   const result: BowPluckSparkSample[] = [];
-  const prevU = Math.max(0, u - 0.16);
+  const easeOut = (t: number): number => 1 - (1 - t) * (1 - t) * (1 - t);
+  const posU = easeOut(u);
+  const prevU = easeOut(Math.max(0, u - 0.14));
   for (let i = 0; i < BOW_FLOURISH_SPARK_COUNT; i += 1) {
-    const ang = -Math.PI * 0.72 + (i / (BOW_FLOURISH_SPARK_COUNT - 1)) * Math.PI * 1.44;
-    const spd = 10 + (i % 3) * 4.5;
+    const ang = -Math.PI * 0.78 + (i / (BOW_FLOURISH_SPARK_COUNT - 1)) * Math.PI * 1.56;
+    const spd = 14 + (i % 3) * 5.2;
     const dx = Math.cos(ang) * spd * input.facing; const dy = Math.sin(ang) * spd;
     result.push({
-      x: input.stringMidX + dx * u, y: input.stringMidY + dy * u + 4 * u * u,
-      prevX: input.stringMidX + dx * prevU, prevY: input.stringMidY + dy * prevU + 4 * prevU * prevU,
+      x: input.stringMidX + dx * posU, y: input.stringMidY + dy * posU + 5 * u * u,
+      prevX: input.stringMidX + dx * prevU, prevY: input.stringMidY + dy * prevU + 5 * Math.max(0, u - 0.14) * Math.max(0, u - 0.14),
       colorHex: i % 2 === 0 ? '#ffffff' : '#f2c14e', glowHex: '#f2c14e', alpha: fade,
     });
   }
@@ -477,18 +515,25 @@ export function renderBowFlourishFx(compositor: DualBufferCompositor, input: Bow
 
   const oxPx = toPx(ox); const oyPx = toPx(oy);
   const relMs = input.elapsedMs - BOW_FLOURISH_PLUCK_MS;
-  const env = Math.sin(clamp01(relMs / 280) * Math.PI);
+  const u = clamp01(relMs / 280);
+  const env = u < 0.12 ? 0.72 + 0.28 * (u / 0.12) : Math.pow(1 - (u - 0.12) / 0.88, 1.3);
   for (let i = 0; i < sparks.length; i += 1) {
     const sp = sparks[i];
     if (!sp) continue;
     const sx = toPx(sp.x) + oxPx; const sy = toPx(sp.y) + oyPx;
-    compositor.blendPixel(sx, sy + 1, INK_ABGR, sp.alpha * 0.85);
+    compositor.blendPixel(sx, sy + 1, INK_ABGR, sp.alpha * 0.9);
     if (i % 2 === 0) compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, hexToAbgr(sp.colorHex), sp.alpha);
     else compositor.blendPixel(sx, sy, hexToAbgr(sp.colorHex), sp.alpha);
   }
   const cx = toPx(input.stringMidX) + oxPx; const cy = toPx(input.stringMidY) + oyPx;
-  const ray = toSize(4.5 * env, 2);
+  const ray = toSize(7.6 * env, 2);
+  const diag = toSize(4.4 * env, 1);
+  compositor.drawLineAlpha(cx - ray - 1, cy + 1, cx + ray + 1, cy + 1, INK_ABGR, env * 0.92);
+  compositor.drawLineAlpha(cx + 1, cy - ray - 1, cx + 1, cy + ray + 1, INK_ABGR, env * 0.92);
+  compositor.drawLineAlpha(cx - diag, cy - diag, cx + diag, cy + diag, BRASS_LIT, env * 0.92);
+  compositor.drawLineAlpha(cx - diag, cy + diag, cx + diag, cy - diag, BRASS_LIT, env * 0.92);
   compositor.drawLineAlpha(cx - ray, cy, cx + ray, cy, STEEL_HOT, env);
-  compositor.drawLineAlpha(cx, cy - ray, cx, cy + ray, BRASS_LIT, env);
-  compositor.drawQuantizedGlow(cx, cy, toSize(8), '#f2c14e', 0.48 * env, 2);
+  compositor.drawLineAlpha(cx, cy - ray, cx, cy + ray, STEEL_HOT, env);
+  compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, STEEL_HOT, env);
+  compositor.drawQuantizedGlow(cx, cy, toSize(11), '#f2c14e', 0.62 * env, 2);
 }

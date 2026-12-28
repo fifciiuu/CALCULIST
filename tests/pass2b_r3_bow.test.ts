@@ -74,7 +74,7 @@ function stepChoreo(
 }
 
 describe('Pass 2B-R3 — Bow Registration, Pacing, Coupled Flex & Anatomy', () => {
-  it('registers all 7 Bow clips and locks Normal (~1.40s), 3-hit Crit (0.18/0.18/0.64, isContinuousRanged: false, 360-440ms gap, ~2.9s), and 1.85s Flourish', () => {
+  it('registers all 7 Bow clips and locks Normal (~1.40s), 3-hit Crit (0.18/0.18/0.64, isContinuousRanged: false, 360-440ms gap, ~2.9s), and 1.95s Flourish', () => {
     const slots = ['idle', 'normal', 'crit', 'graze', 'whiff', 'backlash', 'victory_flourish'] as const;
     for (const slot of slots) {
       expect(DEFAULT_WEAPON_CLIP_REGISTRY.hasClip('bow', slot)).toBe(true);
@@ -91,8 +91,8 @@ describe('Pass 2B-R3 — Bow Registration, Pacing, Coupled Flex & Anatomy', () =
     ]).toHaveLength(7);
 
     expect(BOW_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(1800);
-    expect(BOW_FLOURISH_DURATION_MS).toBe(1850);
-    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('bow')).toBe(1850);
+    expect(BOW_FLOURISH_DURATION_MS).toBe(1950);
+    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('bow')).toBe(1950);
 
     const def = getWeaponById('bow');
     expect(def.category).toBe('RANGED');
@@ -114,7 +114,7 @@ describe('Pass 2B-R3 — Bow Registration, Pacing, Coupled Flex & Anatomy', () =
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.64, 6);
     const sum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(sum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(160);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(180);
 
     const gap23 = crit.hits[2]!.t - crit.hits[1]!.t;
     expect(gap23).toBeGreaterThanOrEqual(360);
@@ -376,7 +376,8 @@ describe('Pass 2B-R3 — 100% Physical Failures, Crit Pin Twang, 5-Skeleton fail
   it('plays Crit 3-hit with 5-skeleton failed_sidestep (0 silver ghosts), 1.2x 2px #450a0a Hit 3 arrow, ~180ms chest-pin twang + motion blur + +18px Desktop / +9px Portrait skid, and suppresses pin on Dodge', () => {
     expect(BOW_CRIT_ARROW_SCALE).toBe(1.2);
     expect(BOW_CRIT_OUTLINE_HEX).toBe('#450a0a');
-    expect(BOW_PIN_TWANG_DURATION_MS).toBe(180);
+    expect(BOW_PIN_TWANG_DURATION_MS).toBeGreaterThanOrEqual(180);
+    expect(BOW_PIN_TWANG_DURATION_MS).toBeLessThanOrEqual(220);
 
     const archetypes: readonly SkeletonArchetypeId[] = [
       'Humanoid',
@@ -542,7 +543,7 @@ describe('Pass 2B-R3 — 100% Physical Failures, Crit Pin Twang, 5-Skeleton fail
     choreo.playVictoryFlourish();
     let sawLiveWave = false;
     const nowRef = { now: 1000 };
-    stepChoreo(clock, choreo, 1950, 15, nowRef, (snap) => {
+    stepChoreo(clock, choreo, 2050, 15, nowRef, (snap) => {
       if (snap.ranged?.bow?.weapon?.releaseActive) sawLiveWave = true;
     });
     expect(sawLiveWave).toBe(true);

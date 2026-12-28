@@ -26,9 +26,9 @@ export const TOME_BASE_PALETTE = {
   inkHex: INK_CONTOUR_HEX,
 } as const;
 
-export const TOME_FORWARD_OFFSET_OPEN_PX = 5.8;
-export const TOME_FORWARD_OFFSET_CRIT_PX = 6.8;
-export const TOME_FORWARD_OFFSET_CLOSED_PX = 4.2;
+export const TOME_FORWARD_OFFSET_OPEN_PX = 4.6;
+export const TOME_FORWARD_OFFSET_CRIT_PX = 4.6;
+export const TOME_FORWARD_OFFSET_CLOSED_PX = 4.0;
 export const TOME_FLOURISH_DURATION_MS = 2000;
 export const TOME_FLOURISH_SNAP_MS = 560;
 export const TOME_FLOURISH_DUST_END_MS = 1220;

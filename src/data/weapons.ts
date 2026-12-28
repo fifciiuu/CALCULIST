@@ -662,12 +662,12 @@ const BOW_CRIT: ActionScript = {
   id: 'bow_crit',
   windupMs: 220,
   dashMs: 0,
-  activeMs: 1400,
-  recoveryMs: 920,
+  activeMs: 1460,
+  recoveryMs: 880,
   isContinuousRanged: false,
   hits: [
     {
-      t: 220,
+      t: 300,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -676,7 +676,7 @@ const BOW_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 380,
+      t: 480,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -685,7 +685,7 @@ const BOW_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 790,
+      t: 920,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
