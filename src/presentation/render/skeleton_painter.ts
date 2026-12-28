@@ -74,6 +74,11 @@ function rasterizeLeg(frame: SolvedSkeletonFrame, leg: SolvedLegChain, subPartBa
   drawCapsule(leg.kneeX, leg.kneeY, leg.ankleX, leg.ankleY, spec.shinRadiusPx, spec.shinRadiusPx * 0.84, subPartBase + 1, 0, 0.2, dim);
   const footTopY = leg.ankleY - 1.5;
   if (frame.collapseProgress >= 0.45) {
+    if (frame.collapseOrientation === 'supine') {
+      drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 0.45, footTopY - 0.6, spec.shinRadiusPx * 1.55, 3.2, subPartBase + 1, 0, dim);
+      drawBoxLocal(leg.ankleX + spec.shinRadiusPx * 0.25, footTopY - 2.1, spec.shinRadiusPx * 1.1, 2.2, subPartBase + 1, 2, dim);
+      return;
+    }
     drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 1.45, footTopY + 0.4, spec.shinRadiusPx * 1.9, 2.8, subPartBase + 1, 0, dim);
     drawBoxLocal(leg.ankleX - spec.shinRadiusPx * 1.65, footTopY + 1.2, spec.shinRadiusPx * 1.0, 2.0, subPartBase + 1, 2, dim);
     return;
@@ -96,25 +101,49 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
   }
 
   if (spec.isFloating) {
-    const hemY = frame.pelvisLocalY + 13.5;
+    const robeFlat = frame.collapseProgress <= 0.2 ? 0 : Math.min(1, (frame.collapseProgress - 0.2) / 0.55);
+    const robeDir = frame.collapseOrientation === 'supine' ? 1 : -1;
+    const hemY = frame.pelvisLocalY + 13.5 * (1 - robeFlat) + Math.min(-1.4, frame.pelvisLocalY + 2.6) * robeFlat - frame.pelvisLocalY * robeFlat;
     for (let i = 0; i <= 12; i += 1) {
       const u = i / 12;
-      const y = frame.pelvisLocalY + (hemY - frame.pelvisLocalY) * u;
-      const rx = spec.torsoHalfWidthWaistPx * (1 + u * 0.65);
-      drawDisc(frame.pelvisLocalX + frame.pose.clothSwayBias * u * 1.4, y, rx, 1.8, 3, 0, 0);
+      const standX = frame.pelvisLocalX + frame.pose.clothSwayBias * u * 1.4;
+      const standY = frame.pelvisLocalY + 13.5 * u;
+      const flatX = frame.pelvisLocalX + robeDir * (u * 16.5);
+      const flatY = frame.pelvisLocalY + (-1.4 - frame.pelvisLocalY) * u;
+      const x = standX + (flatX - standX) * robeFlat;
+      const y = standY + (flatY - standY) * robeFlat;
+      const rx = robeFlat > 0.5 ? 2.4 + u * 1.2 : spec.torsoHalfWidthWaistPx * (1 + u * 0.65);
+      const ry = robeFlat > 0.5 ? Math.max(1.4, 2.8 - u * 1.1) : 1.8;
+      drawDisc(x, y, rx, ry, 3, 0, 0);
     }
-    for (const jagX of [-4, -1, 2, 5]) {
-      drawCapsule(
-        frame.pelvisLocalX + jagX + frame.pose.clothSwayBias,
-        hemY - 1,
-        frame.pelvisLocalX + jagX + frame.pose.clothSwayBias * 1.4,
-        hemY + 3.5,
-        1.5,
-        0.7,
-        3,
-        0,
-        0,
-      );
+    if (robeFlat < 0.65) {
+      for (const jagX of [-4, -1, 2, 5]) {
+        drawCapsule(
+          frame.pelvisLocalX + jagX + frame.pose.clothSwayBias,
+          hemY - 1,
+          frame.pelvisLocalX + jagX + frame.pose.clothSwayBias * 1.4,
+          hemY + 3.5,
+          1.5,
+          0.7,
+          3,
+          0,
+          0,
+        );
+      }
+    } else {
+      for (const dy of [-2.4, -0.8, 0.4]) {
+        drawCapsule(
+          frame.pelvisLocalX + robeDir * 14.5,
+          -2.4 + dy * 0.4,
+          frame.pelvisLocalX + robeDir * 19.0,
+          Math.min(-0.8, -1.5 + dy * 0.35),
+          1.4,
+          0.7,
+          3,
+          0,
+          0,
+        );
+      }
     }
   } else {
     rasterizeLeg(frame, frame.backLegLocal, 2, 1);
@@ -134,8 +163,13 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
 
   if (id === 'ColossalPinnacle' || id === 'HeavyBrute') {
     const fauldLen = id === 'ColossalPinnacle' ? 8.5 : 5.5;
-    drawCapsule(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.8, frame.pelvisLocalY + 1, frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.98, frame.pelvisLocalY + fauldLen, 2.4, 1.6, 8, 0, 0);
-    drawCapsule(frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.75, frame.pelvisLocalY + 1, frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.92, frame.pelvisLocalY + fauldLen, 2.2, 1.5, 8, 0, 0);
+    if (frame.collapseProgress >= 0.45 && frame.collapseOrientation === 'supine') {
+      drawCapsule(frame.pelvisLocalX + 1, frame.pelvisLocalY - 1.2, frame.pelvisLocalX + fauldLen, frame.pelvisLocalY - 0.6, 2.3, 1.5, 8, 0, 0);
+      drawCapsule(frame.pelvisLocalX + 0.6, frame.pelvisLocalY + 1.2, frame.pelvisLocalX + fauldLen * 0.85, frame.pelvisLocalY + 1.4, 2.1, 1.4, 8, 0, 0);
+    } else {
+      drawCapsule(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.8, frame.pelvisLocalY + 1, frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.98, frame.pelvisLocalY + fauldLen, 2.4, 1.6, 8, 0, 0);
+      drawCapsule(frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.75, frame.pelvisLocalY + 1, frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.92, frame.pelvisLocalY + fauldLen, 2.2, 1.5, 8, 0, 0);
+    }
   } else if (id === 'Humanoid') {
     drawBoxLocal(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.95, frame.pelvisLocalY + 0.9, spec.torsoHalfWidthWaistPx * 1.9, 2.2, 8, 1, 1);
   }
@@ -175,6 +209,52 @@ function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps)
   const id = spec.id;
   const hx = frame.headLocalX;
   const hy = frame.headLocalY;
+
+  if (frame.collapseOrientation === 'supine' && frame.collapseProgress >= 0.45) {
+    if (id === 'ColossalPinnacle') {
+      for (let deg = 0; deg < 360; deg += 10) {
+        const rad = (deg * Math.PI) / 180;
+        drawDisc(hx - 4.5 + Math.cos(rad) * 8.5, hy - 1 + Math.sin(rad) * 4.5, 0.85, 0.85, 1, 2, 0);
+      }
+    }
+    drawCapsule(frame.chestLocalX, frame.chestLocalY, hx + 1.5, hy, spec.headRxPx * 0.55, spec.headRxPx * 0.5, 2, 3, 0);
+    if (id === 'Humanoid') {
+      drawDisc(hx, hy, spec.headRyPx, spec.headRxPx, 3, 1, 0);
+      drawCapsule(hx - spec.headRyPx + 1, hy + 0.5, hx - spec.headRyPx - spec.crownExtraPx, hy + 1.8, 2.2, 0.8, 3, 1, 0);
+      drawBoxLocal(hx - 1.5, hy - spec.headRxPx + 0.4, 3.0, 2.4, 4, 3, 0, compiled.inkAbgr);
+      const ex = toPx(hx);
+      const ey = toPx(hy - spec.headRxPx + 1.2);
+      plotScratchPx(ex - 1, ey, 5, 2, 0, -1, 0, compiled.eyeAbgr);
+      plotScratchPx(ex + 1, ey, 5, 2, 0, -1, 0, compiled.eyeAbgr);
+    } else if (id === 'HeavyBrute') {
+      drawDisc(hx, hy, spec.headRyPx, spec.headRxPx, 3, 0, 0);
+      drawCapsule(hx - spec.headRyPx + 0.5, hy - 0.8, hx - spec.headRyPx - 2.8, hy - 1.6, 1.4, 0.7, 4, 2, 0);
+      drawBoxLocal(hx - 1.8, hy - spec.headRxPx + 0.6, 3.6, 1.3, 5, 3, 0, compiled.inkAbgr);
+      plotScratchPx(toPx(hx - 0.6), toPx(hy - spec.headRxPx + 1.2), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+      plotScratchPx(toPx(hx + 0.8), toPx(hy - spec.headRxPx + 1.2), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+    } else if (id === 'FloatingCaster') {
+      drawDisc(hx, hy, spec.headRyPx, spec.headRxPx, 3, 0, 0);
+      drawCapsule(hx - spec.headRyPx + 1, hy + 0.4, hx - spec.headRyPx - spec.crownExtraPx, hy + 1.6, 2.8, 0.8, 3, 0, 0);
+      drawBoxLocal(hx - 1.2, hy - spec.headRxPx + 0.5, 3.2, 2.6, 5, 3, 0, compiled.inkAbgr);
+      plotScratchPx(toPx(hx - 0.4), toPx(hy - spec.headRxPx + 1.3), 6, 1, 0, -1, 0, compiled.eyeAbgr);
+      plotScratchPx(toPx(hx + 0.8), toPx(hy - spec.headRxPx + 1.3), 6, 1, 0, -1, 0, compiled.eyeAbgr);
+    } else if (id === 'ClockworkConstruct') {
+      drawBoxLocal(hx - spec.headRyPx, hy - spec.headRxPx, spec.headRyPx * 2, spec.headRxPx * 2, 3, 0, 0);
+      drawCapsule(hx - spec.headRyPx, hy + 0.4, hx - spec.headRyPx - spec.crownExtraPx, hy + 0.8, 1.1, 0.7, 4, 2, 0);
+      drawBoxLocal(hx - 1.4, hy - spec.headRxPx + 0.5, 3.4, 1.8, 5, 3, 0, compiled.inkAbgr);
+      plotScratchPx(toPx(hx - 0.4), toPx(hy - spec.headRxPx + 1.2), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+      plotScratchPx(toPx(hx + 0.9), toPx(hy - spec.headRxPx + 1.2), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+    } else {
+      drawDisc(hx, hy, spec.headRyPx, spec.headRxPx, 3, 0, 0);
+      drawCapsule(hx - spec.headRyPx + 1, hy, hx - spec.headRyPx - spec.crownExtraPx * 0.82, hy + 0.2, 3.2, 0.9, 4, 2, 0);
+      drawCapsule(hx - spec.headRyPx + 0.5, hy - 2.6, hx - spec.headRyPx - 5.2, hy - 3.4, 1.2, 0.6, 4, 2, 0);
+      drawCapsule(hx - spec.headRyPx + 0.5, hy + 2.4, hx - spec.headRyPx - 5.2, hy + 3.0, 1.2, 0.6, 4, 2, 0);
+      drawDisc(hx + 0.6, hy - spec.headRxPx + 1.6, 3.0, 2.2, 5, 2, 0);
+      plotScratchPx(toPx(hx - 0.5), toPx(hy - spec.headRxPx + 1.3), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+      plotScratchPx(toPx(hx + 0.8), toPx(hy - spec.headRxPx + 1.3), 6, 2, 0, -1, 0, compiled.eyeAbgr);
+    }
+    return;
+  }
 
   if (id === 'ColossalPinnacle') {
     for (let deg = 0; deg < 360; deg += 8) {

@@ -127,6 +127,7 @@ export class BloodSprayPool {
   private readonly colorIdx: Uint8Array;
   private cursor = 0;
   private activeCount = 0;
+  private stepListener: ((dtMs: number, hitstopActive: boolean) => void) | null = null;
 
   constructor(capacity = BLOOD_POOL_CAPACITY) {
     this.capacity = Math.max(16, Math.floor(capacity));
@@ -149,6 +150,10 @@ export class BloodSprayPool {
 
   getActiveCount(): number {
     return this.activeCount;
+  }
+
+  setStepListener(listener: ((dtMs: number, hitstopActive: boolean) => void) | null): void {
+    this.stepListener = listener;
   }
 
   clear(): void {
@@ -213,7 +218,9 @@ export class BloodSprayPool {
 
   step(dtMs: number, hitstopActive = false): void {
     const rawDt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 0;
-    if (rawDt <= 0 || this.activeCount === 0) return;
+    if (rawDt <= 0) return;
+    this.stepListener?.(rawDt, hitstopActive);
+    if (this.activeCount === 0) return;
     const effDt = hitstopActive ? rawDt * BLOOD_HITSTOP_CREEP_SCALE : rawDt;
     const dtSec = effDt * 0.001;
     const dragFactor = Math.max(0, 1 - 1.7 * dtSec);

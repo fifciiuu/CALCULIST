@@ -49,6 +49,7 @@ export const SOCKET_KEYS = [
 export type SocketKey = (typeof SOCKET_KEYS)[number];
 
 export type FacingDirection = 1 | -1;
+export type CollapseOrientation = 'prone' | 'supine';
 
 export const IDLE_FPS = 12;
 export const IDLE_FRAME_COUNT = 8;
@@ -233,6 +234,7 @@ export interface SolvedSkeletonFrame {
   readonly clothFrameIndex: number;
   readonly airborneLiftPx: number;
   readonly collapseProgress: number;
+  readonly collapseOrientation?: CollapseOrientation | undefined;
   readonly pose: JointPose;
   readonly pelvisLocalX: number;
   readonly pelvisLocalY: number;

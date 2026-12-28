@@ -19,7 +19,9 @@ export type DefenderReactionKind =
   | 'dodge_weave'
   | 'death_reel'
   | 'death_kneel'
-  | 'death_flat';
+  | 'death_flat'
+  | 'death_supine_buckle'
+  | 'death_supine_flat';
 
 export function evaluateDefenderReactionPose(
   archetypeId: SkeletonArchetypeId,
@@ -110,6 +112,42 @@ export function evaluateDefenderReactionPose(
       frontFootOffsetX: -spec.stanceSpreadPx - 2.2,
       backFootOffsetX: spec.stanceSpreadPx - 2.6,
       clothSwayBias: 0.2,
+    }, spec);
+  }
+
+  if (kind === 'death_supine_buckle') {
+    return clampJointPose({
+      ...base,
+      rootOffsetX: -3.2 * scale,
+      pelvisDropPx: spec.isFloating ? 0 : 4.8,
+      hoverOffsetPx: 0,
+      torsoLeanRad: -0.34,
+      headNodRad: -0.26,
+      frontShoulderRad: -0.18,
+      frontElbowFlexRad: 0.52,
+      backShoulderRad: 0.28,
+      backElbowFlexRad: 0.45,
+      frontFootOffsetX: -spec.stanceSpreadPx + 0.8,
+      backFootOffsetX: spec.stanceSpreadPx + 1.8,
+      clothSwayBias: 0.2,
+    }, spec);
+  }
+
+  if (kind === 'death_supine_flat') {
+    return clampJointPose({
+      ...base,
+      rootOffsetX: -1.8 * scale,
+      pelvisDropPx: spec.isFloating ? 0 : 4.4,
+      hoverOffsetPx: 0,
+      torsoLeanRad: -0.34,
+      headNodRad: -0.3,
+      frontShoulderRad: 1.38,
+      frontElbowFlexRad: 0.14,
+      backShoulderRad: 0.22,
+      backElbowFlexRad: 0.18,
+      frontFootOffsetX: -spec.stanceSpreadPx + 2.4,
+      backFootOffsetX: spec.stanceSpreadPx + 3.2,
+      clothSwayBias: 0,
     }, spec);
   }
 

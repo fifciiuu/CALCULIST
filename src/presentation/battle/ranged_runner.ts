@@ -186,7 +186,7 @@ export function spawnRangedBacklashFx(
   if (weaponId === 'tome') {
     const bx = state.tome.springInitialized ? state.tome.spring.x : muzzleX;
     const by = state.tome.springInitialized ? state.tome.spring.y : muzzleY;
-    spawnTomeBacklashPageFlareFx(pools, rng, bx, by, attackerRig, damage);
+    spawnTomeBacklashPageFlareFx(pools, rng, bx, by, attackerRig, damage, state.tome);
     return;
   }
   spawnWandBacklashMuzzleFx(pools, rng, muzzleX, muzzleY, attackerRig, damage, state.wand);
@@ -204,7 +204,8 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
 
   const tomeActive =
     attackerWeapon === 'tome' || state.tome.seals.length > 0 || state.tome.mandala !== null ||
-    state.tome.bursts.length > 0 || state.tome.jolt.active;
+    state.tome.bursts.length > 0 || state.tome.motes.length > 0 ||
+    state.tome.backlashOverload !== null || state.tome.backlashDetonate !== null || state.tome.jolt.active;
   if (tomeActive) {
     const tm = stepTomeRunner({
       state: state.tome, liveAction, attackerRig, defenderRig, simDtMs,
@@ -355,7 +356,9 @@ export function buildRangedSceneSnapshot(
 ): RangedSceneSnapshot | null {
   const activeWeapon = attackerWeapon && isRangedWeaponId(attackerWeapon) ? attackerWeapon : state.weaponId;
   const tomeHasVisual =
-    activeWeapon === 'tome' || state.tome.seals.length > 0 || state.tome.mandala !== null || state.tome.bursts.length > 0;
+    activeWeapon === 'tome' || state.tome.seals.length > 0 || state.tome.mandala !== null ||
+    state.tome.bursts.length > 0 || state.tome.motes.length > 0 ||
+    state.tome.backlashOverload !== null || state.tome.backlashDetonate !== null;
   const bowHasVisual =
     activeWeapon === 'bow' || state.bow.arrows.length > 0 || state.bow.pinnedArrow !== null ||
     state.bow.groundArrows.length > 0 || state.bow.ricochetArrows.length > 0;

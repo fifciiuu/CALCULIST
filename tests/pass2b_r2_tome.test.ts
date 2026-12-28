@@ -43,7 +43,6 @@ import {
   TOME_FLOURISH_EMBER_COUNT,
   TOME_FLOURISH_SNAP_MS,
   TOME_GRAND_MANDALA_DIAMETER_PX,
-  TOME_NORMAL_PARCHMENT_STRIP_COUNT,
   TOME_NORMAL_SEAL_DIAMETER_PX,
   renderTomeFlourishFx,
   sampleTomeBookSnapDust,
@@ -202,14 +201,12 @@ describe('Pass 2B-R2 — Tome Registration, Pacing & Hovering Grimoire Anatomy',
   });
 });
 
-describe('Pass 2B-R2 — Oversized Seals, Parchment Strips, Standing Recoil & Upward Boss Aim', () => {
-  it('verifies oversized 22-28px Normal seal + 3-4 parchment strips + 34-40px Grand Mandala, standing cast recoil inside Desktop/Portrait bounds, and exact Impact Gate arrival parity', () => {
+describe('Pass 2B-R2 — Oversized Seals, Runic Motes, Standing Recoil & Upward Boss Aim', () => {
+  it('verifies oversized 22-28px Normal seal + sparse runic motes + 34-40px Grand Mandala, standing cast recoil inside Desktop/Portrait bounds, and exact Impact Gate arrival parity', () => {
     expect(TOME_NORMAL_SEAL_DIAMETER_PX).toBeGreaterThanOrEqual(22);
     expect(TOME_NORMAL_SEAL_DIAMETER_PX).toBeLessThanOrEqual(28);
     expect(TOME_GRAND_MANDALA_DIAMETER_PX).toBeGreaterThanOrEqual(34);
     expect(TOME_GRAND_MANDALA_DIAMETER_PX).toBeLessThanOrEqual(40);
-    expect(TOME_NORMAL_PARCHMENT_STRIP_COUNT).toBeGreaterThanOrEqual(3);
-    expect(TOME_NORMAL_PARCHMENT_STRIP_COUNT).toBeLessThanOrEqual(4);
 
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const pools = createRenderPools();
@@ -219,7 +216,7 @@ describe('Pass 2B-R2 — Oversized Seals, Parchment Strips, Standing Recoil & Up
     let maxForwardX = DESKTOP_HERO_X;
     let maxRecoilBackPx = 0;
     let sawNormalSeal = false;
-    let peakStripCount = 0;
+    let peakMoteCount = 0;
     let sealDiameterSeen = 0;
     const nowRef = { now: 1000 };
 
@@ -234,8 +231,8 @@ describe('Pass 2B-R2 — Oversized Seals, Parchment Strips, Standing Recoil & Up
         sawNormalSeal = true;
         sealDiameterSeen = Math.max(sealDiameterSeen, seal.diameterPx);
       }
-      const stripLen = snap.ranged?.tome?.parchmentStrips.length ?? 0;
-      if (stripLen > peakStripCount) peakStripCount = stripLen;
+      const moteLen = snap.ranged?.tome?.runicMotes.length ?? 0;
+      if (moteLen > peakMoteCount) peakMoteCount = moteLen;
     });
 
     const finalNorm = choreo.getSnapshot();
@@ -245,8 +242,8 @@ describe('Pass 2B-R2 — Oversized Seals, Parchment Strips, Standing Recoil & Up
     expect(sawNormalSeal).toBe(true);
     expect(sealDiameterSeen).toBeGreaterThanOrEqual(22);
     expect(sealDiameterSeen).toBeLessThanOrEqual(28);
-    expect(peakStripCount).toBeGreaterThanOrEqual(3);
-    expect(peakStripCount).toBeLessThanOrEqual(4);
+    expect(peakMoteCount).toBeGreaterThanOrEqual(3);
+    expect(peakMoteCount).toBeLessThanOrEqual(22);
     expect(finalNorm.attacker.x).toBeCloseTo(DESKTOP_HERO_X, 1);
     expect(finalNorm.triggeredGates).toHaveLength(1);
     expect(Math.abs(finalNorm.triggeredGates[0]!.firedAtActionMs - getHitAbsoluteTimeMs(normScript, 0))).toBeLessThanOrEqual(12);

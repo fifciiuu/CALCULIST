@@ -10,6 +10,7 @@ import { ARCHETYPE_SPECS } from './skeleton_specs.ts';
 import {
   type ArchetypeProportions,
   type ClothNode,
+  type CollapseOrientation,
   type FacingDirection,
   IDLE_FRAME_COUNT,
   IDLE_FRAME_DURATION_MS,
@@ -301,6 +302,7 @@ function solveClothChain(
   swayBias: number,
   baseHangX: number,
   flutterAmp = 1,
+  floorClampY = 999,
 ): readonly ClothNode[] {
   const nodes: ClothNode[] = [{ x: anchorX, y: anchorY }];
   let x = anchorX;
@@ -312,30 +314,39 @@ function solveClothChain(
     const ratio = i / segments;
     const flutter = Math.sin(wavePhase - i * 0.85) * (0.9 + ratio * 1.6) * amp;
     const clampedDx = clampScalar(baseHangX + (swayBias * 1.35 + flutter) * ratio, -segLen * 0.82, segLen * 0.82);
-    x += clampedDx;
-    y += Math.sqrt(Math.max(1, segLen * segLen - clampedDx * clampedDx));
+    const nextY = y + Math.sqrt(Math.max(1, segLen * segLen - clampedDx * clampedDx));
+    if (nextY > floorClampY) {
+      const remDy = Math.max(0, floorClampY - y);
+      const horizSign = baseHangX < 0 ? -1 : 1;
+      x += horizSign * Math.sqrt(Math.max(0, segLen * segLen - remDy * remDy));
+      y = floorClampY;
+    } else {
+      x += clampedDx;
+      y = nextY;
+    }
     nodes.push({ x, y });
   }
   return nodes;
 }
 
-// Rigid-bone prone leg solver extending thighs and shins flat along ARENA_FLOOR_Y with zero upward knee triangles
-function solveProneLegChain(
+// Rigid-bone flat leg solver extending thighs/shins horizontally along ARENA_FLOOR_Y (-1 prone, +1 supine)
+function solveFlatLegChain(
   hipX: number,
   hipY: number,
   thighLen: number,
   shinLen: number,
   targetKneeY: number,
   targetAnkleY: number,
+  dirX: -1 | 1 = -1,
 ): { readonly hipX: number; readonly hipY: number; readonly kneeX: number; readonly kneeY: number; readonly ankleX: number; readonly ankleY: number } {
   const safeKneeY = Math.max(hipY + 0.35, Math.min(GROUNDED_ANKLE_LOCAL_Y, targetKneeY));
   const dy1 = clampScalar(safeKneeY - hipY, 0, thighLen * 0.85);
-  const dx1 = -Math.sqrt(Math.max(0, thighLen * thighLen - dy1 * dy1));
+  const dx1 = dirX * Math.sqrt(Math.max(0, thighLen * thighLen - dy1 * dy1));
   const kneeX = hipX + dx1;
   const kneeY = hipY + dy1;
   const safeAnkleY = Math.max(kneeY, Math.min(GROUNDED_ANKLE_LOCAL_Y, targetAnkleY));
   const dy2 = clampScalar(safeAnkleY - kneeY, 0, shinLen * 0.85);
-  const dx2 = -Math.sqrt(Math.max(0, shinLen * shinLen - dy2 * dy2));
+  const dx2 = dirX * Math.sqrt(Math.max(0, shinLen * shinLen - dy2 * dy2));
   return { hipX, hipY, kneeX, kneeY, ankleX: kneeX + dx2, ankleY: kneeY + dy2 };
 }
 
@@ -366,6 +377,7 @@ export function solveSkeletonFrame(
   collapseProgress = 0,
   ikOverride: SkeletonIKOverride | null = null,
   legOverride: SkeletonLegOverride | null = null,
+  collapseOrientation: CollapseOrientation = 'prone',
 ): SolvedSkeletonFrame {
   const spec = ARCHETYPE_SPECS[archetypeId];
   const clamped = clampJointPose(pose, spec);
@@ -373,6 +385,7 @@ export function solveSkeletonFrame(
   const clothFrameIndex = get12FpsTickCounter(simTimeMs);
   const lift = Math.max(0, Number.isFinite(airborneLiftPx) ? airborneLiftPx : 0);
   const collapse = clampScalar(Number.isFinite(collapseProgress) ? collapseProgress : 0, 0, 1);
+  const isSupine = collapseOrientation === 'supine';
   const lifeDamp = collapse <= 0.15 ? 1 : collapse >= 0.45 ? 0 : 1 - (collapse - 0.15) / 0.3;
   const effectivePose: JointPose =
     lifeDamp < 1
@@ -384,12 +397,16 @@ export function solveSkeletonFrame(
       : clamped;
 
   const hoverY = spec.isFloating ? spec.hoverBasePx + effectivePose.hoverOffsetPx : 0;
-  const pelvisRestClearance = Math.max(4.5, spec.thighRadiusPx + 1.0);
+  const pelvisRestClearance = Math.max(4.4, spec.thighRadiusPx + 0.9);
   const collapseDrop = collapse * Math.max(0, spec.pelvisHeightPx - pelvisRestClearance + hoverY);
-  const collapseLean = effectivePose.torsoLeanRad + collapse * (1.32 - effectivePose.torsoLeanRad);
-  const collapseHead = effectivePose.headNodRad + collapse * (0.42 - effectivePose.headNodRad);
+  const collapseLean = isSupine
+    ? effectivePose.torsoLeanRad + collapse * (-1.44 - effectivePose.torsoLeanRad)
+    : effectivePose.torsoLeanRad + collapse * (1.32 - effectivePose.torsoLeanRad);
+  const collapseHead = isSupine
+    ? effectivePose.headNodRad + collapse * (-0.36 - effectivePose.headNodRad)
+    : effectivePose.headNodRad + collapse * (0.42 - effectivePose.headNodRad);
 
-  const basePelvisX = effectivePose.rootOffsetX - collapse * 3.5;
+  const basePelvisX = effectivePose.rootOffsetX + (isSupine ? collapse * 3.5 : -collapse * 3.5);
   const effectivePelvisDrop = effectivePose.pelvisDropPx * (1 - collapse);
   const basePelvisY = -spec.pelvisHeightPx + effectivePelvisDrop - hoverY - lift + collapseDrop;
   const phaseLegTargets =
@@ -413,22 +430,34 @@ export function solveSkeletonFrame(
   const pelvisLocalY = basePelvisY + (phaseLegTargets && !phaseLegTargets.bypassed ? phaseLegTargets.pelvisDropDeltaPx : 0);
   const chestLocalX = pelvisLocalX + Math.sin(collapseLean) * spec.torsoLengthPx;
   const chestLocalY = pelvisLocalY - Math.cos(collapseLean) * spec.torsoLengthPx;
-  const neckLocalX = chestLocalX + Math.sin(collapseLean * 0.65) * spec.neckLengthPx;
-  const neckLocalY = chestLocalY - Math.cos(collapseLean * 0.65) * spec.neckLengthPx;
+  const neckAng = isSupine ? collapseLean * (0.65 + 0.3 * collapse) : collapseLean * 0.65;
+  const neckLocalX = chestLocalX + Math.sin(neckAng) * spec.neckLengthPx;
+  const neckLocalY = chestLocalY - Math.cos(neckAng) * spec.neckLengthPx;
 
-  const headTilt = collapseLean * 0.45 + collapseHead;
+  const headTilt = isSupine
+    ? collapseLean * (0.45 + 0.52 * collapse) + collapseHead * (1 - collapse * 0.72)
+    : collapseLean * 0.45 + collapseHead;
   const headLocalX = neckLocalX + Math.sin(headTilt) * (spec.headRyPx * 0.82);
-  const headLocalY = neckLocalY - Math.cos(headTilt) * (spec.headRyPx * 0.82);
+  const rawHeadY = neckLocalY - Math.cos(headTilt) * (spec.headRyPx * 0.82);
+  const headLocalY = isSupine && collapse > 0.35 ? Math.min(-spec.headRxPx - 0.6, rawHeadY) : rawHeadY;
 
-  const frontShoulderX = chestLocalX + spec.shoulderRearOffsetX * (1 - collapse * 0.45);
-  const frontShoulderY = chestLocalY + spec.shoulderOffsetY;
-  const backShoulderX = chestLocalX + spec.shoulderFrontOffsetX * (1 - collapse * 0.45);
-  const backShoulderY = chestLocalY + spec.shoulderOffsetY;
+  const frontShoulderX = isSupine
+    ? chestLocalX + spec.shoulderRearOffsetX * (1 - collapse) + 1.6 * collapse
+    : chestLocalX + spec.shoulderRearOffsetX * (1 - collapse * 0.45);
+  const frontShoulderY = isSupine
+    ? chestLocalY + spec.shoulderOffsetY * (1 - collapse) - 0.6 * collapse
+    : chestLocalY + spec.shoulderOffsetY;
+  const backShoulderX = isSupine
+    ? chestLocalX + spec.shoulderFrontOffsetX * (1 - collapse) - 1.4 * collapse
+    : chestLocalX + spec.shoulderFrontOffsetX * (1 - collapse * 0.45);
+  const backShoulderY = isSupine
+    ? chestLocalY + spec.shoulderOffsetY * (1 - collapse) + 0.6 * collapse
+    : chestLocalY + spec.shoulderOffsetY;
 
-  const frontSh = effectivePose.frontShoulderRad * (1 - collapse) + 1.34 * collapse;
-  const frontEl = effectivePose.frontElbowFlexRad * (1 - collapse) + 0.28 * collapse;
-  const backSh = effectivePose.backShoulderRad * (1 - collapse) + 1.44 * collapse;
-  const backEl = effectivePose.backElbowFlexRad * (1 - collapse) + 0.24 * collapse;
+  const frontSh = effectivePose.frontShoulderRad * (1 - collapse) + (isSupine ? 1.46 : 1.34) * collapse;
+  const frontEl = effectivePose.frontElbowFlexRad * (1 - collapse) + (isSupine ? 0.08 : 0.28) * collapse;
+  const backSh = effectivePose.backShoulderRad * (1 - collapse) + (isSupine ? -1.42 : 1.44) * collapse;
+  const backEl = effectivePose.backElbowFlexRad * (1 - collapse) + (isSupine ? -0.08 : 0.24) * collapse;
 
   let frontArmLocal = solveArmChain(frontShoulderX, frontShoulderY, spec.upperArmLengthPx, spec.foreArmLengthPx, frontSh, frontEl);
   let backArmLocal = solveArmChain(backShoulderX, backShoulderY, spec.upperArmLengthPx, spec.foreArmLengthPx, backSh, backEl);
@@ -502,9 +531,10 @@ export function solveSkeletonFrame(
       ? 1
       : 0.85 * (1 - collapse * 0.55) + (1 - 0.85 * (1 - collapse * 0.55)) * kneeDrop;
 
+  const flatLegDir: -1 | 1 = isSupine ? 1 : -1;
   const frontLegLocal =
     proneBlend >= 1
-      ? solveProneLegChain(frontHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.3, GROUNDED_ANKLE_LOCAL_Y)
+      ? solveFlatLegChain(frontHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.3, GROUNDED_ANKLE_LOCAL_Y, flatLegDir)
       : (() => {
           const ik = solveTwoBoneLegIk({
             hipX: frontHipX,
@@ -517,11 +547,11 @@ export function solveSkeletonFrame(
           }).chain;
           return proneBlend <= 0
             ? ik
-            : blendLegChain(ik, solveProneLegChain(frontHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.3, GROUNDED_ANKLE_LOCAL_Y), proneBlend);
+            : blendLegChain(ik, solveFlatLegChain(frontHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.3, GROUNDED_ANKLE_LOCAL_Y, flatLegDir), proneBlend);
         })();
   const backLegLocal =
     proneBlend >= 1
-      ? solveProneLegChain(backHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.9, GROUNDED_ANKLE_LOCAL_Y - 0.6)
+      ? solveFlatLegChain(backHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.9, GROUNDED_ANKLE_LOCAL_Y - 0.6, flatLegDir)
       : (() => {
           const ik = solveTwoBoneLegIk({
             hipX: backHipX,
@@ -534,11 +564,12 @@ export function solveSkeletonFrame(
           }).chain;
           return proneBlend <= 0
             ? ik
-            : blendLegChain(ik, solveProneLegChain(backHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.9, GROUNDED_ANKLE_LOCAL_Y - 0.6), proneBlend);
+            : blendLegChain(ik, solveFlatLegChain(backHipX, legHipY, spec.thighLengthPx, spec.shinLengthPx, GROUNDED_ANKLE_LOCAL_Y - 0.9, GROUNDED_ANKLE_LOCAL_Y - 0.6, flatLegDir), proneBlend);
         })();
 
-  const backClothLocal = solveClothChain(chestLocalX - spec.torsoHalfWidthTopPx * 0.72, chestLocalY + 1.5, spec.clothSegments, spec.clothSegmentLenPx, clothFrameIndex, effectivePose.clothSwayBias * lifeDamp, -1.4 - collapse * 1.2, lifeDamp);
-  const frontStoleLocal = solveClothChain(pelvisLocalX + 1.2, pelvisLocalY + 1.0, Math.max(3, spec.clothSegments - 1), spec.clothSegmentLenPx * 0.76, clothFrameIndex + 2, effectivePose.clothSwayBias * 0.65 * lifeDamp, 0.3, lifeDamp);
+  const clothFloor = collapse >= 0.25 ? -0.9 : 999;
+  const backClothLocal = solveClothChain(chestLocalX - spec.torsoHalfWidthTopPx * 0.72 * (1 - collapse * 0.4), chestLocalY + 1.5, spec.clothSegments, spec.clothSegmentLenPx, clothFrameIndex, effectivePose.clothSwayBias * lifeDamp, -1.4 - collapse * 1.6, lifeDamp, clothFloor);
+  const frontStoleLocal = solveClothChain(pelvisLocalX + 1.2, pelvisLocalY + 1.0, Math.max(3, spec.clothSegments - 1), spec.clothSegmentLenPx * 0.76, clothFrameIndex + 2, effectivePose.clothSwayBias * 0.65 * lifeDamp, isSupine ? 0.9 : 0.3, lifeDamp, clothFloor);
 
   const toWorldX = (lx: number): number => rootX + lx * facing;
   const toWorldY = (ly: number): number => floorY + ly;
@@ -585,6 +616,7 @@ export function solveSkeletonFrame(
     clothFrameIndex,
     airborneLiftPx: lift,
     collapseProgress: collapse,
+    collapseOrientation,
     pose: effectivePose,
     pelvisLocalX,
     pelvisLocalY,

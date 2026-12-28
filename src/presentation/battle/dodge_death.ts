@@ -420,7 +420,8 @@ export function stepTragicCollapse(
     rig.setCollapseProgress(0.12 + eased * 0.36);
     if (collapse.lastPoseBeat !== 'kneel') {
       collapse.lastPoseBeat = 'kneel';
-      rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_kneel', idleIdx), 70);
+      const bucklePose = rig.getCollapseOrientation() === 'supine' ? 'death_supine_buckle' : 'death_kneel';
+      rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), bucklePose, idleIdx), 70);
     }
     if (!collapse.kneelDustFired && u >= 0.85) {
       collapse.kneelDustFired = true;
@@ -441,11 +442,12 @@ export function stepTragicCollapse(
   collapse.beat = 'flat';
   const fallU = Math.min(1, (t - hangEnd) / DEATH_FLAT_FALL_MS);
   const easedFall = fallU * fallU;
-  rig.setRootX(homeX + 4.5 + easedFall * 2.5);
+  rig.setRootX(homeX + 4.5 + easedFall * 2.0);
   rig.setCollapseProgress(0.52 + easedFall * 0.48);
   if (collapse.lastPoseBeat !== 'flat') {
     collapse.lastPoseBeat = 'flat';
-    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', idleIdx), 65);
+    const flatPose = rig.getCollapseOrientation() === 'supine' ? 'death_supine_flat' : 'death_flat';
+    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), flatPose, idleIdx), 65);
   }
   if (!collapse.flatDustFired && fallU >= 0.92) {
     collapse.flatDustFired = true;
@@ -531,6 +533,7 @@ export function beginTragicCollapse(
     collapse.lastPoseBeat = 'flat';
     rig.setAirborneLiftPx(0);
     rig.setLegOverride(null);
+    rig.setCollapseOrientation('prone');
     rig.setCollapseProgress(1);
     rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', 0), 0);
   } else {
@@ -538,6 +541,7 @@ export function beginTragicCollapse(
     collapse.lockedRootX = rig.getRootX();
     collapse.elapsedMs = 0;
     collapse.beat = 'reel';
+    rig.setCollapseOrientation('supine');
   }
   if (defenderWeapon && !currentDropped) {
     const hand = rig.getSockets().hand_main;

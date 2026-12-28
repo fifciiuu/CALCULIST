@@ -166,8 +166,8 @@ export function renderAttackerFlourishFx(
       {
         elapsedMs,
         durationMs,
-        bookX: grimoire ? grimoire.x : handOff.x + 2 * fighter.facing,
-        bookY: grimoire ? grimoire.y : handOff.y - 2.5,
+        bookX: grimoire ? grimoire.x : handOff.x + 4.8 * fighter.facing,
+        bookY: grimoire ? grimoire.y : handOff.y - 3.0,
         facing: fighter.facing,
       },
       ox,

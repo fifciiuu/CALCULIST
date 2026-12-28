@@ -372,6 +372,7 @@ export interface RenderPools {
   readonly combatFxPool: PriorityRingPool<CombatFxParticle, CombatFxSpawnInput>;
   readonly floaterPool: PriorityRingPool<FloaterItem, FloaterSpawnInput>;
   readonly bloodPool: BloodSprayPool;
+  registerHitstopStepper(key: string, stepper: (dtMs: number, hitstopActive: boolean) => void): void;
   spawnAmbient(input: AmbientSpawnInput): AmbientParticle | null;
   spawnCombatFx(input: CombatFxSpawnInput): CombatFxParticle | null;
   spawnFloater(input: FloaterSpawnInput): FloaterItem | null;
@@ -539,12 +540,20 @@ export function createRenderPools(): RenderPools {
   }
 
   const bloodPool = new BloodSprayPool();
+  const hitstopSteppers = new Map<string, (dtMs: number, hitstopActive: boolean) => void>();
+  bloodPool.setStepListener((dtMs, hitstopActive) => {
+    if (!hitstopActive || hitstopSteppers.size === 0) return;
+    for (const fn of hitstopSteppers.values()) fn(dtMs, true);
+  });
 
   return {
     ambientPool,
     combatFxPool,
     floaterPool,
     bloodPool,
+    registerHitstopStepper(key, stepper) {
+      hitstopSteppers.set(key, stepper);
+    },
     spawnAmbient: (input) => ambientPool.spawn(input, input.priority ?? POOL_PRIORITY.LOW, input.maxLifeMs),
     spawnCombatFx: (input) => combatFxPool.spawn(input, input.priority ?? POOL_PRIORITY.NORMAL, input.maxLifeMs),
     spawnFloater: (input) => floaterPool.spawn(input, input.priority ?? POOL_PRIORITY.NORMAL, input.maxLifeMs),

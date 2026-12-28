@@ -39,6 +39,7 @@ import {
   WAND_FLOURISH_SMOKE_START_MS,
   renderRangedBattleLayer,
 } from '../render/ranged_renderer.ts';
+import { renderTomeMandala } from '../render/tome_fx.ts';
 import {
   renderDroppedMeleeWeapon,
   renderEquipGlint,
@@ -536,7 +537,7 @@ export function renderBattleScene(
       renderMeleeSlashArc(compositor, arc, worldX, worldY);
     }
   }
-  renderRangedBattleLayer(compositor, snapshot.ranged, worldX, worldY);
+  renderRangedBattleLayer(compositor, snapshot.ranged, worldX, worldY, undefined, true);
   onLayerDrawn?.('slashArcs');
 
   if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {
@@ -557,6 +558,7 @@ export function renderBattleScene(
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldPxX, worldPxY);
   });
+  if (snapshot.ranged?.tome?.mandala) renderTomeMandala(compositor, snapshot.ranged.tome.mandala, worldX, worldY);
   onLayerDrawn?.('impacts');
 
   emitFighterAdditiveGlow(compositor, defender, worldPxX, worldPxY);

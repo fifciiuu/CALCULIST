@@ -17,6 +17,7 @@ import {
   solveSkeletonFrame,
 } from './skeleton_poses.ts';
 import {
+  type CollapseOrientation,
   DEFAULT_POSE_BLEND_MS,
   type FacingDirection,
   type JointPose,
@@ -100,6 +101,7 @@ export class SkeletonRig {
   private legOverride: SkeletonLegOverride | null = null;
   private airborneLiftPx = 0;
   private collapseProgress = 0;
+  private collapseOrientation: CollapseOrientation = 'prone';
   private simTimeMs = 0;
   private blendFromPose: JointPose;
   private blendElapsedMs = DEFAULT_POSE_BLEND_MS;
@@ -238,13 +240,25 @@ export class SkeletonRig {
 
   setCollapseProgress(progress: number): void {
     const next = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
-    if (next === this.collapseProgress) return;
+    const resetOrient = next === 0 && this.collapseOrientation !== 'prone';
+    if (next === this.collapseProgress && !resetOrient) return;
     this.collapseProgress = next;
+    if (next === 0) this.collapseOrientation = 'prone';
     this.recomputeFrame();
   }
 
   getCollapseProgress(): number {
     return this.collapseProgress;
+  }
+
+  setCollapseOrientation(orientation: CollapseOrientation): void {
+    if (orientation === this.collapseOrientation) return;
+    this.collapseOrientation = orientation;
+    this.recomputeFrame();
+  }
+
+  getCollapseOrientation(): CollapseOrientation {
+    return this.collapseOrientation;
   }
 
   triggerPoke(): void {
@@ -296,6 +310,7 @@ export class SkeletonRig {
       this.collapseProgress,
       this.ikOverride,
       this.legOverride,
+      this.collapseOrientation,
     );
     return this.cachedFrame;
   }
@@ -342,6 +357,7 @@ export class SkeletonRig {
       this.collapseProgress,
       this.ikOverride,
       this.legOverride,
+      this.collapseOrientation,
     );
   }
 }

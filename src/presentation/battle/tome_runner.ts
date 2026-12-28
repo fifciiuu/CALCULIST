@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import type { ActionHit } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
 import {
   type BallisticProjectileParams, type BallisticProjectileSample,
   sampleBallisticProjectile, solveBallisticProjectileParams,
@@ -9,20 +9,31 @@ import {
 import {
   type PropSpringState, applyPropHitJolt, createPropSpringState, resetPropSpring, stepPropSpring,
 } from '../physics/secondary_springs.ts';
-import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
   TOME_BASE_PALETTE, TOME_FLANK_SEAL_DIAMETER_PX, TOME_FLOURISH_SNAP_MS,
-  TOME_FLOURISH_TUCK_HOLD_END_MS, TOME_GRAND_MANDALA_DIAMETER_PX,
-  TOME_NORMAL_PARCHMENT_STRIP_COUNT, TOME_NORMAL_SEAL_DIAMETER_PX,
-  type TomeBookState, type TomeImpactBurstVisual, type TomeMandalaVisual,
-  type TomeParchmentStripVisual, type TomeSceneSnapshot, type TomeSealKind, type TomeSealVisual,
+  TOME_FLOURISH_TUCK_HOLD_END_MS, TOME_FORWARD_OFFSET_CLOSED_PX, TOME_FORWARD_OFFSET_CRIT_PX,
+  TOME_FORWARD_OFFSET_OPEN_PX, TOME_GRAND_MANDALA_DIAMETER_PX, TOME_NORMAL_SEAL_DIAMETER_PX,
+  type TomeBacklashGlyphVisual, type TomeBookState, type TomeImpactBurstVisual,
+  type TomeMandalaVisual, type TomeRunicMoteVisual,
+  type TomeSceneSnapshot, type TomeSealKind, type TomeSealVisual,
 } from '../render/tome_fx.ts';
 import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
-import type { LiveActionState } from './choreographer_fx.ts';
-import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
+import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
+import { spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
+import {
+  type ActiveTomeBacklashDetonate, type ActiveTomeBurst, type ActiveTomeMote,
+  TOME_BACKLASH_DETONATE_DURATION_MS, TOME_BACKLASH_DETONATE_MS, TOME_BACKLASH_OVERLOAD_START_MS,
+  TOME_HITSTOP_CREEP_SCALE, burstSealTrailMotes, pushTomeMote,
+  spawnTomeBacklashPageFlareFx, spawnTomeGrazeFractureFx, spawnTomeWhiffInkSmoke, stepTomeHitstopParticles,
+} from './tome_motes.ts';
+
+export {
+  TOME_BACKLASH_DETONATE_DURATION_MS, TOME_BACKLASH_DETONATE_MS, TOME_BACKLASH_OVERLOAD_START_MS,
+  TOME_HITSTOP_CREEP_SCALE, spawnTomeBacklashPageFlareFx, stepTomeHitstopParticles,
+};
 
 export const TOME_NORMAL_FLIGHT_MS = 300;
 export const TOME_FLANK_FLIGHT_MS = 190;
@@ -44,22 +55,13 @@ export function getTomeTelekineticJoltPeakPx(arch: SkeletonArchetypeId): number 
 interface ActiveTomeSeal {
   readonly hitIndex: number; readonly kind: TomeSealKind; readonly params: BallisticProjectileParams;
   readonly diameterPx: number; readonly isCritOverdrive: boolean; readonly isWhiff: boolean;
-  readonly isGraze: boolean; readonly flankSide: -1 | 1; readonly curveOffsetY: number;
-  elapsedMs: number; spinRad: number; arrivedHandled: boolean; readonly sample: BallisticProjectileSample;
-}
-interface ActiveParchmentStrip {
-  readonly startX: number; readonly startY: number; readonly targetX: number; readonly targetY: number;
-  readonly phaseOffset: number; readonly swayAmpPx: number; readonly isCritOverdrive: boolean;
-  x: number; y: number; prevX: number; prevY: number; angleRad: number;
-  elapsedMs: number; readonly durationMs: number;
+  readonly isGraze: boolean; readonly isDodged: boolean; readonly flankSide: -1 | 1; readonly curveOffsetY: number;
+  elapsedMs: number; spinRad: number; moteAccumMs: number; arrivedHandled: boolean;
+  readonly sample: BallisticProjectileSample;
 }
 interface ActiveTomeMandala {
   x: number; y: number; readonly startY: number; readonly targetY: number;
   phase: 'bloom' | 'slam'; elapsedMs: number; readonly durationMs: number; spinRad: number;
-}
-interface ActiveTomeBurst {
-  readonly x: number; readonly y: number; readonly radiusPx: number;
-  readonly isCritOverdrive: boolean; elapsedMs: number; readonly durationMs: number;
 }
 interface TelekineticJoltState {
   active: boolean; elapsedMs: number; readonly durationMs: number; peakLiftPx: number; currentLiftPx: number;
@@ -69,9 +71,11 @@ export interface TomeRunnerState {
   readonly spring: PropSpringState; springInitialized: boolean; bookState: TomeBookState;
   hoverLiftPx: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
   isCritOverdrive: boolean; isBacklashFlare: boolean; snapJoltFired: boolean;
-  mandalaPullAccumMs: number; mandalaSlamLaunched: boolean; whiffLaunched: boolean;
+  mandalaPullAccumMs: number; bookMoteAccumMs: number; mandalaSlamLaunched: boolean; whiffLaunched: boolean;
+  backlashOverload: TomeBacklashGlyphVisual | null;
+  backlashDetonate: ActiveTomeBacklashDetonate | null;
   readonly launchedHits: Set<number>; readonly seals: ActiveTomeSeal[];
-  readonly strips: ActiveParchmentStrip[]; mandala: ActiveTomeMandala | null;
+  readonly motes: ActiveTomeMote[]; mandala: ActiveTomeMandala | null;
   readonly bursts: ActiveTomeBurst[]; readonly jolt: TelekineticJoltState;
 }
 
@@ -79,105 +83,23 @@ export function createTomeRunnerState(): TomeRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 20, maxJoltSpeedPxS: 180, maxDisplacementPx: 22 }),
     springInitialized: false, bookState: 'open', hoverLiftPx: 0, pageFrame: 0, flutterActive: false,
-    glowIntensity: 0.32, isCritOverdrive: false, isBacklashFlare: false, snapJoltFired: false,
-    mandalaPullAccumMs: 0, mandalaSlamLaunched: false, whiffLaunched: false,
-    launchedHits: new Set<number>(), seals: [], strips: [], mandala: null, bursts: [],
+    glowIntensity: 0.22, isCritOverdrive: false, isBacklashFlare: false, snapJoltFired: false,
+    mandalaPullAccumMs: 0, bookMoteAccumMs: 0, mandalaSlamLaunched: false, whiffLaunched: false,
+    backlashOverload: null, backlashDetonate: null,
+    launchedHits: new Set<number>(), seals: [], motes: [], mandala: null, bursts: [],
     jolt: { active: false, elapsedMs: 0, durationMs: TOME_TELEKINETIC_JOLT_DURATION_MS, peakLiftPx: 6, currentLiftPx: 0 },
   };
 }
 
 export function clearTomeRunnerState(state: TomeRunnerState): void {
   state.springInitialized = false; state.bookState = 'open'; state.hoverLiftPx = 0;
-  state.flutterActive = false; state.glowIntensity = 0.32; state.isCritOverdrive = false;
+  state.flutterActive = false; state.glowIntensity = 0.22; state.isCritOverdrive = false;
   state.isBacklashFlare = false; state.snapJoltFired = false; state.mandalaPullAccumMs = 0;
-  state.mandalaSlamLaunched = false; state.whiffLaunched = false; state.launchedHits.clear();
-  state.seals.length = 0; state.strips.length = 0; state.mandala = null; state.bursts.length = 0;
+  state.bookMoteAccumMs = 0; state.mandalaSlamLaunched = false; state.whiffLaunched = false;
+  state.backlashOverload = null; state.backlashDetonate = null;
+  state.launchedHits.clear(); state.seals.length = 0; state.motes.length = 0;
+  state.mandala = null; state.bursts.length = 0;
   state.jolt.active = false; state.jolt.elapsedMs = 0; state.jolt.currentLiftPx = 0;
-}
-
-function spawnTomeWhiffInkSmoke(pools: RenderPools, rng: SeededRng, x: number, y: number): void {
-  const colors = ['#b4aec2', '#8f889e', '#655e75', '#3e384d'] as const;
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.HIGH, maxLifeMs: 240, layer: 'front', shape: 'ring', x, y,
-    vx: 0, vy: -5, sizePx: 6, colorHex: '#736c82',
-  });
-  for (let i = 0; i < 12; i += 1) {
-    const ang = (i / 12) * Math.PI * 2 + (rng.next() - 0.5) * 0.4;
-    const spd = 12 + rng.next() * 22;
-    pools.spawnCombatFx({
-      priority: POOL_PRIORITY.NORMAL, maxLifeMs: 290 + rng.nextInt(0, 150), layer: 'front', shape: 'pixel',
-      x: x + (rng.next() - 0.5) * 4, y: y + (rng.next() - 0.5) * 4,
-      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 16, gravityPxPerSec2: -12, dragPerSec: 2.4,
-      sizePx: i < 6 ? 2 : 1, colorHex: colors[i % colors.length] ?? '#736c82',
-    });
-  }
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.HIGH, maxLifeMs: 680, x: x + 4, y: y - 14, vy: -20, text: 'WHIFF',
-    colorHex: '#9b93a8', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
-  });
-}
-
-function spawnTomeGrazeFractureFx(pools: RenderPools, rng: SeededRng, x: number, y: number): void {
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.HIGH, maxLifeMs: 190, layer: 'front', shape: 'ring', x, y,
-    vx: 0, vy: 0, sizePx: 11, colorHex: TOME_BASE_PALETTE.sigilCoreHex,
-    lightColorHex: TOME_BASE_PALETTE.sigilGlowHex, lightRadiusPx: 12, lightIntensity: 0.42, glowBands: 2,
-  });
-  for (let i = 0; i < 10; i += 1) {
-    const ang = i < 4 ? (i - 1.5) * 0.28 : (i / 10) * Math.PI * 2 + (rng.next() - 0.5) * 0.35;
-    const spd = (i < 4 ? 48 : 24) + rng.next() * 28;
-    const isAsh = i >= 6;
-    pools.spawnCombatFx({
-      priority: POOL_PRIORITY.NORMAL, maxLifeMs: 185 + rng.nextInt(0, 110), layer: 'front',
-      shape: isAsh ? 'pixel' : 'shard', x, y,
-      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 10, gravityPxPerSec2: isAsh ? 40 : 155, dragPerSec: 2.2,
-      sizePx: isAsh ? 2 : 1,
-      colorHex: isAsh ? '#d6c7ae' : i % 2 === 0 ? TOME_BASE_PALETTE.sigilGoldHex : TOME_BASE_PALETTE.sigilCoreHex,
-      lightColorHex: isAsh ? null : TOME_BASE_PALETTE.sigilGlowHex, lightRadiusPx: 5, lightIntensity: 0.28, glowBands: 2,
-    });
-  }
-}
-
-export function spawnTomeBacklashPageFlareFx(
-  pools: RenderPools, rng: SeededRng, bookX: number, bookY: number, attackerRig: SkeletonRig, damage: number,
-): void {
-  pools.spawnCombatFx({
-    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 210, layer: 'front', shape: 'ring', x: bookX, y: bookY - 3,
-    vx: 0, vy: 0, sizePx: 9, colorHex: '#dc2626', lightColorHex: '#991b1b', lightRadiusPx: 14, lightIntensity: 0.54, glowBands: 2,
-  });
-  const colors = ['#dc2626', '#991b1b', '#1a0812', '#47405c', '#eadbc0'] as const;
-  for (let i = 0; i < 14; i += 1) {
-    const ang = (i / 14) * Math.PI * 2 + (rng.next() - 0.5) * 0.3;
-    const spd = 22 + rng.next() * 44;
-    pools.spawnCombatFx({
-      priority: i < 5 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH, maxLifeMs: 220 + rng.nextInt(0, 140),
-      layer: 'front', shape: i % 3 === 0 ? 'spark_line' : 'shard', x: bookX, y: bookY - 2,
-      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 16, gravityPxPerSec2: 95, dragPerSec: 2.3,
-      sizePx: i % 2 === 0 ? 2 : 1, colorHex: colors[i % colors.length] ?? '#dc2626',
-      lightColorHex: i % 2 === 0 ? '#dc2626' : null, lightRadiusPx: 6, lightIntensity: 0.32, glowBands: 2,
-    });
-  }
-  pools.spawnFloater({
-    priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
-    colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
-  });
-}
-
-function spawnParchmentStrips(
-  state: TomeRunnerState, startX: number, startY: number, targetX: number, targetY: number,
-  count: number, durationMs: number, isCritOverdrive: boolean,
-): void {
-  for (let i = 0; i < count; i += 1) {
-    const frac = (i + 0.5) / Math.max(1, count);
-    state.strips.push({
-      startX: startX + (i - 1.5) * 2.2, startY: startY - 3 + (i % 2 === 0 ? -2.2 : 1.8),
-      targetX: startX + (targetX - startX) * (0.68 + frac * 0.28),
-      targetY: startY + (targetY - startY) * (0.68 + frac * 0.28) + (i - 1.5) * 4.5,
-      phaseOffset: i * 1.65, swayAmpPx: 3.4 + (i % 2) * 1.8, isCritOverdrive,
-      x: startX, y: startY, prevX: startX, prevY: startY, angleRad: 0, elapsedMs: 0, durationMs: durationMs + i * 32,
-    });
-  }
 }
 
 function resolveTomeHitWindow(
@@ -209,14 +131,17 @@ export interface TomeStepContext {
 
 export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number; readonly muzzleY: number } {
   const { state, liveAction, attackerRig, defenderRig, simDtMs, simTimeMs, victoryFlourishElapsedMs, pools, rng } = ctx;
+  pools.registerHitstopStepper('tome', (dtMs, hitstopActive) => {
+    if (hitstopActive) stepTomeHitstopParticles(state, dtMs, true);
+  });
+
   const handOff = attackerRig.getSockets().hand_off;
   const facing = attackerRig.getFacing();
   const verdict = liveAction?.request.verdict ?? null;
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
 
-  // Hover lift & open/closed book state across Idle, Casts, Crit levitation (6-8px), Whiff, Backlash, and 2.0s Flourish
   let targetHoverLiftPx = 0; let bookState: TomeBookState = 'open'; let flutterActive = false;
-  let glowIntensity = 0.3; let isCritOverdrive = false; let isBacklashFlare = false;
+  let glowIntensity = 0.22; let isCritOverdrive = false; let isBacklashFlare = false;
 
   if (victoryFlourishElapsedMs >= 0) {
     if (victoryFlourishElapsedMs < TOME_FLOURISH_SNAP_MS) {
@@ -227,31 +152,38 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
       if (!state.snapJoltFired) { state.snapJoltFired = true; applyPropHitJolt(state.spring, 0, 52); }
     } else {
       const reopenU = Math.min(1, (victoryFlourishElapsedMs - TOME_FLOURISH_TUCK_HOLD_END_MS) / 480);
-      targetHoverLiftPx = reopenU; bookState = 'open'; flutterActive = reopenU > 0.15 && reopenU < 0.85; glowIntensity = 0.28 * reopenU;
+      targetHoverLiftPx = reopenU; bookState = 'open'; flutterActive = reopenU > 0.15 && reopenU < 0.85; glowIntensity = 0.22 * reopenU;
     }
   } else if (liveAction && liveAction.request.weaponId === 'tome') {
     if (verdict === 'Crit') {
       isCritOverdrive = true;
       const inRecovery = liveAction.elapsedMs > liveAction.script.windupMs + liveAction.script.activeMs - 240;
-      targetHoverLiftPx = inRecovery ? 0 : 7.0; flutterActive = !inRecovery; glowIntensity = inRecovery ? 0.34 : 0.62;
+      targetHoverLiftPx = inRecovery ? 0 : 7.0; flutterActive = !inRecovery; glowIntensity = inRecovery ? 0.26 : 0.44;
     } else if (verdict === 'Backlash') {
-      isBacklashFlare = activeElapsed >= 40 && activeElapsed <= 240;
-      targetHoverLiftPx = isBacklashFlare ? 2.5 : 0; flutterActive = isBacklashFlare; glowIntensity = isBacklashFlare ? 0.68 : 0.22;
+      isBacklashFlare = liveAction.elapsedMs >= TOME_BACKLASH_OVERLOAD_START_MS && liveAction.elapsedMs <= 390;
+      targetHoverLiftPx = liveAction.elapsedMs < TOME_BACKLASH_DETONATE_MS ? 3.2 : isBacklashFlare ? 2.2 : 0;
+      flutterActive = isBacklashFlare; glowIntensity = isBacklashFlare ? 0.56 : 0.18;
     } else if (verdict === 'Whiff') {
       bookState = activeElapsed >= 260 && activeElapsed <= 660 ? 'closed' : 'open';
       targetHoverLiftPx = bookState === 'open' && activeElapsed >= 0 && activeElapsed < 260 ? 2.0 : 0;
       flutterActive = bookState === 'open' && activeElapsed >= 0 && activeElapsed < 220;
-      glowIntensity = bookState === 'closed' ? 0 : 0.24;
+      glowIntensity = bookState === 'closed' ? 0 : 0.2;
     } else {
       const inCast = liveAction.elapsedMs < liveAction.script.windupMs + liveAction.script.activeMs;
-      targetHoverLiftPx = inCast ? 3.5 : 0; flutterActive = inCast; glowIntensity = inCast ? 0.48 : 0.3;
+      targetHoverLiftPx = inCast ? 3.5 : 0; flutterActive = inCast; glowIntensity = inCast ? 0.36 : 0.22;
     }
   } else {
     state.snapJoltFired = false;
   }
 
   const idleBob = victoryFlourishElapsedMs < 0 && !liveAction ? Math.sin(simTimeMs * 0.0055) * 0.75 : 0;
-  const targetX = handOff.x + (bookState === 'closed' ? 1.0 : 2.5) * facing;
+  const forwardOffset =
+    bookState === 'closed'
+      ? TOME_FORWARD_OFFSET_CLOSED_PX
+      : isCritOverdrive
+        ? TOME_FORWARD_OFFSET_CRIT_PX
+        : TOME_FORWARD_OFFSET_OPEN_PX;
+  const targetX = handOff.x + forwardOffset * facing;
   const targetY = handOff.y - 2.5 - targetHoverLiftPx + idleBob;
   if (!state.springInitialized) {
     resetPropSpring(state.spring, targetX, targetY);
@@ -267,9 +199,48 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   state.isCritOverdrive = isCritOverdrive; state.isBacklashFlare = isBacklashFlare;
   state.pageFrame = Math.floor(Math.max(0, simTimeMs) / (flutterActive ? 1000 / 12 : 1000 / 6)) % 4;
 
-  const muzzleX = state.spring.x + 4 * facing;
-  const muzzleY = state.spring.y - 2;
-  stepActiveTomeVfx(state, defenderRig, simDtMs, pools, rng);
+  const muzzleX = state.spring.x + 4.5 * facing;
+  const muzzleY = state.spring.y - 1.5;
+
+  if (bookState === 'open' && simDtMs > 0) {
+    state.bookMoteAccumMs += simDtMs;
+    const interval = flutterActive ? 88 : 175;
+    if (state.bookMoteAccumMs >= interval) {
+      state.bookMoteAccumMs -= interval;
+      const isGlint = rng.next() > 0.45;
+      pushTomeMote(state, {
+        kind: isGlint ? 'page_glint' : 'ink_mote',
+        sealHitIndex: -1,
+        x: state.spring.x + (rng.next() - 0.5) * 10,
+        y: state.spring.y - 3.5 - rng.next() * 2,
+        vx: (rng.next() - 0.5) * 9 + (flutterActive ? 5 * facing : 0),
+        vy: -10 - rng.next() * 11,
+        gravity: -4,
+        drag: 1.4,
+        sizePx: isGlint ? 1 : rng.next() > 0.5 ? 2 : 1,
+        isCritOverdrive,
+        isBacklash: isBacklashFlare,
+        maxLifeMs: isGlint ? 340 : 420,
+        dissolving: false,
+      });
+    }
+  }
+
+  if (
+    liveAction &&
+    liveAction.request.weaponId === 'tome' &&
+    verdict === 'Backlash' &&
+    liveAction.elapsedMs >= TOME_BACKLASH_OVERLOAD_START_MS &&
+    liveAction.elapsedMs < TOME_BACKLASH_DETONATE_MS &&
+    state.backlashDetonate === null
+  ) {
+    const p = (liveAction.elapsedMs - TOME_BACKLASH_OVERLOAD_START_MS) / (TOME_BACKLASH_DETONATE_MS - TOME_BACKLASH_OVERLOAD_START_MS);
+    state.backlashOverload = { phase: 'overload', x: state.spring.x + 1 * facing, y: state.spring.y - 5.5, progress: Math.max(0, Math.min(1, p)) };
+  } else {
+    state.backlashOverload = null;
+  }
+
+  stepActiveTomeVfx(state, defenderRig, facing, simDtMs, pools, rng);
 
   if (!liveAction || liveAction.request.weaponId !== 'tome' || activeElapsed < 0) return { muzzleX, muzzleY };
 
@@ -286,8 +257,8 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
       });
       state.seals.push({
         hitIndex: -1, kind: 'tome_whiff_seal', params, diameterPx: TOME_NORMAL_SEAL_DIAMETER_PX - 6,
-        isCritOverdrive: false, isWhiff: true, isGraze: false, flankSide: 1, curveOffsetY: 0,
-        elapsedMs: 0, spinRad: 0, arrivedHandled: false, sample: sampleBallisticProjectile(params, 0),
+        isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false, flankSide: 1, curveOffsetY: 0,
+        elapsedMs: 0, spinRad: 0, moteAccumMs: 0, arrivedHandled: false, sample: sampleBallisticProjectile(params, 0),
       });
     }
     return { muzzleX, muzzleY };
@@ -328,9 +299,10 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
     applyPropHitJolt(state.spring, -42 * facing, win.flankSide * 18);
 
     const isGraze = verdict === 'Graze';
+    const isDodged = isHitDodgedForAction(liveAction.request, i);
     const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
-    const targetX = isGraze ? muzzleX + (frontEdgeX - muzzleX) * ctx.grazeDistanceT : defHb.centerX;
-    const targetY = isGraze
+    const targetX = isGraze && !isDodged ? muzzleX + (frontEdgeX - muzzleX) * ctx.grazeDistanceT : defHb.centerX;
+    const targetY = isGraze && !isDodged
       ? muzzleY + (defHb.centerY - muzzleY) * ctx.grazeDistanceT
       : defHb.centerY + (verdict === 'Crit' ? (i === 0 ? -6 : 5) : 0);
 
@@ -341,16 +313,14 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
     const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
     state.seals.push({
       hitIndex: i, kind: win.kind, params, diameterPx: win.diameterPx,
-      isCritOverdrive: verdict === 'Crit', isWhiff: false, isGraze,
+      isCritOverdrive: verdict === 'Crit', isWhiff: false, isGraze, isDodged,
       flankSide: win.flankSide, curveOffsetY: verdict === 'Crit' && i === 1 ? 10 : 0,
-      elapsedMs: initElapsed, spinRad: 0, arrivedHandled: false, sample: sampleBallisticProjectile(params, initElapsed),
+      elapsedMs: initElapsed, spinRad: 0, moteAccumMs: 28, arrivedHandled: false,
+      sample: sampleBallisticProjectile(params, initElapsed),
     });
 
     if (verdict === 'Normal') {
-      spawnParchmentStrips(state, state.spring.x, state.spring.y, targetX, targetY, TOME_NORMAL_PARCHMENT_STRIP_COUNT, win.flightMs + 90, false);
       ctx.onTriggerRecoil('normal', TOME_NORMAL_RECOIL_IMPULSE_PX_S);
-    } else if (verdict === 'Crit' && i < 2) {
-      spawnParchmentStrips(state, state.spring.x, state.spring.y, targetX, targetY, 2, win.flightMs + 50, true);
     }
   }
 
@@ -358,35 +328,68 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
 }
 
 function stepActiveTomeVfx(
-  state: TomeRunnerState, defenderRig: SkeletonRig, simDtMs: number, pools: RenderPools, rng: SeededRng,
+  state: TomeRunnerState, defenderRig: SkeletonRig, facing: 1 | -1, simDtMs: number, pools: RenderPools, rng: SeededRng,
 ): void {
   for (let i = state.seals.length - 1; i >= 0; i -= 1) {
     const s = state.seals[i];
     if (!s) continue;
     s.elapsedMs += simDtMs;
     s.spinRad += simDtMs * 0.0085 * s.flankSide;
+    if (s.isDodged && s.elapsedMs > s.params.flightMs) {
+      const postSec = (s.elapsedMs - s.params.flightMs) * 0.001;
+      const rawVy = s.params.vy0 + s.params.gravityPxS2 * s.params.flightSec;
+      const vyPass = rawVy < -55 ? -55 : rawVy > 45 ? 45 : rawVy;
+      s.sample.x = s.params.targetX + s.params.vx * postSec;
+      s.sample.y = Math.min(ARENA_FLOOR_Y - Math.ceil(s.diameterPx * 0.5) - 2, s.params.targetY + vyPass * postSec);
+      s.sample.vx = s.params.vx;
+      s.sample.vy = vyPass;
+      s.sample.progress = 1;
+      s.sample.arrived = false;
+      const pastEdge = facing === 1 ? s.sample.x >= LOGICAL_ARENA_WIDTH + 30 : s.sample.x <= -30;
+      if (pastEdge || s.elapsedMs >= s.params.flightMs + 1100) state.seals.splice(i, 1);
+      continue;
+    }
+
     sampleBallisticProjectile(s.params, s.elapsedMs, s.sample);
-    if (s.sample.arrived) {
+    s.moteAccumMs += simDtMs;
+    if (s.moteAccumMs >= 42) {
+      s.moteAccumMs -= 42;
+      const u = s.sample.progress;
+      const curveY = s.curveOffsetY * 4 * u * (1 - u);
+      const isInk = rng.next() > 0.55;
+      pushTomeMote(state, {
+        kind: isInk ? 'ink_mote' : 'ember',
+        sealHitIndex: s.hitIndex,
+        x: s.sample.x + (rng.next() - 0.5) * 6,
+        y: Math.min(ARENA_FLOOR_Y - 2, s.sample.y + curveY + (rng.next() - 0.5) * 6),
+        vx: -facing * (10 + rng.next() * 14),
+        vy: -8 + (rng.next() - 0.5) * 16,
+        gravity: isInk ? -8 : 20,
+        drag: 1.8,
+        sizePx: isInk ? 2 : 1,
+        isCritOverdrive: s.isCritOverdrive,
+        isBacklash: false,
+        maxLifeMs: 260 + rng.nextInt(0, 90),
+        dissolving: false,
+      });
+    }
+
+    if (s.sample.arrived && !s.isDodged) {
       if (!s.arrivedHandled) {
         s.arrivedHandled = true;
-        if (s.isWhiff) spawnTomeWhiffInkSmoke(pools, rng, s.sample.x, s.sample.y);
-        else if (s.isGraze) spawnTomeGrazeFractureFx(pools, rng, s.sample.x, s.sample.y);
+        if (s.isWhiff) {
+          spawnTomeWhiffInkSmoke(pools, rng, s.sample.x, s.sample.y);
+          burstSealTrailMotes(state, rng, s.hitIndex, s.sample.x, s.sample.y, false);
+        } else if (s.isGraze) {
+          spawnTomeGrazeFractureFx(pools, rng, s.sample.x, s.sample.y);
+          burstSealTrailMotes(state, rng, s.hitIndex, s.sample.x, s.sample.y, false);
+        }
       }
       state.seals.splice(i, 1);
     }
   }
 
-  for (let i = state.strips.length - 1; i >= 0; i -= 1) {
-    const st = state.strips[i];
-    if (!st) continue;
-    st.prevX = st.x; st.prevY = st.y; st.elapsedMs += simDtMs;
-    const u = Math.min(1, st.elapsedMs / Math.max(1, st.durationMs));
-    const sway = Math.sin(u * Math.PI * 3.4 + st.phaseOffset) * st.swayAmpPx * (1 - u * 0.35);
-    st.x = st.startX + (st.targetX - st.startX) * u;
-    st.y = Math.min(ARENA_FLOOR_Y - 2, st.startY + (st.targetY - st.startY) * u + sway);
-    st.angleRad = Math.atan2(st.y - st.prevY, st.x - st.prevX);
-    if (st.elapsedMs >= st.durationMs) state.strips.splice(i, 1);
-  }
+  stepTomeHitstopParticles(state, simDtMs, false);
 
   if (state.mandala && state.mandala.phase === 'slam') {
     state.mandala.elapsedMs += simDtMs;
@@ -394,11 +397,6 @@ function stepActiveTomeVfx(
     const dropU = Math.min(1, state.mandala.elapsedMs / 22);
     state.mandala.y = state.mandala.startY + (state.mandala.targetY - state.mandala.startY) * dropU;
     if (state.mandala.elapsedMs >= state.mandala.durationMs) state.mandala = null;
-  }
-
-  for (let i = state.bursts.length - 1; i >= 0; i -= 1) {
-    const b = state.bursts[i];
-    if (b) { b.elapsedMs += simDtMs; if (b.elapsedMs >= b.durationMs) state.bursts.splice(i, 1); }
   }
 
   if (state.jolt.active) {
@@ -426,6 +424,7 @@ export function onTomeImpactGate(input: {
   const { state, verdict, hitIndex, isFinalHit, triggerLethalNow, hitDodged, defenderRig, pools, rng } = input;
   if (hitDodged) return;
   const defHb = defenderRig.getSockets().hurtbox;
+  burstSealTrailMotes(state, rng, hitIndex, defHb.centerX, defHb.centerY, verdict === 'Crit');
 
   if (verdict === 'Normal') {
     state.bursts.push({ x: defHb.centerX, y: defHb.centerY, radiusPx: 12, isCritOverdrive: false, elapsedMs: 0, durationMs: 240 });
@@ -474,13 +473,11 @@ export function buildTomeSceneSnapshot(state: TomeRunnerState): TomeSceneSnapsho
       progress: u, diameterPx: s.diameterPx, spinRad: s.spinRad, isCritOverdrive: s.isCritOverdrive, flankSide: s.flankSide,
     };
   });
-  const parchmentStrips: TomeParchmentStripVisual[] = state.strips.map((st) => {
-    const u = Math.min(1, st.elapsedMs / Math.max(1, st.durationMs));
-    return {
-      x: st.x, y: st.y, prevX: st.prevX, prevY: st.prevY, angleRad: st.angleRad, progress: u,
-      alpha: u < 0.7 ? 1 : Math.max(0, 1 - (u - 0.7) / 0.3), isCritOverdrive: st.isCritOverdrive,
-    };
-  });
+  const runicMotes: TomeRunicMoteVisual[] = state.motes.map((m) => ({
+    kind: m.kind, x: m.x, y: m.y, prevX: m.prevX, prevY: m.prevY, alpha: m.alpha,
+    sizePx: m.sizePx, ageMs: m.ageMs, maxLifeMs: m.maxLifeMs,
+    isCritOverdrive: m.isCritOverdrive, isBacklash: m.isBacklash, dissolving: m.dissolving,
+  }));
   const mandala: TomeMandalaVisual | null = state.mandala
     ? {
         x: state.mandala.x, y: state.mandala.y, startY: state.mandala.startY, targetY: state.mandala.targetY,
@@ -493,6 +490,12 @@ export function buildTomeSceneSnapshot(state: TomeRunnerState): TomeSceneSnapsho
     x: b.x, y: b.y, radiusPx: b.radiusPx, isCritOverdrive: b.isCritOverdrive,
     progress: Math.min(1, b.elapsedMs / Math.max(1, b.durationMs)),
   }));
+  const backlashGlyph: TomeBacklashGlyphVisual | null = state.backlashDetonate
+    ? {
+        phase: 'detonate', x: state.backlashDetonate.x, y: state.backlashDetonate.y,
+        progress: Math.min(1, state.backlashDetonate.elapsedMs / Math.max(1, state.backlashDetonate.durationMs)),
+      }
+    : state.backlashOverload;
 
   return {
     grimoire: state.springInitialized
@@ -502,6 +505,6 @@ export function buildTomeSceneSnapshot(state: TomeRunnerState): TomeSceneSnapsho
           isCritOverdrive: state.isCritOverdrive, isBacklashFlare: state.isBacklashFlare,
         }
       : null,
-    seals, parchmentStrips, mandala, impactBursts,
+    seals, runicMotes, mandala, impactBursts, backlashGlyph,
   };
 }

@@ -164,10 +164,11 @@ describe('Pass 2B-POLISH-0 — 2. All 5 Dead Skeletons Frozen, Prone Horizontal 
 
       expect(maxDelta, `${arch} moved while dead over 1000ms`).toBe(0);
       expect(refFrame.pose.hoverOffsetPx).toBe(0);
+      expect(refFrame.collapseOrientation).toBe('supine');
       expect(refFrame.frontLegLocal.ankleY).toBeLessThanOrEqual(0);
       expect(refFrame.backLegLocal.ankleY).toBeLessThanOrEqual(0);
-      expect(refFrame.frontLegLocal.kneeX).toBeLessThan(refFrame.frontLegLocal.hipX);
-      expect(refFrame.backLegLocal.kneeX).toBeLessThan(refFrame.backLegLocal.hipX);
+      expect(refFrame.frontLegLocal.kneeX).toBeGreaterThan(refFrame.frontLegLocal.hipX);
+      expect(refFrame.backLegLocal.kneeX).toBeGreaterThan(refFrame.backLegLocal.hipX);
     }
 
     for (const arch of SKELETON_ARCHETYPE_IDS) {
@@ -267,6 +268,8 @@ describe('Pass 2B-POLISH-0 — 3. Grounded Pancake & Uppercut Lethal Continuity 
       expect(firstReadySnap).not.toBeNull();
       expect(Math.abs(firstReadySnap!.defender.x - lastActionSnap!.defender.x)).toBe(0);
       expect(Math.abs(firstReadySnap!.defender.frame.sockets.torso.x - lastActionSnap!.defender.frame.sockets.torso.x)).toBeLessThan(1e-6);
+      expect(firstReadySnap!.defender.frame.collapseOrientation).toBe('prone');
+      expect(firstReadySnap!.defender.frame.frontLegLocal.kneeX).toBeLessThan(firstReadySnap!.defender.frame.frontLegLocal.hipX);
     }
   });
 });

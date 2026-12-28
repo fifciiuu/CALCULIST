@@ -200,6 +200,7 @@ export function renderRangedShatterShard(
 
 export function renderRangedBattleLayer(
   compositor: DualBufferCompositor, ranged: RangedSceneSnapshot | null | undefined, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  skipTomeMandala = false,
 ): void {
   if (!ranged) return;
   if (ranged.tipSmoke) renderRangedTipSmoke(compositor, ranged.tipSmoke, ox, oy);
@@ -214,7 +215,7 @@ export function renderRangedBattleLayer(
     const ring = ranged.targetRings[i];
     if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile);
   }
-  if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile);
+  if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile, skipTomeMandala);
   if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile);
   if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
   if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile);
