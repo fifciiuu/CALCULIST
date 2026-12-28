@@ -115,7 +115,7 @@ describe('Pass 2B-M4 — Spear Clip Registration, Pacing & Polearm Profile', () 
     ]).toHaveLength(7);
 
     expect(SPEAR_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(1800);
-    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('spear')).toBe(1850);
+    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('spear')).toBe(SPEAR_VICTORY_DURATION_MS);
 
     const def = getWeaponById('spear');
     expect(def.normalScript.hits).toHaveLength(1);
@@ -228,8 +228,9 @@ describe('Pass 2B-M4 — Law 1 Polearm Grip Rail, <= 0.22 rad Wrist-Lock & Floor
         expect(violations.length, `${clip.id} @ ${t}ms violated anatomy`).toBe(beforeCount);
 
         const socks = rig.getSockets();
+        const gripShift = rig.getSolvedFrame().weaponGripShiftPx ?? 0;
         const axis = computePolearmShaftAxis(socks.hand_main, socks.hand_off, 1);
-        const tip = getWeaponTipWorld('spear', socks.hand_main.x, socks.hand_main.y, axis.angleRad, 1, sample.perspectiveState);
+        const tip = getWeaponTipWorld('spear', socks.hand_main.x, socks.hand_main.y, axis.angleRad, 1, sample.perspectiveState, gripShift);
         expect(tip.y, `${clip.id} @ ${t}ms tip below floor`).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2);
         expect(Number.isFinite(axis.angleRad)).toBe(true);
       }
@@ -477,9 +478,10 @@ describe('Pass 2B-M4 — Live failed_sidestep, Impale Skid, Upward Boss Aim, Flo
     stepChoreo(clock, choreo, SPEAR_VICTORY_DURATION_MS + 60, 20, { now: 1000 }, (snap) => {
       if (!snap.victoryFlourishRunning) return;
       const s = snap.attacker.frame.sockets;
+      const gripShift = snap.attacker.frame.weaponGripShiftPx ?? 0;
       const axis = computePolearmShaftAxis(s.hand_main, s.hand_off, 1);
-      const butt = getSpearButtWorld(s.hand_main.x, s.hand_main.y, axis.angleRad, 1, snap.attacker.perspectiveState);
-      const tip = getWeaponTipWorld('spear', s.hand_main.x, s.hand_main.y, axis.angleRad, 1, snap.attacker.perspectiveState);
+      const butt = getSpearButtWorld(s.hand_main.x, s.hand_main.y, axis.angleRad, 1, snap.attacker.perspectiveState, gripShift);
+      const tip = getWeaponTipWorld('spear', s.hand_main.x, s.hand_main.y, axis.angleRad, 1, snap.attacker.perspectiveState, gripShift);
       if (Math.abs(snap.victoryFlourishElapsedMs - SPEAR_VICTORY_PLANT_MS) <= 30) {
         if (Math.abs(butt.y - ARENA_FLOOR_Y) <= 3.0) sawPlantContact = true;
         if (tip.y < ARENA_FLOOR_Y - 55) sawSkywardTip = true;

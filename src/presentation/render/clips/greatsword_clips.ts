@@ -76,14 +76,19 @@ export const GREATSWORD_NORMAL_CLIP: WeaponAnimClip = {
   keyframes: unwrapClipWristNeutral([
     gsIdleGuardKf(0, 'dashCarry'),
     gsPoseKf({
-      tMs: 440, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.8,
-      torsoLeanRad: 0.22, headNodRad: 0.05, px: -2.0, py: -13.2, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.03,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.4,
+      tMs: 440, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.2,
+      torsoLeanRad: 0.34, headNodRad: 0.07, px: 0.2, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.04,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.7,
     }),
     gsPoseKf({
-      tMs: 678, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 3.1,
-      torsoLeanRad: 0.26, headNodRad: 0.06, px: -1.8, py: -13.0, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
-      gripOffDist: -9.4, fullExt: false, cloth: -2.0,
+      tMs: 575, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.4, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.39, headNodRad: 0.09, px: 1.1, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -2.2,
+    }),
+    gsPoseKf({
+      tMs: 678, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.5, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.38, headNodRad: 0.08, px: 0.9, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -2.2,
     }),
     gsPoseKf({
       tMs: 720, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.8, pelvisDropPx: 2.7,
@@ -172,14 +177,19 @@ export const GREATSWORD_CRIT_CLIP: WeaponAnimClip = {
   keyframes: unwrapClipWristNeutral([
     gsIdleGuardKf(0, 'dashCarry'),
     gsPoseKf({
-      tMs: 400, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.8,
-      torsoLeanRad: 0.22, headNodRad: 0.05, px: -2.0, py: -13.2, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.03,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.5,
+      tMs: 400, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.2,
+      torsoLeanRad: 0.34, headNodRad: 0.07, px: 0.2, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.04,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.7,
     }),
     gsPoseKf({
-      tMs: 638, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 3.1,
-      torsoLeanRad: 0.26, headNodRad: 0.06, px: -1.8, py: -13.0, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
-      gripOffDist: -9.4, fullExt: false, cloth: -2.0,
+      tMs: 536, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.4, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.39, headNodRad: 0.09, px: 1.1, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -2.2,
+    }),
+    gsPoseKf({
+      tMs: 638, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.5, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.38, headNodRad: 0.08, px: 0.9, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -2.2,
     }),
     gsPoseKf({
       tMs: 680, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.8, pelvisDropPx: 2.7,
@@ -293,14 +303,19 @@ export const GREATSWORD_GRAZE_CLIP: WeaponAnimClip = {
   keyframes: unwrapClipWristNeutral([
     gsIdleGuardKf(0, 'dashCarry'),
     gsPoseKf({
-      tMs: 320, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.6, pelvisDropPx: 2.7,
-      torsoLeanRad: 0.2, headNodRad: 0.04, px: -2.1, py: -13.3, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.03,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.2,
+      tMs: 320, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 3.1,
+      torsoLeanRad: 0.32, headNodRad: 0.06, px: 0.0, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.04,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.5,
     }),
     gsPoseKf({
-      tMs: 498, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.2, pelvisDropPx: 2.9,
-      torsoLeanRad: 0.23, headNodRad: 0.05, px: -1.9, py: -13.1, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.6,
+      tMs: 422, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.2, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.37, headNodRad: 0.08, px: 0.8, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.9,
+    }),
+    gsPoseKf({
+      tMs: 498, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.3, pelvisDropPx: 3.3,
+      torsoLeanRad: 0.37, headNodRad: 0.08, px: 0.8, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.9,
     }),
     gsPoseKf({
       tMs: 530, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.4, pelvisDropPx: 2.6,
@@ -354,14 +369,19 @@ export const GREATSWORD_WHIFF_CLIP: WeaponAnimClip = {
   keyframes: unwrapClipWristNeutral([
     gsIdleGuardKf(0, 'dashCarry'),
     gsPoseKf({
-      tMs: 300, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.6, pelvisDropPx: 2.7,
-      torsoLeanRad: 0.2, headNodRad: 0.04, px: -2.1, py: -13.3, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.03,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.2,
+      tMs: 300, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 3.1,
+      torsoLeanRad: 0.32, headNodRad: 0.06, px: 0.0, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.04,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.5,
     }),
     gsPoseKf({
-      tMs: 453, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.1, pelvisDropPx: 2.9,
-      torsoLeanRad: 0.23, headNodRad: 0.05, px: -1.9, py: -13.1, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
-      gripOffDist: -9.4, fullExt: false, cloth: -1.6,
+      tMs: 388, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.2, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.38, headNodRad: 0.08, px: 0.9, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.9,
+    }),
+    gsPoseKf({
+      tMs: 453, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.3, pelvisDropPx: 3.3,
+      torsoLeanRad: 0.37, headNodRad: 0.08, px: 0.8, py: -13.6, angleRad: GREATSWORD_IDLE_ANGLE_RAD + 0.05,
+      gripOffDist: -9.4, fullExt: false, cloth: -1.9,
     }),
     gsPoseKf({
       tMs: 480, phase: 'anticipation', easing: 'linear', rootOffsetX: -0.6, pelvisDropPx: 2.6,

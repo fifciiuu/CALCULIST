@@ -485,26 +485,28 @@ export function rasterizeSpearState(
   angleRad: number,
   state: WeaponPerspectiveState,
   scale = 1,
+  gripShiftPx = 0,
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   const lungeExt = state === 'thrust_lunge' ? 4.5 : 0;
-  const buttStart = -25.0 + lungeExt * 0.25;
-  const buttEnd = -22.0 + lungeExt * 0.25;
+  const sh = Number.isFinite(gripShiftPx) ? gripShiftPx : 0;
+  const buttStart = -25.0 - sh + lungeExt * 0.25;
+  const buttEnd = -22.0 - sh + lungeExt * 0.25;
 
   plotRotRect(c, s, buttStart, buttEnd, -1.25, 1.25, IRON_GUARD, scale);
   plotRotRect(c, s, buttStart + 0.5, buttEnd - 0.6, -0.75, 0.75, STEEL_MID, scale);
-  plotRotRect(c, s, buttEnd, 27.0 + lungeExt, -0.88, 0.88, HAFT_DARK, scale, false);
-  plotRotRect(c, s, buttEnd, 27.0 + lungeExt, -0.88, -0.1, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.8, 2.1, -1.15, 1.15, IRON_GUARD, scale);
-  plotRotRect(c, s, 25.0 + lungeExt, 27.0 + lungeExt, -1.2, 1.2, IRON_DARK, scale);
-  plotRotRect(c, s, 27.0 + lungeExt, 30.0 + lungeExt, -3.2, 3.2, IRON_GUARD, scale);
-  plotRotRect(c, s, 27.5 + lungeExt, 29.4 + lungeExt, -2.6, 2.6, STEEL_MID, scale);
-  plotRotRect(c, s, 30.0 + lungeExt, 38.8 + lungeExt, -2.1, 2.1, STEEL_DARK, scale);
-  plotRotRect(c, s, 30.0 + lungeExt, 38.8 + lungeExt, -2.1, 0.1, STEEL_MID, scale);
-  plotRotRect(c, s, 30.8 + lungeExt, 40.6 + lungeExt, -1.5, -0.35, STEEL_LIT, scale);
-  plotRotRect(c, s, 38.8 + lungeExt, 42.6 + lungeExt, -1.2, 1.2, STEEL_MID, scale);
-  plotRotRect(c, s, 41.2 + lungeExt, 45.5 + lungeExt, -0.65, 0.65, STEEL_LIT, scale);
+  plotRotRect(c, s, buttEnd, 27.0 - sh + lungeExt, -0.88, 0.88, HAFT_DARK, scale, false);
+  plotRotRect(c, s, buttEnd, 27.0 - sh + lungeExt, -0.88, -0.1, HAFT_LIT, scale, false);
+  plotRotRect(c, s, 0.8 - sh, 2.1 - sh, -1.15, 1.15, IRON_GUARD, scale);
+  plotRotRect(c, s, 25.0 - sh + lungeExt, 27.0 - sh + lungeExt, -1.2, 1.2, IRON_DARK, scale);
+  plotRotRect(c, s, 27.0 - sh + lungeExt, 30.0 - sh + lungeExt, -3.2, 3.2, IRON_GUARD, scale);
+  plotRotRect(c, s, 27.5 - sh + lungeExt, 29.4 - sh + lungeExt, -2.6, 2.6, STEEL_MID, scale);
+  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 2.1, STEEL_DARK, scale);
+  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 0.1, STEEL_MID, scale);
+  plotRotRect(c, s, 30.8 - sh + lungeExt, 40.6 - sh + lungeExt, -1.5, -0.35, STEEL_LIT, scale);
+  plotRotRect(c, s, 38.8 - sh + lungeExt, 42.6 - sh + lungeExt, -1.2, 1.2, STEEL_MID, scale);
+  plotRotRect(c, s, 41.2 - sh + lungeExt, 45.5 - sh + lungeExt, -0.65, 0.65, STEEL_LIT, scale);
 }
 
 export function getSpearButtWorld(
@@ -513,8 +515,10 @@ export function getSpearButtWorld(
   angleRad: number,
   facing: FacingDirection,
   state: WeaponPerspectiveState,
+  gripShiftPx = 0,
 ): { readonly x: number; readonly y: number } {
-  const buttDist = state === 'thrust_lunge' ? -23.875 : -25.0;
+  const sh = Number.isFinite(gripShiftPx) ? gripShiftPx : 0;
+  const buttDist = (state === 'thrust_lunge' ? -23.875 : -25.0) - sh;
   return {
     x: originX + Math.cos(angleRad) * buttDist * facing,
     y: originY + Math.sin(angleRad) * buttDist,
@@ -557,10 +561,12 @@ export function getWeaponTipWorld(
   angleRad: number,
   facing: FacingDirection,
   state: WeaponPerspectiveState,
+  gripShiftPx = 0,
 ): { readonly x: number; readonly y: number } {
+  const sh = weaponId === 'spear' && Number.isFinite(gripShiftPx) ? gripShiftPx : 0;
   const reach =
     weaponId === 'spear'
-      ? state === 'thrust_lunge' ? 50 : 45
+      ? (state === 'thrust_lunge' ? 50 : 45) - sh
       : weaponId === 'greatsword'
         ? state === 'horizontal_forehand' || state === 'horizontal_backhand'
           ? 36

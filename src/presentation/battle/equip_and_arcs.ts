@@ -222,19 +222,22 @@ export function buildBladeLockedSlashEntry(
       : isLeftGauntlet
         ? 'hand_off'
         : 'hand_main';
+  const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
   const spearAxis = isSpear
     ? computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1)
     : null;
   const tip = spearAxis
-    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, spearAxis.angleRad, 1, perspective)
+    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, spearAxis.angleRad, 1, perspective, gripShift)
     : null;
+  const uppercutOriginX = isUppercut ? defSockets.hurtbox.centerX : 0;
+  const uppercutOriginY = isUppercut ? Math.max(defSockets.head.y + 6, atkSockets.hand_main.y - 3) : 0;
 
   return {
     style,
     anchorMode,
     offsetY,
-    originX: isUppercut ? defSockets.hurtbox.centerX : tip ? tip.x : isLeftGauntlet ? atkSockets.hand_off.x : atkSockets.hand_main.x,
-    originY: isUppercut ? defSockets.head.y + 6 : (tip ? tip.y : isLeftGauntlet ? atkSockets.hand_off.y : atkSockets.hand_main.y) + offsetY,
+    originX: isUppercut ? uppercutOriginX : tip ? tip.x : isLeftGauntlet ? atkSockets.hand_off.x : atkSockets.hand_main.x,
+    originY: isUppercut ? uppercutOriginY : (tip ? tip.y : isLeftGauntlet ? atkSockets.hand_off.y : atkSockets.hand_main.y) + offsetY,
     facing: 1,
     aimElevationRad: spearAxis ? spearAxis.angleRad : aimRad,
     isCrit: verdict === 'Crit',
@@ -282,13 +285,14 @@ export function stepBladeLockedSlashEntries(
       arc.originY = atkSockets.hand_off.y + arc.offsetY;
     } else if (arc.anchorMode === 'spear_tip') {
       const axis = computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1);
-      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, axis.angleRad, 1, perspective);
+      const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
+      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, axis.angleRad, 1, perspective, gripShift);
       arc.originX = tip.x;
       arc.originY = tip.y;
       arc.aimElevationRad = axis.angleRad;
     } else if (arc.anchorMode === 'target_chin') {
       arc.originX = defSockets.hurtbox.centerX;
-      arc.originY = defSockets.head.y + 6;
+      arc.originY = Math.max(defSockets.head.y + 6, atkSockets.hand_main.y - 3);
     }
     const snapSpearEarly = arc.anchorMode === 'spear_tip' && !clipTrailActive && arc.ageMs > 0;
     const snapGauntletEarly = arc.style === 'gauntlet_jab' && !clipTrailActive && arc.ageMs >= 42;
@@ -538,6 +542,7 @@ export function recordAttackerWeaponTip(
   } else if (weaponId === 'axe') {
     angleRad = localHand - 0.92 + aimRad + swingAngleRad;
   }
-  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, facing, perspective);
+  const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
+  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, facing, perspective, gripShift);
   trail.push(tip.x, tip.y, hand.x, hand.y, active);
 }

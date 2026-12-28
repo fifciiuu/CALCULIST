@@ -65,6 +65,7 @@ export function computeHitHeightOffsetY(weaponId: WeaponId, verdict: MeleeVerdic
   if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
   if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
+  if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex >= 3) return -10;
   return 0;
 }
 
@@ -426,44 +427,63 @@ export function spawnBacklashFeedback(
   weaponId?: WeaponId,
 ): void {
   const sockets = attackerRig.getSockets();
-  if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword') {
+  if (
+    weaponId === 'sword' ||
+    weaponId === 'axe' ||
+    weaponId === 'greatsword' ||
+    weaponId === 'spear' ||
+    weaponId === 'gauntlets'
+  ) {
     const hand = sockets.hand_main;
+    const anchorX = weaponId === 'spear' ? (hand.x + sockets.hand_off.x) * 0.5 : hand.x;
+    const anchorY = weaponId === 'spear' ? (hand.y + sockets.hand_off.y) * 0.5 : hand.y;
     pools.spawnCombatFx({
       priority: POOL_PRIORITY.CORE_BURST,
       maxLifeMs: 175,
       layer: 'front',
       shape: 'ring',
-      x: hand.x,
-      y: hand.y,
+      x: anchorX,
+      y: anchorY,
       vx: 0,
       vy: 0,
-      sizePx: 6,
+      sizePx: weaponId === 'gauntlets' ? 7 : 6,
       colorHex: '#e03c4b',
       lightColorHex: '#e03c4b',
       lightRadiusPx: 12,
       lightIntensity: 0.56,
       glowBands: 2,
     });
-    for (let i = 0; i < 11; i += 1) {
-      const ang = (i / 11) * Math.PI * 2 + (rng.next() - 0.5) * 0.35;
-      const spd = 28 + rng.next() * 44;
+    const isPolearmOrFist = weaponId === 'spear' || weaponId === 'gauntlets';
+    const sparkCount = isPolearmOrFist ? 12 : 11;
+    for (let i = 0; i < sparkCount; i += 1) {
+      const ang = (i / sparkCount) * Math.PI * 2 + (rng.next() - 0.5) * 0.35;
+      const spd = (isPolearmOrFist ? 38 : 28) + rng.next() * (isPolearmOrFist ? 56 : 44);
       const isCrimson = i % 3 === 0;
+      const sparkHex = isCrimson
+        ? '#e03c4b'
+        : weaponId === 'spear' && i % 4 === 1
+          ? '#c49b6c'
+          : weaponId === 'gauntlets' && i % 4 === 1
+            ? '#fef3c7'
+            : i % 2 === 0
+              ? '#f2c14e'
+              : '#dce6f5';
       pools.spawnCombatFx({
         priority: i < 5 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH,
-        maxLifeMs: 145 + rng.nextInt(0, 95),
+        maxLifeMs: (isPolearmOrFist ? 185 : 145) + rng.nextInt(0, 105),
         layer: 'front',
         shape: i % 2 === 0 ? 'spark_line' : 'shard',
-        x: hand.x + (rng.next() - 0.5) * 3,
-        y: hand.y + (rng.next() - 0.5) * 3,
+        x: anchorX + (rng.next() - 0.5) * 3,
+        y: anchorY + (rng.next() - 0.5) * 3,
         vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 12,
+        vy: Math.sin(ang) * spd - 14,
         gravityPxPerSec2: 185,
-        dragPerSec: 2.4,
-        sizePx: isCrimson ? 2 : 1,
-        colorHex: isCrimson ? '#e03c4b' : i % 2 === 0 ? '#f2c14e' : '#dce6f5',
+        dragPerSec: 2.2,
+        sizePx: isCrimson || (isPolearmOrFist && i % 2 === 0) ? 2 : 1,
+        colorHex: sparkHex,
         lightColorHex: isCrimson ? '#e03c4b' : '#f2c14e',
         lightRadiusPx: 5,
-        lightIntensity: 0.38,
+        lightIntensity: 0.4,
         glowBands: 2,
       });
     }

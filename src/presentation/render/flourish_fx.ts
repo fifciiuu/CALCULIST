@@ -58,10 +58,12 @@ export const GREATSWORD_HAND_DUST_CLAP2_MS = 2000;
 export const GREATSWORD_HAND_DUST_SPAN_MS = 380;
 export const GREATSWORD_FLOURISH_SHEEN_START_MS = 2220;
 export const GREATSWORD_FLOURISH_SHEEN_END_MS = 2520;
-export const SPEAR_BUTT_PLANT_IMPACT_MS = 620;
-export const SPEAR_BUTT_DUST_END_MS = 1020;
-export const SPEAR_LEAF_GLINT_START_MS = 920;
-export const SPEAR_LEAF_GLINT_END_MS = 1320;
+export const SPEAR_SPIN_START_MS = 180;
+export const SPEAR_SPIN_END_MS = 860;
+export const SPEAR_BUTT_PLANT_IMPACT_MS = 1020;
+export const SPEAR_BUTT_DUST_END_MS = 1420;
+export const SPEAR_LEAF_GLINT_START_MS = 1260;
+export const SPEAR_LEAF_GLINT_END_MS = 1660;
 
 export interface SpearFlourishFxInput {
   readonly elapsedMs: number;
@@ -70,6 +72,9 @@ export interface SpearFlourishFxInput {
   readonly floorY: number;
   readonly tipX: number;
   readonly tipY: number;
+  readonly spinCenterX?: number | undefined;
+  readonly spinCenterY?: number | undefined;
+  readonly shaftAngleRad?: number | undefined;
   readonly facing: FacingDirection;
   readonly glintHex?: string | undefined;
 }
@@ -494,6 +499,68 @@ export function renderSpearFlourishFx(
 
   const oxPx = toPx(offsetX);
   const oyPx = toPx(offsetY);
+  const floorPxY = toPx(input.floorY) + oyPx;
+  if (
+    elapsed >= SPEAR_SPIN_START_MS &&
+    elapsed <= SPEAR_SPIN_END_MS &&
+    input.spinCenterX !== undefined &&
+    input.spinCenterY !== undefined &&
+    input.shaftAngleRad !== undefined
+  ) {
+    const u = clamp01((elapsed - SPEAR_SPIN_START_MS) / (SPEAR_SPIN_END_MS - SPEAR_SPIN_START_MS));
+    const env = Math.sin(u * Math.PI);
+    if (env > 0.08) {
+      const cx = toPx(input.spinCenterX) + oxPx;
+      const cy = toPx(input.spinCenterY) + oyPx;
+      const baseAng = input.shaftAngleRad;
+      const inkCol = hexToAbgr(INK_CONTOUR_HEX);
+      const leadCol = hexToAbgr('#f8fafc');
+      const midCol = hexToAbgr('#7dd3fc');
+      const tailCol = hexToAbgr('#38bdf8');
+      const buttLeadCol = hexToAbgr('#e2e8f0');
+      const buttTailCol = hexToAbgr('#94a3b8');
+      const tipR = toSize(32.5);
+      const buttR = toSize(34.0);
+      for (let i = 0; i < 34; i += 1) {
+        const frac = i / 33;
+        const aTip = baseAng + frac * 1.18;
+        const aButt = baseAng + Math.PI + frac * 0.88;
+        const alpha = env * Math.pow(1 - frac, 0.85) * 0.96;
+        const cosT = Math.cos(aTip) * input.facing;
+        const sinT = Math.sin(aTip);
+        const tx = cx + cosT * tipR;
+        const ty = cy + sinT * tipR;
+        if (snapPx(ty) <= floorPxY) {
+          if (frac < 0.36) {
+            const oxInk = tx + cosT * 1.5;
+            const oyInk = ty + sinT * 1.5;
+            if (snapPx(oyInk) <= floorPxY) compositor.putPixel(oxInk, oyInk, inkCol);
+          }
+          const tCol = frac < 0.28 ? leadCol : frac < 0.66 ? midCol : tailCol;
+          compositor.ditherPixel(tx, ty, tCol, alpha);
+          const innerY = ty - sinT;
+          if (snapPx(innerY) <= floorPxY) {
+            compositor.ditherPixel(tx - cosT, innerY, frac < 0.45 ? midCol : tailCol, alpha * 0.78);
+          }
+          if (frac < 0.42 && snapPx(ty - sinT * 2) <= floorPxY) {
+            compositor.ditherPixel(tx - cosT * 2, ty - sinT * 2, tailCol, alpha * 0.5);
+          }
+        }
+        const cosB = Math.cos(aButt) * input.facing;
+        const sinB = Math.sin(aButt);
+        const bx = cx + cosB * buttR;
+        const by = cy + sinB * buttR;
+        if (snapPx(by) <= floorPxY) {
+          compositor.ditherPixel(bx, by, frac < 0.4 ? buttLeadCol : buttTailCol, alpha * 0.74);
+          if (frac < 0.45 && snapPx(by - sinB) <= floorPxY) {
+            compositor.ditherPixel(bx - cosB, by - sinB, buttTailCol, alpha * 0.46);
+          }
+        }
+      }
+      compositor.drawQuantizedGlow(cx, cy, toSize(10), '#dce6f5', 0.24 * env, 2);
+    }
+  }
+
   const dust = sampleSpearButtPlantDust(input);
   if (dust.length > 0) {
     const u = clamp01(

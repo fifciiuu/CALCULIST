@@ -197,9 +197,10 @@ export function renderAttackerFlourishFx(
 
   if (weaponId === 'spear') {
     const hand = fighter.frame.sockets.hand_main;
+    const gripShift = fighter.frame.weaponGripShiftPx ?? 0;
     const axis = computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing);
-    const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
-    const butt = getSpearButtWorld(hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState);
+    const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState, gripShift);
+    const butt = getSpearButtWorld(hand.x, hand.y, axis.angleRad, fighter.facing, fighter.perspectiveState, gripShift);
     renderSpearFlourishFx(
       compositor,
       {
@@ -209,6 +210,9 @@ export function renderAttackerFlourishFx(
         floorY: FLOOR_Y,
         tipX: tip.x,
         tipY: tip.y,
+        spinCenterX: hand.x,
+        spinCenterY: hand.y,
+        shaftAngleRad: axis.angleRad,
         facing: fighter.facing,
         glintHex: '#f2c14e',
       },

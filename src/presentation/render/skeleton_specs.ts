@@ -50,7 +50,7 @@ export const ARCHETYPE_SPECS: Readonly<Record<SkeletonArchetypeId, ArchetypeProp
     hurtboxHeightPx: 41,
     clothSegments: 4,
     clothSegmentLenPx: 4.2,
-    clamps: STANDARD_ARM_CLAMPS,
+    clamps: { ...STANDARD_ARM_CLAMPS, torsoLean: { minRad: -0.38, maxRad: 0.48 } },
     palette: {
       primaryArmor: { lit: '#99a6bd', mid: '#636e85', dark: '#3d4457', deep: '#232634' },
       secondaryCloth: { lit: '#d93b48', mid: '#99222f', dark: '#5e131d', deep: '#360910' },

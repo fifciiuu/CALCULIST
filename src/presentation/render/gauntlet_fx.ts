@@ -171,6 +171,7 @@ export function renderGauntletUppercutArc(
   const oy = toPx(input.originY) + toPx(input.offsetY ?? 0);
   const f = input.facing;
   const radiusX = Math.max(18, input.radiusPx) * RENDER_SCALE;
+  const arcCx = ox - radiusX * 0.72 * f;
   const overdrive = resolveSlashPalette(input.heroVfx ?? DEFAULT_HERO_VFX_PROFILE, 'hero_overdrive');
   const coreCol = hexToAbgr(overdrive.coreHex);
   const midCol = hexToAbgr(overdrive.midHex);
@@ -199,7 +200,7 @@ export function renderGauntletUppercutArc(
     if (thickness >= 2 && fade > 0.3) {
       const outY = oy + sinA * (radiusX + 1);
       if (snapPx(outY) <= maxFloorY) {
-        compositor.putPixel(ox + cosA * (radiusX + 1) * f, outY, inkCol);
+        compositor.putPixel(arcCx + cosA * (radiusX + 1) * f, outY, inkCol);
       }
     }
 
@@ -209,18 +210,18 @@ export function renderGauntletUppercutArc(
       if (snapPx(wy) > maxFloorY) continue;
       const col = b <= 1 ? coreCol : b <= thickness * 0.42 ? midCol : b <= thickness * 0.74 ? rimCol : trailCol;
       const alpha = b <= 1 ? Math.min(1, fade * 1.28) : Math.min(1, fade * (1.08 - (b / Math.max(1, thickness)) * 0.32));
-      compositor.ditherPixel(ox + cosA * r * f, wy, col, alpha);
+      compositor.ditherPixel(arcCx + cosA * r * f, wy, col, alpha);
     }
   }
 
   for (let s = -1; s <= 1; s += 1) {
-    const sx = ox + s * toSize(4);
+    const sx = ox - toSize(4) * f + s * toSize(4);
     const sy0 = Math.min(maxFloorY, oy + toPx(6 - p * 8));
     const sy1 = sy0 - (12 + (s === 0 ? 5 : 0)) * RENDER_SCALE * fade;
     compositor.drawLineAlpha(sx, sy0, sx, sy1, s === 0 ? coreCol : rimCol, fade);
   }
 
-  compositor.drawQuantizedGlow(ox + toPx(2) * f, oy - radiusX * 0.55, toSize(16), overdrive.glowHex, 0.62 * fade, 3);
+  compositor.drawQuantizedGlow(ox - toPx(3) * f, oy - radiusX * 0.45, toSize(16), overdrive.glowHex, 0.62 * fade, 3);
 }
 
 export function sampleGauntletChestSlamSparks(

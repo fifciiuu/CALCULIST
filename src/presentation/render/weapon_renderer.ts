@@ -393,7 +393,7 @@ export function renderMeleeWeapon(
     if (options.weaponId === 'greatsword') {
       rasterizeGreatswordState(axis.angleRad, state, axis.gripLenPx, 1.0);
     } else {
-      rasterizeSpearState(axis.angleRad, state, 1.0);
+      rasterizeSpearState(axis.angleRad, state, 1.0, options.frame?.weaponGripShiftPx ?? 0);
     }
     const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
     const clipY =

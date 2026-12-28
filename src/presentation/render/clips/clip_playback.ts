@@ -136,9 +136,17 @@ export function applySampledClipToRig(
     weaponId === 'spear' && !isNeutralPhase
       ? Math.max(-0.36, Math.min(0.06, aimElevationRad))
       : 0;
+  const isTallBossUppercut =
+    weaponId === 'gauntlets' &&
+    !isNeutralPhase &&
+    sample.weaponAngleRad < -0.5 &&
+    aimElevationRad < 0.08 &&
+    Math.abs(aimElevationRad) > 1e-4;
   const gauntletAimRad =
     weaponId === 'gauntlets' && !isNeutralPhase
-      ? Math.max(-0.34, Math.min(0.08, aimElevationRad))
+      ? isTallBossUppercut
+        ? Math.max(-0.26, Math.min(-0.2, aimElevationRad - 0.16))
+        : Math.max(-0.34, Math.min(0.08, aimElevationRad))
       : 0;
   const wandAimRad =
     weaponId === 'wand' && !isNeutralPhase
@@ -212,6 +220,7 @@ export function applySampledClipToRig(
                     : weaponId === 'astral_orb'
                       ? sample.weaponAngleRad + orbAimRad
                       : sample.weaponAngleRad) + overshootRad;
+  const spearGripShift = weaponId === 'spear' ? sample.gripMainDist : 0;
   const bladeLengthPx =
     weaponId === 'sword'
       ? 25.5
@@ -231,13 +240,13 @@ export function applySampledClipToRig(
                     ? 11
                     : weaponId === 'astral_orb'
                       ? 10
-                      : getWeaponById(weaponId).reachPx;
+                      : Math.max(24, getWeaponById(weaponId).reachPx - spearGripShift);
 
   const hasIndependentOffHand = sample.offHandLocalX !== null && sample.offHandLocalY !== null;
   const grip = solveWeaponGripHands({
     weaponPivot,
     weaponAngleRad: targetBladeAngle,
-    gripMainDist: sample.gripMainDist,
+    gripMainDist: weaponId === 'spear' ? 0 : sample.gripMainDist,
     gripOffDist: hasIndependentOffHand ? null : sample.gripOffDist,
     handSlide: sample.handSlide,
     facing,
@@ -310,6 +319,7 @@ export function applySampledClipToRig(
 
   rig.setIKOverride({
     weaponId,
+    gripShiftPx: spearGripShift,
     handMain: {
       worldX: grip.mainTargetWorld.x,
       worldY: grip.mainTargetWorld.y,

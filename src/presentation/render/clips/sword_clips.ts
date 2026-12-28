@@ -66,14 +66,19 @@ export const SWORD_NORMAL_CLIP: WeaponAnimClip = {
   keyframes: [
     vomTagGuardKf(0, 'dashCarry'),
     swordPoseKf({
-      tMs: 260, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.5,
-      torsoLeanRad: 0.22, headNodRad: 0.04, px: 7.8, py: -23.4, angleRad: -2.42,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.3,
+      tMs: 260, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.1,
+      torsoLeanRad: 0.36, headNodRad: 0.07, px: 9.6, py: -21.8, angleRad: -2.42,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.6,
     }),
     swordPoseKf({
-      tMs: 447, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 2.7,
-      torsoLeanRad: 0.25, headNodRad: 0.05, px: 8.0, py: -23.2, angleRad: -2.38,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.0,
+      tMs: 365, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.6, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.43, headNodRad: 0.09, px: 10.3, py: -21.1, angleRad: -2.4,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.2,
+    }),
+    swordPoseKf({
+      tMs: 447, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.9, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.42, headNodRad: 0.08, px: 10.2, py: -21.3, angleRad: -2.38,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.2,
     }),
     swordKf({
       tMs: 480, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.2,
@@ -165,14 +170,19 @@ export const SWORD_CRIT_CLIP: WeaponAnimClip = {
   keyframes: [
     vomTagGuardKf(0, 'dashCarry'),
     swordPoseKf({
-      tMs: 240, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.5,
-      torsoLeanRad: 0.22, headNodRad: 0.04, px: 7.8, py: -23.4, angleRad: -2.42,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.3,
+      tMs: 240, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.1,
+      torsoLeanRad: 0.36, headNodRad: 0.07, px: 9.6, py: -21.8, angleRad: -2.42,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.6,
     }),
     swordPoseKf({
-      tMs: 444, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 2.7,
-      torsoLeanRad: 0.25, headNodRad: 0.05, px: 8.0, py: -23.2, angleRad: -2.38,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.0,
+      tMs: 356, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.6, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.43, headNodRad: 0.09, px: 10.3, py: -21.1, angleRad: -2.4,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.2,
+    }),
+    swordPoseKf({
+      tMs: 444, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.9, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.42, headNodRad: 0.08, px: 10.2, py: -21.3, angleRad: -2.38,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.2,
     }),
     swordKf({
       tMs: 480, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.2,
@@ -355,14 +365,19 @@ export const SWORD_GRAZE_CLIP: WeaponAnimClip = {
   keyframes: [
     vomTagGuardKf(0, 'dashCarry'),
     swordPoseKf({
-      tMs: 210, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.6,
-      torsoLeanRad: 0.24, headNodRad: 0.06, px: 7.8, py: -23.4, angleRad: -2.42,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.4,
+      tMs: 210, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.2,
+      torsoLeanRad: 0.35, headNodRad: 0.08, px: 9.5, py: -21.8, angleRad: -2.42,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.6,
     }),
     swordPoseKf({
-      tMs: 363, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.6, pelvisDropPx: 2.9,
-      torsoLeanRad: 0.26, headNodRad: 0.07, px: 8.0, py: -23.2, angleRad: -2.38,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.8,
+      tMs: 296, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.5, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.41, headNodRad: 0.09, px: 10.1, py: -21.2, angleRad: -2.4,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.0,
+    }),
+    swordPoseKf({
+      tMs: 363, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.7, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.4, headNodRad: 0.09, px: 10.0, py: -21.3, angleRad: -2.38,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.0,
     }),
     swordPoseKf({
       tMs: 390, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.8, pelvisDropPx: 2.7,
@@ -418,14 +433,19 @@ export const SWORD_WHIFF_CLIP: WeaponAnimClip = {
   keyframes: [
     vomTagGuardKf(0, 'dashCarry'),
     swordPoseKf({
-      tMs: 200, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.6,
-      torsoLeanRad: 0.22, headNodRad: 0.05, px: 7.8, py: -23.4, angleRad: -2.42,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.3,
+      tMs: 200, phase: 'dashCarry', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 3.2,
+      torsoLeanRad: 0.35, headNodRad: 0.07, px: 9.5, py: -21.8, angleRad: -2.42,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.6,
     }),
     swordPoseKf({
-      tMs: 336, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 2.8,
-      torsoLeanRad: 0.25, headNodRad: 0.05, px: 8.0, py: -23.2, angleRad: -2.38,
-      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -1.9,
+      tMs: 278, phase: 'dashCarry', easing: 'easeOutQuad', rootOffsetX: 1.6, pelvisDropPx: 3.5,
+      torsoLeanRad: 0.41, headNodRad: 0.09, px: 10.1, py: -21.2, angleRad: -2.4,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.1,
+    }),
+    swordPoseKf({
+      tMs: 336, phase: 'dashCarry', easing: 'linear', rootOffsetX: 1.9, pelvisDropPx: 3.4,
+      torsoLeanRad: 0.4, headNodRad: 0.08, px: 10.0, py: -21.3, angleRad: -2.38,
+      gripOffDist: GRIP_OFF_VOM_TAG, fullExt: true, cloth: -2.1,
     }),
     swordKf({
       tMs: 360, phase: 'anticipation', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.3,

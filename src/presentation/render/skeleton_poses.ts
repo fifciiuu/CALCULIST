@@ -600,6 +600,7 @@ export function solveSkeletonFrame(
     backLegLocal,
     backClothLocal,
     frontStoleLocal,
+    weaponGripShiftPx: ikOverride?.gripShiftPx ?? 0,
     sockets,
   };
 }
