@@ -283,7 +283,7 @@ export function applyWeaponActionClipPlayback(
   const activeWhipLagMs = Math.max(0, elapsedMs - laggedMs);
   const laggedSample = activeWhipLagMs > 0.01 ? sampleAnimClip(clip, laggedMs) : baseSample;
   const rawLagDelta = laggedSample.weaponAngleRad - baseSample.weaponAngleRad;
-  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : weaponId === 'axe' ? 0.24 : Math.PI;
+  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : weaponId === 'axe' ? 0.24 : weaponId === 'greatsword' ? 0.28 : Math.PI;
   const clampedLagDelta =
     rawLagDelta < -maxSafeLagRad ? -maxSafeLagRad : rawLagDelta > maxSafeLagRad ? maxSafeLagRad : rawLagDelta;
   const finalSample =

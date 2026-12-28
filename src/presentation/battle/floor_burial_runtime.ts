@@ -159,9 +159,25 @@ export function stepFloorBurialAndPinned(
   }
 
   if (allowSampleBurial && !tracker.active && !tracker.burialCompletedInWindow) {
-    const entryX = computeHeldWeaponBurialEntryX(attackerRig, weaponId);
-    const dwell = clip?.verdictKey === 'victory_flourish' ? 1100 : 560;
-    beginFloorBurialRuntime(tracker, weaponId, entryX, floorY, dwell, pools, rng);
+    const isFlourish = clip?.verdictKey === 'victory_flourish';
+    const pinCue = isFlourish ? clip?.weaponCues?.find((c) => c.pinnedWorldWeapon != null) : undefined;
+    const releaseCue = pinCue
+      ? clip?.weaponCues?.find((c) => c.tMs > pinCue.tMs && c.pinnedWorldWeapon === null)
+      : undefined;
+    const p = pinCue?.pinnedWorldWeapon;
+    const entryX =
+      p && Math.abs(Math.cos(p.angleRad)) < 0.25
+        ? p.isActorRelative
+          ? attackerHomeX + p.worldX * facing
+          : p.worldX
+        : computeHeldWeaponBurialEntryX(attackerRig, weaponId);
+    const dwell = isFlourish
+      ? releaseCue
+        ? Math.max(500, releaseCue.tMs - elapsedMs)
+        : 1100
+      : 560;
+    const pryMs = isFlourish ? 120 : 90;
+    beginFloorBurialRuntime(tracker, weaponId, entryX, floorY, dwell, pools, rng, 'ashlar_stone', 320, pryMs);
   }
 
   if (tracker.active && tracker.params) {

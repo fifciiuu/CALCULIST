@@ -80,7 +80,7 @@ export function renderAttackerFlourishFx(
     const s = fighter.frame.sockets;
     const pinned = snapshot.pinnedWorldWeapon;
     const bladeAnchorX = pinned ? pinned.worldX : s.hand_main.x;
-    const bladeAnchorY = pinned ? pinned.worldY + 12 : s.hand_main.y - 6;
+    const bladeAnchorY = pinned ? pinned.worldY : s.hand_main.y - 6;
     renderGreatswordFlourishFx(
       compositor,
       {
@@ -90,6 +90,7 @@ export function renderAttackerFlourishFx(
         handsCenterY: (s.hand_main.y + s.hand_off.y) * 0.5,
         bladeAnchorX,
         bladeAnchorY,
+        bladePinned: pinned !== null && pinned !== undefined,
         facing: fighter.facing,
         glintHex: '#f2c14e',
       },

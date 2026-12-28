@@ -490,8 +490,17 @@ export function solveSkeletonFrame(
   const frontHipX = pelvisLocalX - spec.stanceSpreadPx * (0.56 - collapse * 0.24);
   const backHipX = pelvisLocalX + spec.stanceSpreadPx * (0.46 - collapse * 0.28);
   const legHipY = Math.min(GROUNDED_ANKLE_LOCAL_Y - 1.2, pelvisLocalY + 0.8);
+  const kneeDrop = spec.isFloating ? 0 : clampScalar(legOverride?.singleKneeDrop ?? 0, 0, 1);
   const proneU = collapse >= 0.45 ? 1 : collapse <= 0.12 ? 0 : (collapse - 0.12) / 0.33;
-  const proneBlend = proneU * proneU * (3 - 2 * proneU);
+  const proneBlend = proneU * proneU * (3 - 2 * proneU) * (1 - kneeDrop);
+  const rearBendScale =
+    phaseLegTargets && !phaseLegTargets.bypassed
+      ? 1
+      : 0.22 + collapse * 0.45 + (1 - (0.22 + collapse * 0.45)) * kneeDrop;
+  const leadBendScale =
+    phaseLegTargets && !phaseLegTargets.bypassed
+      ? 1
+      : 0.85 * (1 - collapse * 0.55) + (1 - 0.85 * (1 - collapse * 0.55)) * kneeDrop;
 
   const frontLegLocal =
     proneBlend >= 1
@@ -504,7 +513,7 @@ export function solveSkeletonFrame(
             targetAnkleY: rearAnkleY,
             thighLen: spec.thighLengthPx,
             shinLen: spec.shinLengthPx,
-            kneeBendScale: phaseLegTargets && !phaseLegTargets.bypassed ? 1 : 0.22 + collapse * 0.45,
+            kneeBendScale: rearBendScale,
           }).chain;
           return proneBlend <= 0
             ? ik
@@ -521,7 +530,7 @@ export function solveSkeletonFrame(
             targetAnkleY: leadAnkleY,
             thighLen: spec.thighLengthPx,
             shinLen: spec.shinLengthPx,
-            kneeBendScale: phaseLegTargets && !phaseLegTargets.bypassed ? 1 : 0.85 * (1 - collapse * 0.55),
+            kneeBendScale: leadBendScale,
           }).chain;
           return proneBlend <= 0
             ? ik

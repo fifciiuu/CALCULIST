@@ -53,11 +53,11 @@ export const AXE_GRIT_FLICK_START_MS = 380;
 export const AXE_GRIT_FLICK_END_MS = 760;
 export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1320;
 export const AXE_SHOULDER_SETTLE_GLINT_END_MS = 1780;
-export const GREATSWORD_HAND_DUST_CLAP1_MS = 720;
-export const GREATSWORD_HAND_DUST_CLAP2_MS = 1080;
-export const GREATSWORD_HAND_DUST_SPAN_MS = 320;
-export const GREATSWORD_FLOURISH_GLINT_START_MS = 1140;
-export const GREATSWORD_FLOURISH_GLINT_END_MS = 1480;
+export const GREATSWORD_HAND_DUST_CLAP1_MS = 1440;
+export const GREATSWORD_HAND_DUST_CLAP2_MS = 2000;
+export const GREATSWORD_HAND_DUST_SPAN_MS = 380;
+export const GREATSWORD_FLOURISH_SHEEN_START_MS = 2220;
+export const GREATSWORD_FLOURISH_SHEEN_END_MS = 2520;
 export const SPEAR_BUTT_PLANT_IMPACT_MS = 620;
 export const SPEAR_BUTT_DUST_END_MS = 1020;
 export const SPEAR_LEAF_GLINT_START_MS = 920;
@@ -81,6 +81,7 @@ export interface GreatswordFlourishFxInput {
   readonly handsCenterY: number;
   readonly bladeAnchorX: number;
   readonly bladeAnchorY: number;
+  readonly bladePinned?: boolean | undefined;
   readonly facing: FacingDirection;
   readonly glintHex?: string | undefined;
 }
@@ -384,16 +385,16 @@ export function sampleGreatswordHandDustMotes(
     const u = clamp01((elapsed - start) / GREATSWORD_HAND_DUST_SPAN_MS);
     const fade = Math.max(0, 1 - u);
     if (fade <= 0.04) continue;
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const side = i % 2 === 0 ? 1 : -1;
-      const spreadX = (3 + i * 1.45) * side * (0.4 + u * 0.95);
-      const driftY = (-4 - (i % 4) * 2.1) * u + 7 * u * u;
+      const spreadX = (2.2 + (i >> 1) * 1.95) * side * (0.32 + u * 1.02);
+      const driftY = (-3.6 - (i % 4) * 1.9) * u + 8.5 * u * u;
       result.push({
         x: input.handsCenterX + spreadX,
         y: input.handsCenterY + driftY,
-        sizePx: i % 3 === 0 ? 2 : 1,
+        sizePx: i % 2 === 0 && u < 0.72 ? 2 : 1,
         colorHex: palette[(i + c) % palette.length] ?? '#e4e0d8',
-        alpha: clamp01(fade * (i % 3 === 0 ? 0.92 : 0.78)),
+        alpha: clamp01(fade * (i % 2 === 0 ? 0.96 : 0.84)),
       });
     }
   }
@@ -412,13 +413,14 @@ export function renderGreatswordFlourishFx(
 
   const oxPx = toPx(offsetX);
   const oyPx = toPx(offsetY);
+  const floorPxY = INTERNAL_FLOOR_Y + oyPx;
   const motes = sampleGreatswordHandDustMotes(input);
   for (let i = 0; i < motes.length; i += 1) {
     const m = motes[i];
     if (!m) continue;
     const abgr = hexToAbgr(m.colorHex);
     const sx = toPx(m.x) + oxPx;
-    const sy = toPx(m.y) + oyPx;
+    const sy = Math.min(floorPxY, toPx(m.y) + oyPx);
     if (m.sizePx >= 2) {
       compositor.fillRectAlpha(sx, sy, 2, 2, abgr, m.alpha);
     } else {
@@ -426,19 +428,28 @@ export function renderGreatswordFlourishFx(
     }
   }
 
-  if (elapsed >= GREATSWORD_FLOURISH_GLINT_START_MS && elapsed <= GREATSWORD_FLOURISH_GLINT_END_MS) {
-    const u =
-      (elapsed - GREATSWORD_FLOURISH_GLINT_START_MS) /
-      (GREATSWORD_FLOURISH_GLINT_END_MS - GREATSWORD_FLOURISH_GLINT_START_MS);
-    renderControlledFinisherGlint(
-      compositor,
-      input.bladeAnchorX,
-      input.bladeAnchorY,
-      u,
-      offsetX,
-      offsetY,
-      input.glintHex ?? '#f2c14e',
+  // Subtle fuller-confined steel sheen strictly on the visible upright planted blade (zero floating star)
+  if (
+    input.bladePinned === true &&
+    elapsed >= GREATSWORD_FLOURISH_SHEEN_START_MS &&
+    elapsed <= GREATSWORD_FLOURISH_SHEEN_END_MS
+  ) {
+    const u = clamp01(
+      (elapsed - GREATSWORD_FLOURISH_SHEEN_START_MS) /
+        (GREATSWORD_FLOURISH_SHEEN_END_MS - GREATSWORD_FLOURISH_SHEEN_START_MS),
     );
+    const env = Math.sin(u * Math.PI);
+    if (env > 0.1) {
+      const bx = toPx(input.bladeAnchorX) + oxPx;
+      const topY = toPx(input.bladeAnchorY + 4) + oyPx;
+      const botY = floorPxY - 5;
+      const sy = snapPx(topY + (botY - topY) * u);
+      const sheenCol = hexToAbgr('#f0f5fc');
+      if (sy >= topY && sy <= botY) {
+        compositor.drawLineAlpha(bx - 1, sy + 1, bx + 1, sy - 1, sheenCol, 0.85 * env);
+        compositor.putPixel(bx, sy, hexToAbgr('#ffffff'));
+      }
+    }
   }
 }
 

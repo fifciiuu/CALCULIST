@@ -231,7 +231,7 @@ export class BattleChoreographer {
     const res = applyVictoryFlourishPlayback(this.attackerRig, this.attackerWeapon, 0, get12FpsFrameIndex(this.clock.getSimTimeMs()), 75, this.clipRegistry);
     this.victoryFlourishDurationMs = res.durationMs;
     this.attackerPerspective = res.perspectiveState; this.attackerSwingAngleRad = res.weaponAngleRad; this.clipTrailActive = res.trailActive; this.clipAllowFloorBurial = res.sample?.allowFloorBurial === true;
-    if (this.attackerWeapon !== 'axe') spawnGroundDustFx(this.pools, this.rng, this.attackerHomeX, FLOOR_Y, 5, '#c6d4e1');
+    if (this.attackerWeapon !== 'axe' && this.attackerWeapon !== 'greatsword') spawnGroundDustFx(this.pools, this.rng, this.attackerHomeX, FLOOR_Y, 5, '#c6d4e1');
   }
 
   playEquipSwap(targetWeaponId: WeaponId, keepHolster = true, mode: GlowSwapMode = 'standard'): void {
@@ -239,7 +239,7 @@ export class BattleChoreographer {
     this.liveAction = null; this.victoryFlourishElapsedMs = -1; this.slashArcs.length = 0;
     this.activeGlint = null; this.equipGlint = null; this.clipTrailActive = false;
     this.camera.setIdleTarget();
-    this.attackerRig.setIKOverride(null); this.attackerRig.setRootX(this.attackerHomeX); this.attackerRig.setAirborneLiftPx(0);
+    this.attackerRig.setRootX(this.attackerHomeX); this.attackerRig.setAirborneLiftPx(0);
     const fromWeapon = this.attackerWeapon;
     this.equipSwap = createEquipSwapState(fromWeapon, targetWeaponId, keepHolster, mode);
     this.swapVisualState = null;

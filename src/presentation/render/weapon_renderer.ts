@@ -397,7 +397,7 @@ export function renderMeleeWeapon(
     }
     const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
     const clipY =
-      options.allowFloorBurial === true || options.weaponId === 'spear'
+      options.allowFloorBurial === true || options.weaponId === 'spear' || options.weaponId === 'greatsword'
         ? toPx(floorY) + oyPx
         : toPx(floorY + 2) + oyPx;
     flushWeaponBuffer(

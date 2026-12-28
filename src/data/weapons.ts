@@ -997,7 +997,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     category: 'MELEE',
     handedness: 'TWO_HAND',
     reachPx: 44,
-    grazeTipOffsetPx: 49,
+    grazeTipOffsetPx: 51,
     hasCritOutline2px: false,
     normalScript: GREATSWORD_NORMAL,
     critScript: GREATSWORD_CRIT,

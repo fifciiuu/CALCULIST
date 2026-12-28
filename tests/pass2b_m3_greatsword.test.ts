@@ -110,8 +110,8 @@ describe('Pass 2B-M3 — Greatsword Clip Registration, Pacing & Heavy Broadblade
       GREATSWORD_VICTORY_FLOURISH_CLIP,
     ]).toHaveLength(7);
 
-    expect(GREATSWORD_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(2200);
-    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('greatsword')).toBe(2300);
+    expect(GREATSWORD_VICTORY_DURATION_MS).toBeGreaterThanOrEqual(3400);
+    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getVictoryFlourishDurationMs('greatsword')).toBe(GREATSWORD_VICTORY_DURATION_MS);
 
     const def = getWeaponById('greatsword');
     expect(def.normalScript.hits).toHaveLength(1);
@@ -233,7 +233,7 @@ describe('Pass 2B-M3 — Law 1 Grip Rail, <= 0.22 rad Wrist-Lock & Floor Clearan
     const vicChoreo = new BattleChoreographer({ clock: vicClock, pools: vicPools, attackerWeapon: 'greatsword' });
     vicChoreo.setPhysicsTelemetryEnabled(true);
     vicChoreo.playVictoryFlourish();
-    stepChoreo(vicClock, vicChoreo, 2400, 12, { now: 1000 }, () => {
+    stepChoreo(vicClock, vicChoreo, GREATSWORD_VICTORY_DURATION_MS + 100, 12, { now: 1000 }, () => {
       expect(vicChoreo.getPhysicsTelemetry().violations).toHaveLength(0);
     });
 
@@ -352,7 +352,7 @@ describe('Pass 2B-M3 — allowFloorBurial Scissor Clip, Detached Pinned Blade & 
     let sawVicPryTremor = false;
     let sawVicSlitCleared = false;
 
-    stepChoreo(vicClock, vicChoreo, 2450, 10, { now: 1000 }, (snap) => {
+    stepChoreo(vicClock, vicChoreo, GREATSWORD_VICTORY_DURATION_MS + 150, 10, { now: 1000 }, (snap) => {
       if (snap.pinnedWorldWeapon) {
         sawPinnedUpright = true;
         if (snap.attacker.weaponId === null) sawFreeHandsClap = true;
@@ -374,7 +374,7 @@ describe('Pass 2B-M3 — allowFloorBurial Scissor Clip, Detached Pinned Blade & 
       if (snap.floorBurial?.active && Math.abs(snap.floorBurial.pryTremorPx) > 0.05) {
         sawVicPryTremor = true;
       }
-      if (sawPinnedUpright && !snap.floorBurial && snap.victoryFlourishElapsedMs > 1700) {
+      if (sawPinnedUpright && !snap.floorBurial && snap.victoryFlourishElapsedMs > 2970) {
         sawVicSlitCleared = true;
       }
     });

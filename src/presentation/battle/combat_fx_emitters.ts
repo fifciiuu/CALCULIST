@@ -426,7 +426,7 @@ export function spawnBacklashFeedback(
   weaponId?: WeaponId,
 ): void {
   const sockets = attackerRig.getSockets();
-  if (weaponId === 'sword' || weaponId === 'axe') {
+  if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword') {
     const hand = sockets.hand_main;
     pools.spawnCombatFx({
       priority: POOL_PRIORITY.CORE_BURST,

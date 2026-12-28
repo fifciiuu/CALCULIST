@@ -105,13 +105,13 @@ export function evaluateMeleeStancePose(
   if (weaponId === 'greatsword') {
     return clampJointPose({
       ...base,
-      pelvisDropPx: base.pelvisDropPx + (spec.isFloating ? 0 : 2.0),
-      torsoLeanRad: 0.14 + breath * 0.025,
-      headNodRad: 0.04 - breath * 0.02,
-      frontShoulderRad: 0.22 + breath * 0.03,
-      frontElbowFlexRad: 0.14 - breath * 0.02,
+      pelvisDropPx: base.pelvisDropPx + (spec.isFloating ? 0 : 2.2),
+      torsoLeanRad: 0.12 + breath * 0.02,
+      headNodRad: 0.03 - breath * 0.015,
+      frontShoulderRad: 0.18 + breath * 0.025,
+      frontElbowFlexRad: 0.18 - breath * 0.02,
       backShoulderRad: 0.2 + breath * 0.02,
-      backElbowFlexRad: 0.45 - breath * 0.03,
+      backElbowFlexRad: 0.56 - breath * 0.02,
       frontFootOffsetX: -spec.stanceSpreadPx - 2.4,
       backFootOffsetX: spec.stanceSpreadPx + 2.2,
     }, spec);

@@ -254,7 +254,7 @@ export function stepDefenderCoulombSkid(
 
 // Continuous C1-smooth 3-beat rise: (1) brace push-up & leg fold -> (2) lead-boot crouch drive -> (3) standing guard
 export function sampleThreeBeatGetUp(
-  archetype: SkeletonArchetypeId, progress: number, startCollapse: number, startPose: JointPose, endPose: JointPose,
+  archetype: SkeletonArchetypeId, progress: number, startCollapse: number, startPose: JointPose, endPose: JointPose, startSingleKneeDrop = 0,
 ): ThreeBeatGetUpSample {
   const spec = ARCHETYPE_SPECS[archetype];
   const p = clamp01(progress);
@@ -304,21 +304,28 @@ export function sampleThreeBeatGetUp(
   }
 
   let legOverride: SkeletonLegOverride | null = null;
-  if (!spec.isFloating && p > 0.28 && p < 0.88 && depth > 0.08) {
-    const plantEnv = Math.sin(clamp01((p - 0.34) / 0.54) * Math.PI);
-    const foldLift = p >= 0.28 && p <= 0.56 ? Math.sin(((p - 0.28) / 0.28) * Math.PI) * 1.3 * depth : 0;
-    legOverride = { frontBootOffsetDeltaX: 1.5 * depth * plantEnv, frontBootLiftPx: 0, rearBootOffsetDeltaX: -0.9 * depth * plantEnv, rearBootLiftPx: foldLift };
+  const kneeDrop = !spec.isFloating && startSingleKneeDrop > 0.01 ? clamp01(startSingleKneeDrop) * (1 - smoothstep01(p / 0.64)) : 0;
+  if (!spec.isFloating && ((p > 0.28 && p < 0.88 && depth > 0.08) || kneeDrop > 0.005)) {
+    const plantEnv = p > 0.28 && p < 0.88 && depth > 0.08 ? Math.sin(clamp01((p - 0.34) / 0.54) * Math.PI) : 0;
+    const foldLift = p >= 0.28 && p <= 0.56 && depth > 0.08 ? Math.sin(((p - 0.28) / 0.28) * Math.PI) * 1.3 * depth : 0;
+    legOverride = {
+      frontBootOffsetDeltaX: 1.5 * depth * plantEnv,
+      frontBootLiftPx: 0,
+      rearBootOffsetDeltaX: -0.9 * depth * plantEnv,
+      rearBootLiftPx: foldLift,
+      singleKneeDrop: kneeDrop > 0.005 ? kneeDrop : undefined,
+    };
   }
   return { beat, collapseProgress, pose, legOverride };
 }
 
 export function applyThreeBeatGetUpFrame(
-  rig: SkeletonRig, progress: number, startCollapse: number, startPose: JointPose, weaponId: WeaponId | null, idleIdx: number,
+  rig: SkeletonRig, progress: number, startCollapse: number, startPose: JointPose, weaponId: WeaponId | null, idleIdx: number, startSingleKneeDrop = 0,
 ): ThreeBeatGetUpApplyResult {
   const arch = rig.getArchetypeId();
   const endPose = resolveDefenderStandingPose(arch, weaponId, idleIdx);
   const p = clamp01(progress);
-  const sample = sampleThreeBeatGetUp(arch, p, startCollapse, startPose, endPose);
+  const sample = sampleThreeBeatGetUp(arch, p, startCollapse, startPose, endPose, startSingleKneeDrop);
   rig.setIKOverride(null);
   rig.setCollapseProgress(sample.collapseProgress);
   rig.setCustomPose(sample.pose, 0);

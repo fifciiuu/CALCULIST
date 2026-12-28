@@ -501,6 +501,12 @@ export function resolveActionDashX(
     const bossClearancePx = targetBodyHalfW >= 16 ? 1 : 2;
     return Math.max(attackerHomeX + 12, fullDashX - bossClearancePx);
   }
+  if (weaponId === 'greatsword' && (verdict === 'Normal' || verdict === 'Crit')) {
+    const halfW = targetBodyHalfW ?? 9;
+    const stepInPx = halfW >= 16 ? 12 : halfW >= 13 ? 11 : 10;
+    const maxSafeX = defenderHomeX - halfW - 22;
+    return Math.max(attackerHomeX + 12, Math.min(maxSafeX, fullDashX + stepInPx));
+  }
   return fullDashX;
 }
 

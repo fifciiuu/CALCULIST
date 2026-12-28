@@ -101,6 +101,35 @@ export function getFloorSlamPancakeTargetCollapse(arch: SkeletonArchetypeId): nu
   return 0.96;
 }
 
+function buildColossalPancakeKneelPose(idleIdx: number): JointPose {
+  const spec = ARCHETYPE_SPECS.ColossalPinnacle;
+  const base = evaluateDefenderReactionPose('ColossalPinnacle', 'death_kneel', idleIdx);
+  return clampJointPose(
+    {
+      ...base,
+      rootOffsetX: -2.0,
+      pelvisDropPx: 11.4,
+      hoverOffsetPx: 0,
+      torsoLeanRad: 0.42,
+      headNodRad: 0.36,
+      frontShoulderRad: 0.38,
+      frontElbowFlexRad: 0.64,
+      backShoulderRad: 0.58,
+      backElbowFlexRad: 0.72,
+      frontFootOffsetX: -19.2,
+      backFootOffsetX: 12.4,
+      clothSwayBias: -0.4,
+    },
+    spec,
+  );
+}
+
+function resolvePancakeDownPose(arch: SkeletonArchetypeId, lethal: boolean, idleIdx: number): JointPose {
+  if (!lethal && arch === 'ColossalPinnacle') return buildColossalPancakeKneelPose(idleIdx);
+  const poseKind = lethal ? 'death_flat' : arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
+  return evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx);
+}
+
 export function triggerDefenderBriefFloorCrush(
   crush: BriefFloorCrushTracker,
   defenderRig: SkeletonRig,
@@ -209,12 +238,11 @@ export function triggerDefenderFloorSlamPancake(
   pancake.startPose = defenderRig.getSolvedFrame().pose;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
-  const poseKind = lethal
-    ? 'death_flat'
-    : arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
-      ? 'death_kneel'
-      : 'floor_down';
-  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx), lethal ? 28 : 0);
+  const downPose = resolvePancakeDownPose(arch, lethal, idleIdx);
+  defenderRig.setCustomPose(
+    lethal ? downPose : lerpJointPoseRaw(pancake.startPose, downPose, 0.1, arch),
+    lethal ? 28 : 0,
+  );
 }
 
 export function stepDefenderFloorSlamPancake(
@@ -230,11 +258,7 @@ export function stepDefenderFloorSlamPancake(
 ): boolean {
   if (!pancake.active) return false;
   const arch = defenderRig.getArchetypeId();
-  const poseKind = pancake.lethal
-    ? 'death_flat'
-    : arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
-      ? 'death_kneel'
-      : 'floor_down';
+  const isColossalKneel = !pancake.lethal && arch === 'ColossalPinnacle';
   pancake.elapsedMs += simDtMs;
 
   if (pancake.phase === 'slam_down') {
@@ -242,13 +266,14 @@ export function stepDefenderFloorSlamPancake(
     const eased = pancake.lethal ? 1 - (1 - u) * (1 - u) : smoothstep01(u);
     defenderRig.setCollapseProgress(pancake.targetCollapse * eased);
     if (!pancake.lethal) {
-      const downPose = evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+      const downPose = resolvePancakeDownPose(arch, false, idleIdx);
       defenderRig.setCustomPose(lerpJointPoseRaw(pancake.startPose ?? downPose, downPose, eased, arch), 0);
+      if (isColossalKneel) defenderRig.setLegOverride({ singleKneeDrop: eased });
     }
     if (u >= 1) {
       if (!pancake.dustFired) {
         pancake.dustFired = true;
-        onGroundDust(defenderHomeX, arch === 'ColossalPinnacle' ? 12 : 10, '#c6d4e1');
+        onGroundDust(defenderHomeX, arch === 'ColossalPinnacle' ? 14 : 10, '#c6d4e1');
       }
       if (pancake.lethal) {
         pancake.active = false;
@@ -269,6 +294,7 @@ export function stepDefenderFloorSlamPancake(
 
   if (pancake.phase === 'grounded_pancake') {
     defenderRig.setCollapseProgress(pancake.targetCollapse);
+    if (isColossalKneel) defenderRig.setLegOverride({ singleKneeDrop: 1 });
     if (heroReturnedHome) {
       pancake.postReturnWaitMs += simDtMs;
       if (pancake.postReturnWaitMs >= POST_RETURN_STANDUP_DELAY_MS) {
@@ -283,15 +309,23 @@ export function stepDefenderFloorSlamPancake(
 
   const totalRiseMs =
     arch === 'ColossalPinnacle'
-      ? 340
+      ? 360
       : arch === 'HeavyBrute'
         ? 370
         : GREATSWORD_PANCAKE_RISE_TOTAL_MS;
   const p = Math.min(1, pancake.elapsedMs / totalRiseMs);
   pancake.phase =
     p < 0.42 && arch !== 'ColossalPinnacle' && arch !== 'HeavyBrute' ? 'kneel_rise' : 'stand_up';
-  const fromPose = pancake.startPose ?? evaluateDefenderReactionPose(arch, poseKind, idleIdx);
-  const res = applyThreeBeatGetUpFrame(defenderRig, p, pancake.targetCollapse, fromPose, defenderWeapon, idleIdx);
+  const fromPose = pancake.startPose ?? resolvePancakeDownPose(arch, false, idleIdx);
+  const res = applyThreeBeatGetUpFrame(
+    defenderRig,
+    p,
+    pancake.targetCollapse,
+    fromPose,
+    defenderWeapon,
+    idleIdx,
+    isColossalKneel ? 1 : 0,
+  );
   if (!pancake.riseDustFired && p >= 0.4 && !ARCHETYPE_SPECS[arch].isFloating) {
     pancake.riseDustFired = true;
     onGroundDust(defenderHomeX, 3, '#9b93a8');

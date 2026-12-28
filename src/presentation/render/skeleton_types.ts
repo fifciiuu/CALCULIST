@@ -220,6 +220,7 @@ export interface SkeletonLegOverride {
   readonly frontBootLiftPx?: number | undefined;
   readonly rearBootOffsetDeltaX?: number | undefined;
   readonly frontBootOffsetDeltaX?: number | undefined;
+  readonly singleKneeDrop?: number | undefined;
 }
 
 export interface SolvedSkeletonFrame {
