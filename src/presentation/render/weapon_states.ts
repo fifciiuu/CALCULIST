@@ -57,7 +57,8 @@ const REAR_STEEL_MID = hexToAbgr('#464f63');
 const REAR_STEEL_DARK = hexToAbgr('#282e3d');
 const IRON_GUARD = hexToAbgr('#3b4152');
 const IRON_DARK = hexToAbgr('#222633');
-const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
+const BOLSTER_DARK = hexToAbgr('#2b2638');
+const BOLSTER_LIT = hexToAbgr('#3f3a4f');
 const BRONZE_RIVET = hexToAbgr('#b8894c');
 export const HAFT_DARK_HEX = '#3d2f26';
 export const HAFT_LIT_HEX = '#6e5847';
@@ -292,6 +293,7 @@ export function computePolearmShaftAxis(
   };
 }
 
+// Sleek dual-quillon crossguard relying on flushWeaponBuffer's native 1px #08070d contour (zero double-thick black slab)
 function plotSwordDualQuillonGuard(
   c: number,
   s: number,
@@ -300,24 +302,22 @@ function plotSwordDualQuillonGuard(
   rake: number,
   isBackBias: boolean | null,
 ): void {
-  for (let v = -halfSpan - 0.85; v <= halfSpan + 0.85; v += 0.4) {
+  for (let v = -halfSpan; v <= halfSpan; v += 0.35) {
     const absV = Math.abs(v);
-    const shift = Math.max(0, absV - 1.4) * rake;
-    plotRotRect(c, s, 1.5 + shift, 4.5 + shift, v - 0.45, v + 0.45, INK_ABGR, scale, false);
-  }
-  for (let v = -halfSpan; v <= halfSpan; v += 0.4) {
-    const absV = Math.abs(v);
-    const shift = Math.max(0, absV - 1.4) * rake;
-    plotRotRect(c, s, 2.2 + shift, 3.9 + shift, v - 0.38, v + 0.38, IRON_GUARD, scale);
-    if (absV >= 1.5 && absV <= halfSpan - 0.2) {
+    const shift = Math.max(0, absV - 1.3) * rake;
+    const halfThick = absV > halfSpan - 0.9 ? 0.55 : 0.72;
+    const baseCol = absV < 1.3 ? BOLSTER_LIT : IRON_GUARD;
+    plotRotRect(c, s, 2.85 - halfThick + shift, 2.85 + halfThick + shift, v - 0.3, v + 0.3, baseCol, scale);
+    if (absV >= 1.3 && absV <= halfSpan - 0.25) {
       const litSide = isBackBias === null || (isBackBias ? v > 0 : v < 0);
-      plotRotRect(c, s, 2.5 + shift, 3.6 + shift, v - 0.28, v + 0.28, STEEL_MID, scale);
-      if (litSide && absV >= 1.9 && absV <= halfSpan - 0.3) {
-        plotRotRect(c, s, 2.6 + shift, 3.5 + shift, v - 0.24, v + 0.24, STEEL_LIT, scale);
+      plotRotRect(c, s, 2.4 + shift, 3.3 + shift, v - 0.22, v + 0.22, STEEL_MID, scale);
+      if (litSide && absV >= 1.8 && absV <= halfSpan - 0.35) {
+        plotRotRect(c, s, 2.5 + shift, 3.25 + shift, v - 0.18, v + 0.18, STEEL_LIT, scale);
       }
     }
   }
-  plotRotRect(c, s, 2.5, 3.5, -1.0, 1.0, STEEL_MID, scale);
+  plotRotRect(c, s, 2.15, 3.55, -1.0, 1.0, BOLSTER_LIT, scale);
+  plotRotRect(c, s, 2.45, 3.3, -0.75, 0.75, STEEL_MID, scale);
 }
 
 export function rasterizeSwordState(
@@ -344,12 +344,13 @@ export function rasterizeSwordState(
     plotRotRect(c, s, -8.6, 0.0, -0.85, 0.85, HAFT_DARK, scale, false);
     plotRotRect(c, s, -8.2, -0.3, -0.85, -0.15, HAFT_LIT, scale, false);
     plotRotRect(c, s, -4.5, -3.9, -0.95, 0.95, IRON_GUARD, scale, false);
-    plotRotRect(c, s, 0.5, 1.8, -1.1, 1.1, INK_ABGR, scale, false);
+    plotRotRect(c, s, 0.65, 2.1, -0.95, 0.95, BOLSTER_DARK, scale, false);
+    plotRotRect(c, s, 0.85, 1.95, -0.85, -0.1, BOLSTER_LIT, scale, false);
     plotSwordDualQuillonGuard(c, s, scale, 4.8, 0.14, isBack);
 
-    plotRotRect(c, s, 4.3, bladeEnd, -1.35, 1.35, STEEL_DARK, scale);
-    plotRotRect(c, s, 4.3, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale);
-    plotRotRect(c, s, 4.8, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale);
+    plotRotRect(c, s, 3.55, bladeEnd, -1.35, 1.35, STEEL_DARK, scale);
+    plotRotRect(c, s, 3.55, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale);
+    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale);
     plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale);
     plotRotRect(c, s, tipEnd - 1.3, tipEnd, -0.4, 0.4, STEEL_LIT, scale);
     return;
@@ -361,11 +362,12 @@ export function rasterizeSwordState(
   plotRotRect(c, s, -8.6, 0.0, -0.9, 0.9, HAFT_DARK, scale, false);
   plotRotRect(c, s, -8.2, -0.3, -0.9, -0.18, HAFT_LIT, scale, false);
   plotRotRect(c, s, -4.5, -3.9, -1.0, 1.0, IRON_GUARD, scale, false);
-  plotRotRect(c, s, 0.5, 1.8, -1.2, 1.2, INK_ABGR, scale, false);
+  plotRotRect(c, s, 0.65, 2.1, -1.05, 1.05, BOLSTER_DARK, scale, false);
+  plotRotRect(c, s, 0.85, 1.95, -0.9, -0.1, BOLSTER_LIT, scale, false);
   plotSwordDualQuillonGuard(c, s, scale, 5.6, 0.14, null);
-  plotRotRect(c, s, 4.4, 21.5, -1.55, 1.55, STEEL_DARK, scale);
-  plotRotRect(c, s, 4.4, 21.5, -1.55, 0.05, STEEL_MID, scale);
-  plotRotRect(c, s, 4.8, 21.0, -1.55, -0.7, STEEL_LIT, scale);
+  plotRotRect(c, s, 3.55, 21.5, -1.55, 1.55, STEEL_DARK, scale);
+  plotRotRect(c, s, 3.55, 21.5, -1.55, 0.05, STEEL_MID, scale);
+  plotRotRect(c, s, 4.4, 21.0, -1.55, -0.7, STEEL_LIT, scale);
   plotRotRect(c, s, 5.6, 17.0, -0.25, 0.35, STEEL_DEEP, scale, false);
   plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale);
   plotRotRect(c, s, 24.0, 25.5, -0.4, 0.4, STEEL_LIT, scale);

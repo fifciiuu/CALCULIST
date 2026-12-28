@@ -17,6 +17,7 @@ import {
   flushScratchLayer,
   plotScratchPx,
   resetScratch,
+  withCompositorAlphaRegion,
 } from './skeleton_draw_ops.ts';
 import type {
   SkeletonRenderOptions,
@@ -262,9 +263,26 @@ export function renderSkeletonBackCape(
   options: SkeletonRenderOptions,
 ): void {
   const compiled = buildCompiledRamps(frame, options);
-  resetScratch();
-  rasterizeBackCape(frame);
-  flushScratchLayer(compositor, frame, compiled, true);
+  const alpha = options.renderAlpha ?? 1;
+  const paint = (): void => {
+    resetScratch();
+    rasterizeBackCape(frame);
+    flushScratchLayer(compositor, frame, compiled, true);
+  };
+  if (compiled.ghostAbgr === 0 && alpha < 0.996) {
+    withCompositorAlphaRegion(
+      compositor,
+      toPx(frame.rootX) + compiled.offsetPxX - compositor.bufferOriginX,
+      toPx(frame.floorY) + compiled.offsetPxY - compositor.bufferOriginY,
+      118,
+      185,
+      32,
+      alpha,
+      paint,
+    );
+    return;
+  }
+  paint();
 }
 
 export function renderSkeletonFrontArm(
@@ -338,6 +356,7 @@ export function renderSolvedSkeleton(
   const pal = spec.palette;
   const compiled = buildCompiledRamps(frame, options);
   const isGhost = compiled.ghostAbgr !== 0;
+  const renderAlpha = isGhost ? 1 : (options.renderAlpha ?? 1);
 
   if (!options.skipContactShadow && !isGhost) {
     renderSkeletonContactShadow(compositor, frame, {
@@ -347,52 +366,69 @@ export function renderSolvedSkeleton(
     });
   }
 
-  resetScratch();
-  rasterizeArm(frame, frame.backArmLocal, true);
-  flushScratchLayer(compositor, frame, compiled, false);
-  options.callbacks?.onLayerDrawn?.('backArm');
-
-  options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
-  options.callbacks?.onLayerDrawn?.('backWeapon');
-
-  resetScratch();
-  rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true);
-  flushScratchLayer(compositor, frame, compiled, true);
-  options.callbacks?.onLayerDrawn?.('torso');
-
-  resetScratch();
-  rasterizeHeadGroup(frame, compiled);
-  flushScratchLayer(compositor, frame, compiled, true);
-  options.callbacks?.onLayerDrawn?.('head');
-
-  const hasInlineWeapon = options.callbacks?.onDrawMainWeapon !== undefined;
-  if (hasInlineWeapon) {
-    options.callbacks?.onDrawMainWeapon?.(compositor, frame.sockets);
-  }
-
-  if (options.skipFrontArm !== true) {
+  const paintBodyLayers = (): void => {
     resetScratch();
-    rasterizeArm(frame, frame.frontArmLocal, false);
+    rasterizeArm(frame, frame.backArmLocal, true);
+    flushScratchLayer(compositor, frame, compiled, false);
+    options.callbacks?.onLayerDrawn?.('backArm');
+
+    options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
+    options.callbacks?.onLayerDrawn?.('backWeapon');
+
+    resetScratch();
+    rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true);
     flushScratchLayer(compositor, frame, compiled, true);
-    if (options.showKnuckleWrap === true) {
-      const fallbackAngle =
-        frame.facing === 1 ? frame.sockets.hand_main.angleRad : Math.PI - frame.sockets.hand_main.angleRad;
-      renderGauntletKnuckleWrap(compositor, frame, options.knuckleWrapAngleRad ?? fallbackAngle, options);
+    options.callbacks?.onLayerDrawn?.('torso');
+
+    resetScratch();
+    rasterizeHeadGroup(frame, compiled);
+    flushScratchLayer(compositor, frame, compiled, true);
+    options.callbacks?.onLayerDrawn?.('head');
+
+    const hasInlineWeapon = options.callbacks?.onDrawMainWeapon !== undefined;
+    if (hasInlineWeapon) {
+      options.callbacks?.onDrawMainWeapon?.(compositor, frame.sockets);
     }
+
+    if (options.skipFrontArm !== true) {
+      resetScratch();
+      rasterizeArm(frame, frame.frontArmLocal, false);
+      flushScratchLayer(compositor, frame, compiled, true);
+      if (options.showKnuckleWrap === true) {
+        const fallbackAngle =
+          frame.facing === 1 ? frame.sockets.hand_main.angleRad : Math.PI - frame.sockets.hand_main.angleRad;
+        renderGauntletKnuckleWrap(compositor, frame, options.knuckleWrapAngleRad ?? fallbackAngle, options);
+      }
+    }
+    options.callbacks?.onLayerDrawn?.('frontArm');
+    options.callbacks?.onLayerDrawn?.('mainWeapon');
+  };
+
+  if (!isGhost && renderAlpha < 0.996) {
+    withCompositorAlphaRegion(
+      compositor,
+      toPx(frame.rootX) + compiled.offsetPxX - compositor.bufferOriginX,
+      toPx(frame.floorY) + compiled.offsetPxY - compositor.bufferOriginY,
+      118,
+      185,
+      32,
+      renderAlpha,
+      paintBodyLayers,
+    );
+  } else {
+    paintBodyLayers();
   }
-  options.callbacks?.onLayerDrawn?.('frontArm');
-  options.callbacks?.onLayerDrawn?.('mainWeapon');
 
   if (!isGhost && options.emitCharacterGlow !== false && pal.coreGlowHex) {
     const ox = compiled.offsetPxX;
     const oy = compiled.offsetPxY;
     if (spec.id === 'FloatingCaster') {
-      compositor.drawQuantizedGlow(toPx(frame.sockets.muzzle.x) + ox, toPx(frame.sockets.muzzle.y) + oy, toSize(9), pal.coreGlowHex, 0.52, 2);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.muzzle.x) + ox, toPx(frame.sockets.muzzle.y) + oy, toSize(9), pal.coreGlowHex, 0.52 * renderAlpha, 2);
     } else if (spec.id === 'ClockworkConstruct') {
-      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y) + oy, toSize(12), pal.coreGlowHex, 0.58, 3);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y) + oy, toSize(12), pal.coreGlowHex, 0.58 * renderAlpha, 3);
     } else if (spec.id === 'ColossalPinnacle') {
-      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y - 2) + oy, toSize(15), pal.coreGlowHex, 0.55, 3);
-      compositor.drawQuantizedGlow(toPx(frame.sockets.head.x) + ox, toPx(frame.sockets.head.y - 3) + oy, toSize(13), pal.eyeGlowHex, 0.38, 2);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y - 2) + oy, toSize(15), pal.coreGlowHex, 0.55 * renderAlpha, 3);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.head.x) + ox, toPx(frame.sockets.head.y - 3) + oy, toSize(13), pal.eyeGlowHex, 0.38 * renderAlpha, 2);
     }
   }
 }

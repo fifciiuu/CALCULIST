@@ -232,14 +232,19 @@ function drawFighterBody(
   skipFrontArm = false,
 ): void {
   const flashHex = fighter.hitFlashHex;
+  const effRimHex = fighter.phaseRimHex ?? biomeRimHex;
+  const isPhased = (fighter.renderAlpha ?? 1) < 0.996;
   const hasHiltedInline = drawMainWeaponInline && fighter.weaponId !== null && fighter.weaponId !== 'gauntlets';
   renderSolvedSkeleton(compositor, fighter.frame, {
-    biomeRimHex,
+    biomeRimHex: effRimHex,
     offsetX: ox,
     offsetY: oy,
     hitFlashHex: flashHex,
+    renderAlpha: fighter.renderAlpha,
+    phaseTintHex: fighter.phaseTintHex,
+    phaseTintMix: fighter.phaseTintMix,
     skipContactShadow: true,
-    skipBackCape: true,
+    skipBackCape: !isPhased,
     skipFrontArm,
     showKnuckleWrap: hasHiltedInline,
     knuckleWrapAngleRad: hasHiltedInline ? resolveFighterWeaponAngleRad(fighter) : undefined,
@@ -248,22 +253,12 @@ function drawFighterBody(
       onDrawBackWeapon: (comp, sockets) => {
         if (fighter.weaponId === 'gauntlets') {
           renderMeleeWeapon(comp, {
-            weaponId: 'gauntlets',
-            sockets,
-            frame: fighter.frame,
-            facing: fighter.facing,
-            biomeRimHex,
-            slot: 'equipped',
-            perspectiveState: 'fitted_gauntlet',
-            activeGauntletHand: 'off',
-            aimElevationRad: fighter.aimElevationRad,
-            swingAngleOffsetRad: fighter.swingAngleOffsetRad,
-            offsetX: ox,
-            offsetY: oy,
-            hitFlashHex: flashHex,
-            opacity: fighter.weaponOpacity,
-            glowMixHex: fighter.weaponGlowHex,
-            glowMixAmount: fighter.weaponGlowMix,
+            weaponId: 'gauntlets', sockets, frame: fighter.frame, facing: fighter.facing, biomeRimHex: effRimHex,
+            slot: 'equipped', perspectiveState: 'fitted_gauntlet', activeGauntletHand: 'off',
+            aimElevationRad: fighter.aimElevationRad, swingAngleOffsetRad: fighter.swingAngleOffsetRad,
+            offsetX: ox, offsetY: oy, hitFlashHex: flashHex, opacity: fighter.weaponOpacity,
+            glowMixHex: fighter.phaseTintHex ?? fighter.weaponGlowHex,
+            glowMixAmount: fighter.phaseTintHex ? (fighter.phaseTintMix ?? 0) * 0.24 : fighter.weaponGlowMix,
           });
         }
       },
@@ -271,21 +266,14 @@ function drawFighterBody(
         ? (comp, sockets) => {
             if (!fighter.weaponId) return;
             renderMeleeWeapon(comp, {
-              weaponId: fighter.weaponId,
-              sockets,
-              frame: fighter.frame,
-              facing: fighter.facing,
-              biomeRimHex,
-              slot: 'equipped',
-              perspectiveState: fighter.perspectiveState,
+              weaponId: fighter.weaponId, sockets, frame: fighter.frame, facing: fighter.facing, biomeRimHex: effRimHex,
+              slot: 'equipped', perspectiveState: fighter.perspectiveState,
               activeGauntletHand: fighter.weaponId === 'gauntlets' ? 'main' : 'both',
-              aimElevationRad: fighter.aimElevationRad,
-              swingAngleOffsetRad: fighter.swingAngleOffsetRad,
-              offsetX: ox,
-              offsetY: oy,
-              hitFlashHex: flashHex,
-              allowFloorBurial: fighter.collapseProgress >= 0.45,
-              burialFloorY: FLOOR_Y,
+              aimElevationRad: fighter.aimElevationRad, swingAngleOffsetRad: fighter.swingAngleOffsetRad,
+              offsetX: ox, offsetY: oy, hitFlashHex: flashHex,
+              glowMixHex: fighter.phaseTintHex ?? fighter.weaponGlowHex,
+              glowMixAmount: fighter.phaseTintHex ? (fighter.phaseTintMix ?? 0) * 0.24 : fighter.weaponGlowMix,
+              allowFloorBurial: fighter.collapseProgress >= 0.45, burialFloorY: FLOOR_Y,
             });
           }
         : undefined,
@@ -326,15 +314,16 @@ function emitFighterAdditiveGlow(
 ): void {
   const pal = fighter.frame.archetype.palette;
   if (!pal.coreGlowHex || fighter.isFallen) return;
+  const alpha = fighter.renderAlpha ?? 1;
   const sockets = fighter.frame.sockets;
   const id = fighter.frame.archetype.id;
   if (id === 'FloatingCaster') {
-    compositor.drawQuantizedGlow(toPx(sockets.muzzle.x) + oxPx, toPx(sockets.muzzle.y) + oyPx, toSize(9), pal.coreGlowHex, 0.52, 2);
+    compositor.drawQuantizedGlow(toPx(sockets.muzzle.x) + oxPx, toPx(sockets.muzzle.y) + oyPx, toSize(9), pal.coreGlowHex, 0.52 * alpha, 2);
   } else if (id === 'ClockworkConstruct') {
-    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y) + oyPx, toSize(12), pal.coreGlowHex, 0.58, 3);
+    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y) + oyPx, toSize(12), pal.coreGlowHex, 0.58 * alpha, 3);
   } else if (id === 'ColossalPinnacle') {
-    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y - 2) + oyPx, toSize(15), pal.coreGlowHex, 0.55, 3);
-    compositor.drawQuantizedGlow(toPx(sockets.head.x) + oxPx, toPx(sockets.head.y - 3) + oyPx, toSize(13), pal.eyeGlowHex, 0.38, 2);
+    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y - 2) + oyPx, toSize(15), pal.coreGlowHex, 0.55 * alpha, 3);
+    compositor.drawQuantizedGlow(toPx(sockets.head.x) + oxPx, toPx(sockets.head.y - 3) + oyPx, toSize(13), pal.eyeGlowHex, 0.38 * alpha, 2);
   }
 }
 
@@ -400,7 +389,7 @@ export function renderBattleScene(
   }
   onLayerDrawn?.('backHolster');
 
-  if (!defender.isFallen) {
+  if (!defender.isFallen && (defender.renderAlpha ?? 1) >= 0.996) {
     renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: defender.hitFlashHex });
   }
   renderSkeletonBackCape(compositor, attacker.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: attacker.hitFlashHex });

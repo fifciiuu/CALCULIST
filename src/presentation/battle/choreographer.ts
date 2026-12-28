@@ -39,7 +39,7 @@ import {
 } from './choreographer_fx.ts';
 import { maybeSpawnMeleeSprintDust } from './combat_fx_emitters.ts';
 import {
-  createDefenderCueTracker, createDefenderSkidTracker,
+  createDefenderCueTracker, createDefenderSkidTracker, isDefenderRecovering,
   stepDefenderLifecycle, triggerDefenderFinisherPostEffect,
 } from './defender_cue_runner.ts';
 import {
@@ -371,7 +371,7 @@ export class BattleChoreographer {
       slashArcs: this.slashArcs, activeGlint: this.activeGlint,
       equipGlint: this.equipGlint, ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon),
       defenderHp: this.defenderHp, defenderMaxHp: this.defenderMaxHp,
-      dodgeStepCount: this.defenderDodge.stepCount, lastDodgePoseKind: this.defenderDodge.lastPoseKind,
+      defenderDodge: this.defenderDodge,
       deathBeat: this.lethalFreezePending ? 'freeze' : this.defenderCollapse.beat,
       defenderFlinchActive: this.defenderFlinch.remainingMs > 0, defenderFlinchCount: this.defenderFlinch.triggerCount,
       triggeredGates: this.triggeredGates,
@@ -393,7 +393,7 @@ export class BattleChoreographer {
     const idleIdx = get12FpsFrameIndex(simMs);
     const atkRes = applyWeaponIdlePlayback(this.attackerRig, this.attackerWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
     this.attackerPerspective = atkRes.perspectiveState; this.attackerSwingAngleRad = atkRes.weaponAngleRad; this.clipTrailActive = atkRes.trailActive;
-    if (this.defenderCollapse.active) return;
+    if (isDefenderRecovering(this.defenderCue, this.defenderSkid, this.defenderFlinch, this.defenderLaunch, this.defenderDodge, this.defenderCollapse)) return;
     if (this.defenderWeapon) applyWeaponIdlePlayback(this.defenderRig, this.defenderWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
     else { this.defenderRig.setIKOverride(null); this.defenderRig.setPose('idle', { blendMs }); }
   }
@@ -420,7 +420,7 @@ export class BattleChoreographer {
       const simMs = Math.max(0, this.clock.getSimTimeMs() - this.idlePhaseOffsetMs);
       const atkIdle = stepIdleWeaponRig(this.attackerRig, this.attackerWeapon, simMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
       if (atkIdle) { this.attackerPerspective = atkIdle.perspectiveState; this.attackerSwingAngleRad = atkIdle.weaponAngleRad; this.clipTrailActive = atkIdle.trailActive; }
-      if (this.defenderWeapon && !this.defenderCollapse.active && !this.defenderLaunch.active && !this.defenderDodge.active && this.defenderFlinch.remainingMs <= 0) {
+      if (this.defenderWeapon && !isDefenderRecovering(this.defenderCue, this.defenderSkid, this.defenderFlinch, this.defenderLaunch, this.defenderDodge, this.defenderCollapse)) {
         stepIdleWeaponRig(this.defenderRig, this.defenderWeapon, simMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
       }
       if (idleIdx !== this.lastIdleFrameIdx) this.lastIdleFrameIdx = idleIdx;

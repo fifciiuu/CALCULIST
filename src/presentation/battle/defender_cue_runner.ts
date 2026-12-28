@@ -4,13 +4,6 @@ import {
   type DefenderCueSample,
   sampleDefenderCue,
 } from '../physics/contact_solver.ts';
-import {
-  type CoulombSkidParams,
-  type CoulombSkidSample,
-  computeTotalMassKg,
-  sampleCoulombSkid,
-  solveCoulombSkidParams,
-} from '../physics/kinematics_solver.ts';
 import type { DefenderCue } from '../physics/physics_types.ts';
 import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
@@ -53,10 +46,17 @@ import {
   triggerDefenderGravityKneeBuckle,
 } from './defender_knockdown.ts';
 import {
-  DODGE_GLIDE_RETURN_MS,
-  type ProgressiveDodgeTracker,
-  type TragicCollapseTracker,
-  getArenaRightBound,
+  type DefenderSkidTracker,
+  SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE,
+  SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE,
+  SWORD_CRIT_FINISHER_PUSH_IMPULSE,
+  createDefenderSkidTracker,
+  stepDefenderCoulombSkid,
+  triggerDefenderCoulombSkid,
+} from './defender_recovery.ts';
+import type {
+  ProgressiveDodgeTracker,
+  TragicCollapseTracker,
 } from './dodge_death.ts';
 
 export {
@@ -64,16 +64,19 @@ export {
   AXE_BRIEF_CRUSH_HOLD_MS,
   AXE_BRIEF_CRUSH_RECOVER_MS,
   type BriefFloorCrushTracker,
+  type DefenderSkidTracker,
   type FloorSlamPancakeTracker,
+  SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE,
+  SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE,
+  SWORD_CRIT_FINISHER_PUSH_IMPULSE,
+  createDefenderSkidTracker,
   stepDefenderBriefFloorCrush,
+  stepDefenderCoulombSkid,
   stepDefenderFloorSlamPancake,
   triggerDefenderBriefFloorCrush,
+  triggerDefenderCoulombSkid,
   triggerDefenderFloorSlamPancake,
 };
-
-export const SWORD_CRIT_FINISHER_PUSH_IMPULSE = 140;
-export const SPEAR_CRIT_DESKTOP_IMPALE_IMPULSE = 159;
-export const SPEAR_CRIT_PORTRAIT_IMPALE_IMPULSE = 112;
 
 export interface DefenderCueTracker {
   active: boolean;
@@ -86,19 +89,6 @@ export interface DefenderCueTracker {
   readonly pancake: FloorSlamPancakeTracker;
   readonly kneeBuckle: GravityKneeBuckleTracker;
   readonly sampleScratch: DefenderCueSample;
-}
-
-export interface DefenderSkidTracker {
-  active: boolean;
-  elapsedMs: number;
-  params: CoulombSkidParams | null;
-  returning: boolean;
-  returnElapsedMs: number;
-  fromOffsetX: number;
-  currentOffsetX: number;
-  peakDistancePx: number;
-  digInDustFired: boolean;
-  readonly sampleScratch: CoulombSkidSample;
 }
 
 export function createDefenderCueTracker(): DefenderCueTracker {
@@ -118,30 +108,6 @@ export function createDefenderCueTracker(): DefenderCueTracker {
       'Humanoid',
       -1,
     ),
-  };
-}
-
-export function createDefenderSkidTracker(): DefenderSkidTracker {
-  return {
-    active: false,
-    elapsedMs: 0,
-    params: null,
-    returning: false,
-    returnElapsedMs: 0,
-    fromOffsetX: 0,
-    currentOffsetX: 0,
-    peakDistancePx: 0,
-    digInDustFired: false,
-    sampleScratch: {
-      offsetX: 0,
-      offsetY: 0,
-      vx: 0,
-      vy: 0,
-      phase: 'settled',
-      bootDigInActive: false,
-      decelerationPxS2: 0,
-      totalDurationMs: 0,
-    },
   };
 }
 
@@ -395,82 +361,25 @@ export function stepActiveDefenderCues(
   return true;
 }
 
-export function triggerDefenderCoulombSkid(
-  tracker: DefenderSkidTracker,
-  defenderRig: SkeletonRig,
-  defenderHomeX: number,
-  lanePreset: LanePreset,
-  defenderWeapon: WeaponId | null,
-  pushImpulsePxS: number = SWORD_CRIT_FINISHER_PUSH_IMPULSE,
-): void {
-  const arch = defenderRig.getArchetypeId();
-  const spec = ARCHETYPE_SPECS[arch];
-  const totalMassKg = computeTotalMassKg(arch, 'medium', defenderWeapon ?? undefined);
-  const boundX = getArenaRightBound(lanePreset);
-  const params = solveCoulombSkidParams({
-    archetype: arch,
-    totalMassKg,
-    pushImpulsePxS,
-    tier: 'crit',
-    surfaceId: 'ashlar_stone',
-    startX: defenderHomeX,
-    boundX,
-    direction: 1,
-    bodyHalfWidthPx: spec.hurtboxHalfWidthPx,
-  });
-
-  tracker.active = true;
-  tracker.elapsedMs = 0;
-  tracker.params = params;
-  tracker.returning = false;
-  tracker.returnElapsedMs = 0;
-  tracker.fromOffsetX = 0;
-  tracker.currentOffsetX = 0;
-  tracker.peakDistancePx = params.totalDistancePx;
-  tracker.digInDustFired = false;
-}
-
-export function stepDefenderCoulombSkid(
-  tracker: DefenderSkidTracker,
-  defenderRig: SkeletonRig,
-  defenderHomeX: number,
-  heroReturnedHome: boolean,
-  simDtMs: number,
-  onGroundDust: (x: number, count: number, colorHex: string) => void,
+export function isDefenderRecovering(
+  cue: DefenderCueTracker,
+  skid: DefenderSkidTracker,
+  flinch: FlinchTracker,
+  launch: VerticalLaunchTracker,
+  dodge: ProgressiveDodgeTracker,
+  collapse: TragicCollapseTracker,
 ): boolean {
-  if (!tracker.active || !tracker.params) return false;
-
-  if (!tracker.returning) {
-    tracker.elapsedMs += simDtMs;
-    const sample = sampleCoulombSkid(tracker.params, tracker.elapsedMs, tracker.sampleScratch);
-    tracker.currentOffsetX = sample.offsetX;
-    defenderRig.setRootX(defenderHomeX + sample.offsetX);
-
-    if (sample.bootDigInActive && !tracker.digInDustFired) {
-      tracker.digInDustFired = true;
-      onGroundDust(defenderHomeX + sample.offsetX, 6, '#c6d4e1');
-    }
-
-    if (sample.phase === 'settled' && heroReturnedHome) {
-      tracker.returning = true;
-      tracker.returnElapsedMs = 0;
-      tracker.fromOffsetX = tracker.currentOffsetX;
-    }
-    return true;
-  }
-
-  tracker.returnElapsedMs += simDtMs;
-  const ru = Math.min(1, tracker.returnElapsedMs / DODGE_GLIDE_RETURN_MS);
-  const eased = 1 - (1 - ru) * (1 - ru);
-  tracker.currentOffsetX = tracker.fromOffsetX * (1 - eased);
-  defenderRig.setRootX(defenderHomeX + tracker.currentOffsetX);
-  if (ru >= 1) {
-    tracker.active = false;
-    tracker.params = null;
-    tracker.currentOffsetX = 0;
-    defenderRig.setRootX(defenderHomeX);
-  }
-  return true;
+  return (
+    collapse.active ||
+    launch.active ||
+    dodge.active ||
+    skid.active ||
+    cue.active ||
+    cue.pancake.active ||
+    cue.crush.active ||
+    cue.kneeBuckle.active ||
+    flinch.remainingMs > 0
+  );
 }
 
 export interface DefenderLifecycleInput {
@@ -623,11 +532,14 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
   }
 
   if (!blocked) {
+    const canStartReturn = heroReturned && !pancakeActive && !crushActive && !buckleActive;
     stepDefenderCoulombSkid(
       input.skidTracker,
       input.defenderRig,
       input.defenderHomeX,
-      heroReturned,
+      input.defenderWeapon,
+      input.idleIdx,
+      canStartReturn,
       input.simDtMs,
       onGroundDust,
     );

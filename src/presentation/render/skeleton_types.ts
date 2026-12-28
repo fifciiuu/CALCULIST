@@ -269,6 +269,9 @@ export interface SkeletonRenderOptions {
   readonly hitFlashHex?: string | null | undefined;
   readonly ghostTintHex?: string | null | undefined;
   readonly ghostAlpha?: number | undefined;
+  readonly renderAlpha?: number | undefined;
+  readonly phaseTintHex?: string | null | undefined;
+  readonly phaseTintMix?: number | undefined;
   readonly skipContactShadow?: boolean | undefined;
   readonly skipBackCape?: boolean | undefined;
   readonly skipFrontArm?: boolean | undefined;

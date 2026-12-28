@@ -1,28 +1,35 @@
 import {
   type MeleeWeaponId,
   evaluateDefenderReactionPose,
-  evaluateMeleeStancePose,
 } from '../render/melee_poses.ts';
 import {
   ARCHETYPE_SPECS,
+  type JointPose,
   type SkeletonArchetypeId,
   type SkeletonRig,
   clampJointPose,
 } from '../render/skeletons.ts';
 import type { FloorSlamPancakePhase } from './battle_types.ts';
 import { POST_RETURN_STANDUP_DELAY_MS } from './choreographer_fx.ts';
+import {
+  applyThreeBeatGetUpFrame,
+  lerpJointPoseRaw,
+  smoothstep01,
+} from './defender_recovery.ts';
 
 export const AXE_BRIEF_CRUSH_DOWN_MS = 95;
 export const AXE_BRIEF_CRUSH_HOLD_MS = 220;
-export const AXE_BRIEF_CRUSH_RECOVER_MS = 205;
+export const AXE_BRIEF_CRUSH_RECOVER_MS = 320;
 
 export const GREATSWORD_PANCAKE_SLAM_MS = 90;
-export const GREATSWORD_PANCAKE_KNEEL_RISE_MS = 140;
-export const GREATSWORD_PANCAKE_STAND_MS = 185;
+export const GREATSWORD_PANCAKE_KNEEL_RISE_MS = 165;
+export const GREATSWORD_PANCAKE_STAND_MS = 235;
+export const GREATSWORD_PANCAKE_RISE_TOTAL_MS =
+  GREATSWORD_PANCAKE_KNEEL_RISE_MS + GREATSWORD_PANCAKE_STAND_MS;
 
 export const GRAVITY_KNEE_BUCKLE_DOWN_MS = 100;
 export const GRAVITY_KNEE_BUCKLE_HOLD_MS = 260;
-export const GRAVITY_KNEE_BUCKLE_RECOVER_MS = 240;
+export const GRAVITY_KNEE_BUCKLE_RECOVER_MS = 280;
 
 export type GravityKneeBucklePhase = 'none' | 'buckle_down' | 'buckle_hold' | 'recover';
 
@@ -33,6 +40,8 @@ export interface GravityKneeBuckleTracker {
   targetCollapse: number;
   peakCompressionPx: number;
   dustFired: boolean;
+  riseDustFired: boolean;
+  startPose: JointPose | null;
 }
 
 export interface BriefFloorCrushTracker {
@@ -41,6 +50,8 @@ export interface BriefFloorCrushTracker {
   elapsedMs: number;
   targetCollapse: number;
   dustFired: boolean;
+  riseDustFired: boolean;
+  startPose: JointPose | null;
 }
 
 export interface FloorSlamPancakeTracker {
@@ -50,7 +61,9 @@ export interface FloorSlamPancakeTracker {
   postReturnWaitMs: number;
   targetCollapse: number;
   dustFired: boolean;
+  riseDustFired: boolean;
   lethal: boolean;
+  startPose: JointPose | null;
 }
 
 export function createBriefFloorCrushTracker(): BriefFloorCrushTracker {
@@ -60,6 +73,8 @@ export function createBriefFloorCrushTracker(): BriefFloorCrushTracker {
     elapsedMs: 0,
     targetCollapse: 0,
     dustFired: false,
+    riseDustFired: false,
+    startPose: null,
   };
 }
 
@@ -71,7 +86,9 @@ export function createFloorSlamPancakeTracker(): FloorSlamPancakeTracker {
     postReturnWaitMs: 0,
     targetCollapse: 0,
     dustFired: false,
+    riseDustFired: false,
     lethal: false,
+    startPose: null,
   };
 }
 
@@ -94,10 +111,12 @@ export function triggerDefenderBriefFloorCrush(
   crush.elapsedMs = 0;
   crush.targetCollapse = targetCollapse;
   crush.dustFired = false;
+  crush.riseDustFired = false;
+  crush.startPose = defenderRig.getSolvedFrame().pose;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
   const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
-  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, idleIdx), 32);
+  defenderRig.setCustomPose(lerpJointPoseRaw(crush.startPose, evaluateDefenderReactionPose(arch, poseKind, idleIdx), 0.12, arch), 0);
 }
 
 export function stepDefenderBriefFloorCrush(
@@ -111,11 +130,15 @@ export function stepDefenderBriefFloorCrush(
 ): boolean {
   if (!crush.active) return false;
   const arch = defenderRig.getArchetypeId();
+  const poseKind = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_kneel' : 'floor_down';
   crush.elapsedMs += simDtMs;
 
   if (crush.phase === 'crush_down') {
     const u = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_DOWN_MS);
-    defenderRig.setCollapseProgress(crush.targetCollapse * (1 - (1 - u) * (1 - u)));
+    const s = smoothstep01(u);
+    const downPose = evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+    defenderRig.setCollapseProgress(crush.targetCollapse * s);
+    defenderRig.setCustomPose(lerpJointPoseRaw(crush.startPose ?? downPose, downPose, s, arch), 0);
     if (u >= 1) {
       crush.phase = 'grounded_brief';
       crush.elapsedMs = 0;
@@ -132,20 +155,24 @@ export function stepDefenderBriefFloorCrush(
     if (crush.elapsedMs >= AXE_BRIEF_CRUSH_HOLD_MS) {
       crush.phase = 'recover';
       crush.elapsedMs = 0;
-      defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 60);
+      crush.startPose = defenderRig.getSolvedFrame().pose;
+      crush.riseDustFired = false;
     }
     return true;
   }
 
   const ru = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_RECOVER_MS);
-  defenderRig.setCollapseProgress(crush.targetCollapse * (1 - ru));
-  if (ru >= 1) {
+  const fromPose = crush.startPose ?? evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+  const res = applyThreeBeatGetUpFrame(defenderRig, ru, crush.targetCollapse, fromPose, defenderWeapon, idleIdx);
+  if (!crush.riseDustFired && ru >= 0.4 && !ARCHETYPE_SPECS[arch].isFloating) {
+    crush.riseDustFired = true;
+    onGroundDust(defenderHomeX, 3, '#9b93a8');
+  }
+  if (res.done) {
     crush.active = false;
     crush.phase = 'none';
     crush.elapsedMs = 0;
-    defenderRig.setCollapseProgress(0);
-    if (defenderWeapon) defenderRig.setCustomPose(evaluateMeleeStancePose(arch, defenderWeapon, idleIdx), 65);
-    else defenderRig.setPose('idle', { blendMs: 65 });
+    crush.startPose = null;
   }
   return true;
 }
@@ -163,7 +190,9 @@ export function triggerDefenderFloorSlamPancake(
   pancake.postReturnWaitMs = 0;
   pancake.targetCollapse = lethal ? 1 : getFloorSlamPancakeTargetCollapse(arch);
   pancake.dustFired = false;
+  pancake.riseDustFired = false;
   pancake.lethal = lethal;
+  pancake.startPose = defenderRig.getSolvedFrame().pose;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
   const poseKind = lethal
@@ -171,7 +200,7 @@ export function triggerDefenderFloorSlamPancake(
     : arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
       ? 'death_kneel'
       : 'floor_down';
-  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx), 28);
+  defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, poseKind, lethal ? 0 : idleIdx), lethal ? 28 : 0);
 }
 
 export function stepDefenderFloorSlamPancake(
@@ -187,12 +216,21 @@ export function stepDefenderFloorSlamPancake(
 ): boolean {
   if (!pancake.active) return false;
   const arch = defenderRig.getArchetypeId();
+  const poseKind = pancake.lethal
+    ? 'death_flat'
+    : arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
+      ? 'death_kneel'
+      : 'floor_down';
   pancake.elapsedMs += simDtMs;
 
   if (pancake.phase === 'slam_down') {
     const u = Math.min(1, pancake.elapsedMs / GREATSWORD_PANCAKE_SLAM_MS);
-    const eased = 1 - (1 - u) * (1 - u);
+    const eased = pancake.lethal ? 1 - (1 - u) * (1 - u) : smoothstep01(u);
     defenderRig.setCollapseProgress(pancake.targetCollapse * eased);
+    if (!pancake.lethal) {
+      const downPose = evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+      defenderRig.setCustomPose(lerpJointPoseRaw(pancake.startPose ?? downPose, downPose, eased, arch), 0);
+    }
     if (u >= 1) {
       if (!pancake.dustFired) {
         pancake.dustFired = true;
@@ -203,6 +241,7 @@ export function stepDefenderFloorSlamPancake(
         pancake.phase = 'none';
         pancake.elapsedMs = 0;
         pancake.postReturnWaitMs = 0;
+        pancake.startPose = null;
         defenderRig.setCollapseProgress(1);
         onStartCollapse?.(true);
         return true;
@@ -219,47 +258,36 @@ export function stepDefenderFloorSlamPancake(
     if (heroReturnedHome) {
       pancake.postReturnWaitMs += simDtMs;
       if (pancake.postReturnWaitMs >= POST_RETURN_STANDUP_DELAY_MS) {
-        if (arch === 'ColossalPinnacle' || arch === 'HeavyBrute') {
-          pancake.phase = 'stand_up';
-          pancake.elapsedMs = 0;
-          defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 75);
-        } else {
-          pancake.phase = 'kneel_rise';
-          pancake.elapsedMs = 0;
-          defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'death_kneel', idleIdx), 65);
-        }
+        pancake.phase = arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'stand_up' : 'kneel_rise';
+        pancake.elapsedMs = 0;
+        pancake.startPose = defenderRig.getSolvedFrame().pose;
+        pancake.riseDustFired = false;
       }
     }
     return true;
   }
 
-  if (pancake.phase === 'kneel_rise') {
-    const ku = Math.min(1, pancake.elapsedMs / GREATSWORD_PANCAKE_KNEEL_RISE_MS);
-    const midCollapse = pancake.targetCollapse * (1 - 0.55 * ku);
-    defenderRig.setCollapseProgress(midCollapse);
-    if (ku >= 1) {
-      pancake.phase = 'stand_up';
-      pancake.elapsedMs = 0;
-      defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 70);
-    }
-    return true;
+  const totalRiseMs =
+    arch === 'ColossalPinnacle'
+      ? 340
+      : arch === 'HeavyBrute'
+        ? 370
+        : GREATSWORD_PANCAKE_RISE_TOTAL_MS;
+  const p = Math.min(1, pancake.elapsedMs / totalRiseMs);
+  pancake.phase =
+    p < 0.42 && arch !== 'ColossalPinnacle' && arch !== 'HeavyBrute' ? 'kneel_rise' : 'stand_up';
+  const fromPose = pancake.startPose ?? evaluateDefenderReactionPose(arch, poseKind, idleIdx);
+  const res = applyThreeBeatGetUpFrame(defenderRig, p, pancake.targetCollapse, fromPose, defenderWeapon, idleIdx);
+  if (!pancake.riseDustFired && p >= 0.4 && !ARCHETYPE_SPECS[arch].isFloating) {
+    pancake.riseDustFired = true;
+    onGroundDust(defenderHomeX, 3, '#9b93a8');
   }
-
-  const standDur = arch === 'ColossalPinnacle' ? 250 : arch === 'HeavyBrute' ? 230 : GREATSWORD_PANCAKE_STAND_MS;
-  const startCollapse =
-    arch === 'ColossalPinnacle' || arch === 'HeavyBrute'
-      ? pancake.targetCollapse
-      : pancake.targetCollapse * 0.45;
-  const su = Math.min(1, pancake.elapsedMs / standDur);
-  defenderRig.setCollapseProgress(startCollapse * (1 - su));
-  if (su >= 1) {
+  if (res.done) {
     pancake.active = false;
     pancake.phase = 'none';
     pancake.elapsedMs = 0;
     pancake.postReturnWaitMs = 0;
-    defenderRig.setCollapseProgress(0);
-    if (defenderWeapon) defenderRig.setCustomPose(evaluateMeleeStancePose(arch, defenderWeapon, idleIdx), 70);
-    else defenderRig.setPose('idle', { blendMs: 70 });
+    pancake.startPose = null;
   }
   return true;
 }
@@ -272,6 +300,8 @@ export function createGravityKneeBuckleTracker(): GravityKneeBuckleTracker {
     targetCollapse: 0,
     peakCompressionPx: 0,
     dustFired: false,
+    riseDustFired: false,
+    startPose: null,
   };
 }
 
@@ -291,7 +321,7 @@ export function getGravityKneeBuckleCompressionPx(arch: SkeletonArchetypeId): nu
   return 7.0;
 }
 
-function buildGravityKneeBucklePose(arch: SkeletonArchetypeId, idleIdx: number, compressionPx: number) {
+function buildGravityKneeBucklePose(arch: SkeletonArchetypeId, idleIdx: number, compressionPx: number): JointPose {
   const spec = ARCHETYPE_SPECS[arch];
   const base = evaluateDefenderReactionPose(arch, 'death_kneel', idleIdx);
   return clampJointPose(
@@ -324,9 +354,12 @@ export function triggerDefenderGravityKneeBuckle(
   buckle.targetCollapse = getGravityKneeBuckleTargetCollapse(arch);
   buckle.peakCompressionPx = getGravityKneeBuckleCompressionPx(arch);
   buckle.dustFired = false;
+  buckle.riseDustFired = false;
+  buckle.startPose = defenderRig.getSolvedFrame().pose;
   defenderRig.setIKOverride(null);
   defenderRig.setLegOverride(null);
-  defenderRig.setCustomPose(buildGravityKneeBucklePose(arch, idleIdx, buckle.peakCompressionPx), 30);
+  const downPose = buildGravityKneeBucklePose(arch, idleIdx, buckle.peakCompressionPx);
+  defenderRig.setCustomPose(lerpJointPoseRaw(buckle.startPose, downPose, 0.12, arch), 0);
 }
 
 export function stepDefenderGravityKneeBuckle(
@@ -344,7 +377,10 @@ export function stepDefenderGravityKneeBuckle(
 
   if (buckle.phase === 'buckle_down') {
     const u = Math.min(1, buckle.elapsedMs / GRAVITY_KNEE_BUCKLE_DOWN_MS);
-    defenderRig.setCollapseProgress(buckle.targetCollapse * (1 - (1 - u) * (1 - u)));
+    const s = smoothstep01(u);
+    const downPose = buildGravityKneeBucklePose(arch, idleIdx, buckle.peakCompressionPx);
+    defenderRig.setCollapseProgress(buckle.targetCollapse * s);
+    defenderRig.setCustomPose(lerpJointPoseRaw(buckle.startPose ?? downPose, downPose, s, arch), 0);
     if (u >= 1) {
       buckle.phase = 'buckle_hold';
       buckle.elapsedMs = 0;
@@ -361,20 +397,24 @@ export function stepDefenderGravityKneeBuckle(
     if (buckle.elapsedMs >= GRAVITY_KNEE_BUCKLE_HOLD_MS) {
       buckle.phase = 'recover';
       buckle.elapsedMs = 0;
-      defenderRig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 75);
+      buckle.startPose = defenderRig.getSolvedFrame().pose;
+      buckle.riseDustFired = false;
     }
     return true;
   }
 
   const ru = Math.min(1, buckle.elapsedMs / GRAVITY_KNEE_BUCKLE_RECOVER_MS);
-  defenderRig.setCollapseProgress(buckle.targetCollapse * (1 - ru));
-  if (ru >= 1) {
+  const fromPose = buckle.startPose ?? buildGravityKneeBucklePose(arch, idleIdx, buckle.peakCompressionPx);
+  const res = applyThreeBeatGetUpFrame(defenderRig, ru, buckle.targetCollapse, fromPose, defenderWeapon, idleIdx);
+  if (!buckle.riseDustFired && ru >= 0.42 && !ARCHETYPE_SPECS[arch].isFloating) {
+    buckle.riseDustFired = true;
+    onGroundDust(defenderHomeX, 3, '#9b93a8');
+  }
+  if (res.done) {
     buckle.active = false;
     buckle.phase = 'none';
     buckle.elapsedMs = 0;
-    defenderRig.setCollapseProgress(0);
-    if (defenderWeapon) defenderRig.setCustomPose(evaluateMeleeStancePose(arch, defenderWeapon, idleIdx), 70);
-    else defenderRig.setPose('idle', { blendMs: 70 });
+    buckle.startPose = null;
   }
   return true;
 }

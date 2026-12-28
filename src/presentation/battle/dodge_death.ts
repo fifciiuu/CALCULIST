@@ -27,6 +27,49 @@ export const DODGE_STEP_OFFSETS_PX = [6, 12, 18, 24] as const;
 export const DODGE_WEAVE_HOP_PX = DODGE_WEAVE_HOP_AGILE_PX;
 export const DODGE_ARENA_MARGIN_PX = RUNWAY_EDGE_MARGIN_PX;
 export const DODGE_GLIDE_RETURN_MS = 210;
+export const DODGE_PHASE_MIN_ALPHA = 0.44;
+export const DODGE_PHASE_IN_MS = 24;
+export const DODGE_PHASE_HOLD_END_MS = 105;
+export const DODGE_PHASE_WINDOW_MS = 165;
+export const DODGE_PHASE_TINT_HEX = '#cbd5e1';
+export const DODGE_PHASE_RIM_HEX = '#e2e8f0';
+
+export interface DodgePhaseVisualSample {
+  readonly alpha: number;
+  readonly rimIntensity: number;
+  readonly rimHex: string | null;
+  readonly tintHex: string | null;
+}
+
+export function sampleDodgePhaseTranslucency(
+  phaseElapsedMs: number,
+  entryAlpha = 1,
+): DodgePhaseVisualSample {
+  if (!Number.isFinite(phaseElapsedMs) || phaseElapsedMs < 0 || phaseElapsedMs >= DODGE_PHASE_WINDOW_MS) {
+    return { alpha: 1, rimIntensity: 0, rimHex: null, tintHex: null };
+  }
+  const safeEntry = Math.max(DODGE_PHASE_MIN_ALPHA, Math.min(1, Number.isFinite(entryAlpha) ? entryAlpha : 1));
+  let alpha: number;
+  if (phaseElapsedMs < DODGE_PHASE_IN_MS) {
+    const u = phaseElapsedMs / DODGE_PHASE_IN_MS;
+    const easeIn = 1 - (1 - u) * (1 - u);
+    alpha = safeEntry + (DODGE_PHASE_MIN_ALPHA - safeEntry) * easeIn;
+  } else if (phaseElapsedMs <= DODGE_PHASE_HOLD_END_MS) {
+    alpha = DODGE_PHASE_MIN_ALPHA;
+  } else {
+    const u = (phaseElapsedMs - DODGE_PHASE_HOLD_END_MS) / (DODGE_PHASE_WINDOW_MS - DODGE_PHASE_HOLD_END_MS);
+    const smoothOut = u * u * (3 - 2 * u);
+    alpha = DODGE_PHASE_MIN_ALPHA + (1 - DODGE_PHASE_MIN_ALPHA) * smoothOut;
+  }
+  const rimIntensity = Math.max(0, Math.min(1, (1 - alpha) / (1 - DODGE_PHASE_MIN_ALPHA)));
+  const phased = rimIntensity > 0.02;
+  return {
+    alpha,
+    rimIntensity,
+    rimHex: phased ? DODGE_PHASE_RIM_HEX : null,
+    tintHex: phased ? DODGE_PHASE_TINT_HEX : null,
+  };
+}
 
 export const DEATH_FREEZE_MS = 260;
 export const DEATH_REEL_MS = 240;
@@ -54,6 +97,12 @@ export interface ProgressiveDodgeTracker {
   basePose: JointPose | null;
   returning: boolean;
   returnElapsedMs: number;
+  phaseElapsedMs: number;
+  phaseEntryAlpha: number;
+  renderAlpha: number;
+  phaseRimIntensity: number;
+  phaseRimHex: string | null;
+  phaseTintHex: string | null;
   readonly sampleScratch: AthleticDodgeFootworkSample;
 }
 
@@ -87,6 +136,12 @@ export function createDodgeTracker(): ProgressiveDodgeTracker {
     basePose: null,
     returning: false,
     returnElapsedMs: 0,
+    phaseElapsedMs: DODGE_PHASE_WINDOW_MS,
+    phaseEntryAlpha: 1,
+    renderAlpha: 1,
+    phaseRimIntensity: 0,
+    phaseRimHex: null,
+    phaseTintHex: null,
     sampleScratch: sampleAthleticDodgeFootwork('Humanoid', 0, 0, 135, 1, 0, LOGICAL_WIDTH, 9),
   };
 }
@@ -185,6 +240,8 @@ export function triggerProgressiveDodgeHit(
   dodge.ghostsSpawnedThisStep = 1;
   dodge.pushOffDustFired = false;
   dodge.basePose = basePose;
+  dodge.phaseEntryAlpha = dodge.renderAlpha;
+  dodge.phaseElapsedMs = 0;
 
   pushDefenderDodgeGhost(rig, weaponId, ghosts, 0);
   rig.setCustomPose(basePose, 35);
@@ -201,7 +258,20 @@ export function stepProgressiveDodge(
   simDt: number,
   onGroundDust?: (x: number, count: number, colorHex: string) => void,
 ): void {
-  if (!dodge.active) return;
+  if (!dodge.active) {
+    dodge.renderAlpha = 1;
+    dodge.phaseRimIntensity = 0;
+    dodge.phaseRimHex = null;
+    dodge.phaseTintHex = null;
+    return;
+  }
+
+  dodge.phaseElapsedMs += simDt;
+  const phaseSample = sampleDodgePhaseTranslucency(dodge.phaseElapsedMs, dodge.phaseEntryAlpha);
+  dodge.renderAlpha = phaseSample.alpha;
+  dodge.phaseRimIntensity = phaseSample.rimIntensity;
+  dodge.phaseRimHex = phaseSample.rimHex;
+  dodge.phaseTintHex = phaseSample.tintHex;
 
   if (!dodge.returning) {
     dodge.stepElapsedMs += simDt;
@@ -222,13 +292,27 @@ export function stepProgressiveDodge(
     const u = sample.progress;
     const eased = 1 - (1 - u) * (1 - u);
     dodge.currentOffsetX = dodge.fromOffsetX + (dodge.targetOffsetX - dodge.fromOffsetX) * eased;
-    rig.setRootX(homeX + dodge.currentOffsetX);
+    const rawDisplayX = dodge.currentOffsetX + sample.swayOffsetX;
+    const clampedDisplayX =
+      dodge.evadeDir > 0
+        ? Math.min(sample.availableRunwayPx, Math.max(0, rawDisplayX))
+        : Math.max(-sample.availableRunwayPx, Math.min(0, rawDisplayX));
+    rig.setRootX(homeX + clampedDisplayX);
     rig.setAirborneLiftPx(sample.airborneLiftPx);
 
     if (dodge.basePose) {
+      const remainingRunway = Math.max(0, sample.availableRunwayPx - Math.abs(clampedDisplayX));
+      const facing = rig.getFacing();
+      const poseWorldShift = dodge.basePose.rootOffsetX * facing;
+      const sameDir = poseWorldShift * dodge.evadeDir > 0;
+      const clampedPoseRootX =
+        sameDir && Math.abs(poseWorldShift) > remainingRunway
+          ? Math.sign(dodge.basePose.rootOffsetX) * remainingRunway
+          : dodge.basePose.rootOffsetX;
       rig.setCustomPose(
         {
           ...dodge.basePose,
+          rootOffsetX: clampedPoseRootX,
           pelvisDropPx: spec.isFloating ? 0 : dodge.basePose.pelvisDropPx + sample.pelvisDropDeltaPx,
           frontFootOffsetX: dodge.basePose.frontFootOffsetX + sample.frontFootOffsetDeltaX,
           backFootOffsetX: dodge.basePose.backFootOffsetX + sample.backFootOffsetDeltaX,
@@ -264,7 +348,7 @@ export function stepProgressiveDodge(
       dodge.returning = true;
       dodge.weaveHopActive = false;
       dodge.returnElapsedMs = 0;
-      dodge.fromOffsetX = dodge.currentOffsetX;
+      dodge.fromOffsetX = clampedDisplayX;
       rig.setAirborneLiftPx(0);
       rig.setLegOverride(null);
       if (weaponId && isMeleeWeaponId(weaponId)) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 75);
@@ -283,6 +367,11 @@ export function stepProgressiveDodge(
     dodge.active = false;
     dodge.currentOffsetX = 0;
     dodge.basePose = null;
+    dodge.phaseElapsedMs = DODGE_PHASE_WINDOW_MS;
+    dodge.renderAlpha = 1;
+    dodge.phaseRimIntensity = 0;
+    dodge.phaseRimHex = null;
+    dodge.phaseTintHex = null;
     rig.setLegOverride(null);
     rig.setRootX(homeX);
   }

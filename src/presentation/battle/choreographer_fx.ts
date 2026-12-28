@@ -9,11 +9,8 @@ import {
 } from '../physics/footwork_solver.ts';
 import {
   type AirborneParams,
-  type AirborneSample,
-  computeLandingFeedback,
   computeLandingKineticEnergy,
   computeTotalMassKg,
-  sampleAirborneTrajectory,
   solveAirborneParams,
 } from '../physics/kinematics_solver.ts';
 import {
@@ -25,11 +22,9 @@ import {
   REFERENCE_MASS_KG,
 } from '../physics/physics_types.ts';
 import type { WeaponClipRegistrySlot } from '../render/clips/clip_registry.ts';
-import { snapPx } from '../render/compositor.ts';
 import {
   type MeleePosePhase,
   type MeleeWeaponId,
-  evaluateDefenderReactionPose,
   evaluateMeleeActionPose,
   evaluateMeleeStancePose,
   isMeleeWeaponId,
@@ -58,6 +53,7 @@ import {
   stepProgressiveDodge,
   stepTragicCollapse,
 } from './dodge_death.ts';
+import { type VerticalLaunchState, stepDefenderVerticalLaunch } from './defender_recovery.ts';
 
 export const HIT_FLASH_DURATION_MS = 80;
 export const RAPID_HIT_FLASH_DECAY_MS = 45;
@@ -103,19 +99,7 @@ export interface FlinchTracker {
   readonly sampleScratch: FlinchFootworkSample;
 }
 
-export interface VerticalLaunchTracker {
-  active: boolean;
-  phase: 'air' | 'landing_compress' | 'floor_down' | 'stand_up';
-  elapsedMs: number;
-  airDurationMs: number;
-  peakHeightPx: number;
-  landingEk: number;
-  postReturnWaitMs: number;
-  standUpDurationMs: number;
-  lethal: boolean;
-  airborneParams: AirborneParams | null;
-  readonly airborneScratch: AirborneSample;
-}
+export type VerticalLaunchTracker = VerticalLaunchState;
 
 export function createHitFlashTracker(): HitFlashTracker {
   return {
@@ -158,8 +142,10 @@ export function createVerticalLaunchTracker(): VerticalLaunchTracker {
     peakHeightPx: 18,
     landingEk: 0,
     postReturnWaitMs: 0,
-    standUpDurationMs: 180,
+    standUpDurationMs: 320,
     lethal: false,
+    riseDustFired: false,
+    startPose: null,
     airborneParams: null,
     airborneScratch: {
       offsetY: 0,
@@ -459,85 +445,21 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
   }
 
   if (launch.active) {
-    launch.elapsedMs += simDt;
-    rig.setRootX(homeX);
-    const arch = rig.getArchetypeId();
-    if (launch.phase === 'air') {
-      const airSample = launch.airborneParams
-        ? sampleAirborneTrajectory(launch.airborneParams, launch.elapsedMs, launch.airborneScratch)
-        : null;
-      const u = Math.min(1, launch.elapsedMs / Math.max(1, launch.airDurationMs));
-      const liftPx = airSample ? Math.max(0, -airSample.offsetY) : 4 * u * (1 - u) * launch.peakHeightPx;
-      rig.setAirborneLiftPx(liftPx);
-      const landed = airSample ? airSample.phase === 'landed' : u >= 1;
-      if (!landed) {
-        if (airSample) {
-          if (airSample.phase === 'ascent') {
-            rig.setLegOverride({ phase: 'toe_off', phaseProgress: Math.min(1, u / 0.35) });
-          } else if (airSample.phase === 'apex') {
-            rig.setLegOverride({ phase: 'air_tuck', phaseProgress: Math.min(1, Math.max(0, (u - 0.2) / 0.5)) });
-          } else {
-            rig.setLegOverride({ phase: 'landing_reach', phaseProgress: Math.min(1, Math.max(0, (u - 0.65) / 0.35)) });
-          }
-        } else if (u < 0.18) {
-          rig.setLegOverride({ phase: 'toe_off', phaseProgress: u / 0.18 });
-        } else if (u < 0.72) {
-          rig.setLegOverride({ phase: 'air_tuck', phaseProgress: (u - 0.18) / 0.54 });
-        } else {
-          rig.setLegOverride({ phase: 'landing_reach', phaseProgress: (u - 0.72) / 0.28 });
-        }
-        return;
-      }
-      rig.setAirborneLiftPx(0);
-      const feedback = computeLandingFeedback(launch.landingEk);
-      if (ctx.onAnvilDust) ctx.onAnvilDust(homeX, launch.landingEk);
-      else ctx.onGroundDust(homeX, Math.max(8, snapPx(8 + feedback.dustIntensity * 6)), '#c6d4e1');
-      ctx.onCameraShake(Math.max(2, feedback.cameraThudPx), 100);
-      if (launch.lethal) {
-        launch.active = false;
-        rig.setLegOverride(null);
-        ctx.onStartCollapse(true);
-        return;
-      }
-      launch.phase = 'landing_compress';
-      launch.elapsedMs = 0;
-      launch.postReturnWaitMs = 0;
-      rig.setLegOverride({ phase: 'landing_compress', phaseProgress: 0, landingEk: launch.landingEk });
-      return;
-    }
-    if (launch.phase === 'landing_compress') {
-      const cu = Math.min(1, launch.elapsedMs / LAUNCH_LANDING_COMPRESS_MS);
-      rig.setLegOverride({ phase: 'landing_compress', phaseProgress: cu, landingEk: launch.landingEk });
-      if (cu >= 1) {
-        launch.phase = 'floor_down';
-        launch.elapsedMs = 0;
-        rig.setLegOverride(null);
-        rig.setCollapseProgress(arch === 'ColossalPinnacle' ? 0.18 : 0.62);
-        rig.setCustomPose(evaluateDefenderReactionPose(arch, 'floor_down', idleIdx), 50);
-      }
-      return;
-    }
-    if (launch.phase === 'floor_down') {
-      if (ctx.heroReturnedHome) {
-        launch.postReturnWaitMs += simDt;
-        if (launch.postReturnWaitMs >= POST_RETURN_STANDUP_DELAY_MS) {
-          launch.phase = 'stand_up';
-          launch.elapsedMs = 0;
-          rig.setCustomPose(evaluateDefenderReactionPose(arch, 'stand_up', idleIdx), 75);
-        }
-      }
-      return;
-    }
-    const standU = Math.min(1, launch.elapsedMs / launch.standUpDurationMs);
-    const startCollapse = arch === 'ColossalPinnacle' ? 0.18 : 0.62;
-    rig.setCollapseProgress(startCollapse * (1 - standU));
-    if (standU >= 1) {
-      launch.active = false;
-      rig.setCollapseProgress(0);
-      rig.setLegOverride(null);
-      if (weaponId && isMeleeWeaponId(weaponId)) rig.setCustomPose(evaluateMeleeStancePose(arch, weaponId, idleIdx), 70);
-      else rig.setPose('idle', { blendMs: 70 });
-    }
+    stepDefenderVerticalLaunch(
+      launch,
+      rig,
+      homeX,
+      weaponId,
+      idleIdx,
+      ctx.heroReturnedHome,
+      simDt,
+      LAUNCH_LANDING_COMPRESS_MS,
+      POST_RETURN_STANDUP_DELAY_MS,
+      ctx.onGroundDust,
+      ctx.onAnvilDust,
+      ctx.onCameraShake,
+      ctx.onStartCollapse,
+    );
     return;
   }
 

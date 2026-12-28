@@ -116,6 +116,10 @@ export interface FighterRenderState {
   readonly swingAngleOffsetRad: number;
   readonly aimElevationRad: number;
   readonly hitFlashHex: string | null;
+  readonly renderAlpha?: number | undefined;
+  readonly phaseRimHex?: string | null | undefined;
+  readonly phaseTintHex?: string | null | undefined;
+  readonly phaseTintMix?: number | undefined;
   readonly weaponOpacity?: number | undefined;
   readonly weaponGlowHex?: string | null | undefined;
   readonly weaponGlowMix?: number | undefined;

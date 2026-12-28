@@ -21,6 +21,10 @@ const SCRATCH_OX = 112;
 const SCRATCH_OY = 168;
 const SCRATCH_SIZE = SCRATCH_W * SCRATCH_H;
 
+const ALPHA_REGION_MAX_W = 240;
+const ALPHA_REGION_MAX_H = 220;
+const alphaRegionBg = new Uint32Array(ALPHA_REGION_MAX_W * ALPHA_REGION_MAX_H);
+
 const scratchSubPart = new Uint8Array(SCRATCH_SIZE);
 const scratchTone = new Uint8Array(SCRATCH_SIZE);
 const scratchRampId = new Uint8Array(SCRATCH_SIZE);
@@ -41,6 +45,8 @@ export interface CompiledRamps {
   readonly hitFlashAbgr: number;
   readonly ghostAbgr: number;
   readonly ghostAlpha: number;
+  readonly phaseTintAbgr: number;
+  readonly phaseTintMix: number;
 }
 
 function compileRamp(r: MaterialRamp): readonly [number, number, number, number] {
@@ -65,7 +71,64 @@ export function buildCompiledRamps(frame: SolvedSkeletonFrame, options: Skeleton
     hitFlashAbgr: options.hitFlashHex ? hexToAbgr(options.hitFlashHex) : 0,
     ghostAbgr: options.ghostTintHex ? hexToAbgr(options.ghostTintHex) : 0,
     ghostAlpha: options.ghostAlpha ?? 0.5,
+    phaseTintAbgr: options.phaseTintHex ? hexToAbgr(options.phaseTintHex) : 0,
+    phaseTintMix: Math.max(0, Math.min(1, options.phaseTintMix ?? 0)),
   };
+}
+
+// Single-pass uniform alpha compositing over a bounded fighter region prevents double-blended seams and ink halos
+export function withCompositorAlphaRegion(
+  compositor: DualBufferCompositor,
+  centerLocalPxX: number,
+  centerLocalPxY: number,
+  halfW: number,
+  topH: number,
+  botH: number,
+  alpha: number,
+  drawFn: () => void,
+): void {
+  const safeAlpha = Math.max(0, Math.min(1, alpha));
+  if (safeAlpha >= 0.996) {
+    drawFn();
+    return;
+  }
+  if (safeAlpha <= 0.004) return;
+  const wLimit = compositor.width;
+  const hLimit = compositor.height;
+  const cx = snapPx(centerLocalPxX);
+  const cy = snapPx(centerLocalPxY);
+  const clampedHalfW = Math.min(halfW, (ALPHA_REGION_MAX_W >> 1) - 1);
+  const clampedTopH = Math.min(topH, ALPHA_REGION_MAX_H - 36);
+  const clampedBotH = Math.min(botH, ALPHA_REGION_MAX_H - clampedTopH - 1);
+  const x0 = Math.max(0, cx - clampedHalfW);
+  const x1 = Math.min(wLimit, cx + clampedHalfW);
+  const y0 = Math.max(0, cy - clampedTopH);
+  const y1 = Math.min(hLimit, cy + clampedBotH);
+  const rw = x1 - x0;
+  const rh = y1 - y0;
+  if (rw <= 0 || rh <= 0 || rw * rh > alphaRegionBg.length) {
+    drawFn();
+    return;
+  }
+  const pixels = compositor.colorPixels;
+  for (let row = 0; row < rh; row += 1) {
+    const srcOff = (y0 + row) * wLimit + x0;
+    const dstOff = row * rw;
+    for (let col = 0; col < rw; col += 1) {
+      alphaRegionBg[dstOff + col] = pixels[srcOff + col] ?? 0;
+    }
+  }
+  drawFn();
+  for (let row = 0; row < rh; row += 1) {
+    const srcOff = (y0 + row) * wLimit + x0;
+    const dstOff = row * rw;
+    for (let col = 0; col < rw; col += 1) {
+      const idx = srcOff + col;
+      const bg = alphaRegionBg[dstOff + col] ?? 0;
+      const cur = pixels[idx] ?? 0;
+      if (cur !== bg) pixels[idx] = mixAbgr(bg, cur, safeAlpha);
+    }
+  }
 }
 
 export function resetScratch(): void {
@@ -275,7 +338,8 @@ export function flushScratchLayer(
     const fwdEmpty = (scratchSubPart[idx + 1] ?? 0) === 0;
     if (enableRimLight && fixed === 0 && (upEmpty || fwdEmpty)) {
       if ((scratchNormY[idx] ?? 0) <= -14 || (scratchNormX[idx] ?? 0) >= 18) {
-        color = mixAbgr(color, compiled.rimAbgr, 0.56);
+        const rimWeight = compiled.phaseTintAbgr !== 0 ? 0.56 + 0.22 * compiled.phaseTintMix : 0.56;
+        color = mixAbgr(color, compiled.rimAbgr, rimWeight);
       }
     }
 
@@ -283,6 +347,9 @@ export function flushScratchLayer(
     const rightSp = scratchSubPart[idx + 1] ?? 0;
     if (fixed === 0 && ((downSp !== 0 && downSp > sp + 1) || (rightSp !== 0 && rightSp > sp + 1))) {
       color = compiled.seamAbgr;
+    }
+    if (fixed === 0 && compiled.phaseTintAbgr !== 0 && compiled.phaseTintMix > 0.01) {
+      color = mixAbgr(color, compiled.phaseTintAbgr, 0.22 * compiled.phaseTintMix);
     }
 
     const wx = rootPxX + lx * frame.facing;

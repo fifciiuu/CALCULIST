@@ -490,7 +490,8 @@ export function solveSkeletonFrame(
   const frontHipX = pelvisLocalX - spec.stanceSpreadPx * (0.56 - collapse * 0.24);
   const backHipX = pelvisLocalX + spec.stanceSpreadPx * (0.46 - collapse * 0.28);
   const legHipY = Math.min(GROUNDED_ANKLE_LOCAL_Y - 1.2, pelvisLocalY + 0.8);
-  const proneBlend = collapse >= 0.45 ? 1 : collapse <= 0.2 ? 0 : (collapse - 0.2) / 0.25;
+  const proneU = collapse >= 0.45 ? 1 : collapse <= 0.12 ? 0 : (collapse - 0.12) / 0.33;
+  const proneBlend = proneU * proneU * (3 - 2 * proneU);
 
   const frontLegLocal =
     proneBlend >= 1

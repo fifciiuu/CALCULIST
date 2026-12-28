@@ -28,6 +28,7 @@ import type {
 } from './battle_types.ts';
 import type { BattleCameraSnapshot } from './camera.ts';
 import type { ActiveSlashEntry } from './combat_fx_emitters.ts';
+import type { ProgressiveDodgeTracker } from './dodge_death.ts';
 import type { EquipSwapVisualState } from './equip_and_arcs.ts';
 
 export interface SnapshotBuildParams {
@@ -75,8 +76,9 @@ export interface SnapshotBuildParams {
   readonly ranged?: RangedSceneSnapshot | null | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
-  readonly dodgeStepCount: number;
-  readonly lastDodgePoseKind: DefenderReactionKind | null;
+  readonly defenderDodge?: ProgressiveDodgeTracker | undefined;
+  readonly dodgeStepCount?: number | undefined;
+  readonly lastDodgePoseKind?: DefenderReactionKind | null | undefined;
   readonly deathBeat: DeathBeat;
   readonly defenderFlinchActive?: boolean | undefined;
   readonly defenderFlinchCount?: number | undefined;
@@ -235,6 +237,10 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
       swingAngleOffsetRad: 0,
       aimElevationRad: 0,
       hitFlashHex: p.defenderHitFlashHex,
+      renderAlpha: p.defenderDodge ? p.defenderDodge.renderAlpha : 1,
+      phaseRimHex: p.defenderDodge?.phaseRimHex ?? null,
+      phaseTintHex: p.defenderDodge?.phaseTintHex ?? null,
+      phaseTintMix: p.defenderDodge?.phaseRimIntensity ?? 0,
       droppedWeapon: p.defenderDroppedWeapon,
       dodgeGhosts: p.defenderDodgeGhosts,
     },
@@ -250,8 +256,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,
     defenderLaunched: p.defenderLaunched,
-    dodgeStepCount: p.dodgeStepCount,
-    lastDodgePoseKind: p.lastDodgePoseKind,
+    dodgeStepCount: p.defenderDodge ? p.defenderDodge.stepCount : (p.dodgeStepCount ?? 0),
+    lastDodgePoseKind: p.defenderDodge ? p.defenderDodge.lastPoseKind : (p.lastDodgePoseKind ?? null),
     deathBeat: p.deathBeat,
     defenderFlinchActive: p.defenderFlinchActive,
     defenderFlinchCount: p.defenderFlinchCount,

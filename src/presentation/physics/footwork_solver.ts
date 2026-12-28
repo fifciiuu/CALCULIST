@@ -55,6 +55,7 @@ export interface AthleticDodgeFootworkSample {
   progress: number;
   startOffsetX: number;
   targetOffsetX: number;
+  swayOffsetX: number;
   offsetX: number;
   worldX: number;
   airborneLiftPx: number;
@@ -346,6 +347,14 @@ export function sampleAthleticDodgeFootwork(
     profile.locomotionStyle === 'grounded_heavy' ||
     profile.locomotionStyle === 'grounded_rigid' ||
     profile.locomotionStyle === 'monumental_brace';
+  const swayScale =
+    profile.locomotionStyle === 'monumental_brace' ? 0.55 : isHeavyMode ? 0.75 : 1.0;
+  const swayPeakPx =
+    (stage === 'slip_step' ? 3.2 : stage === 'split_duck_step' ? 4.0 : stage === 'counter_lunge_sway' ? 4.4 : 3.0) *
+    swayScale;
+  const rawSwayMag = u > 0 && u < 1 ? Math.sin(u * Math.PI) * swayPeakPx : 0;
+  const clampedTotalMag = Math.min(availableRunwayPx, currentMag + rawSwayMag);
+  const swayOffsetX = dir * Math.max(0, clampedTotalMag - currentMag);
   const hopHeight = isWeave ? (isHeavyMode ? DODGE_WEAVE_HOP_HEAVY_PX : DODGE_WEAVE_HOP_AGILE_PX) : 0;
   const airborneLiftPx = isWeave && u > 0 && u < 1 ? 4 * u * (1 - u) * hopHeight : 0;
 
@@ -356,29 +365,29 @@ export function sampleAthleticDodgeFootwork(
   let legPhase: LegLocomotionPhase | null = null;
 
   if (stage === 'slip_step') {
-    pelvisDropDeltaPx = 1.0 * eased;
-    frontFootOffsetDeltaX = -1.6 * eased;
-    backFootOffsetDeltaX = 0.8 * eased;
+    pelvisDropDeltaPx = 1.6 * eased;
+    frontFootOffsetDeltaX = -2.2 * eased;
+    backFootOffsetDeltaX = 1.2 * eased;
   } else if (stage === 'split_duck_step') {
-    pelvisDropDeltaPx = 2.6 * eased;
-    frontFootOffsetDeltaX = -2.8 * eased;
-    backFootOffsetDeltaX = 2.4 * eased;
-  } else if (stage === 'counter_lunge_sway') {
-    pelvisDropDeltaPx = 2.0 * eased;
-    frontFootOffsetDeltaX = -3.4 * eased;
+    pelvisDropDeltaPx = 3.2 * eased;
+    frontFootOffsetDeltaX = -3.2 * eased;
     backFootOffsetDeltaX = 2.8 * eased;
+  } else if (stage === 'counter_lunge_sway') {
+    pelvisDropDeltaPx = 2.6 * eased;
+    frontFootOffsetDeltaX = -3.8 * eased;
+    backFootOffsetDeltaX = 3.2 * eased;
   } else {
     tuckedKnees = u >= 0.14 && u <= 0.84;
     legPhase = u < 0.14 ? 'toe_off' : u <= 0.84 ? 'air_tuck' : 'landing_compress';
     pelvisDropDeltaPx = u > 0.84 ? 1.8 * (1 - (u - 0.84) / 0.16) : 0;
-    frontFootOffsetDeltaX = -2.2 * eased;
-    backFootOffsetDeltaX = 1.6 * eased;
+    frontFootOffsetDeltaX = -2.6 * eased;
+    backFootOffsetDeltaX = 2.0 * eased;
   }
 
-  const offsetX = dir * currentMag;
+  const offsetX = dir * clampedTotalMag;
   const pushOffDust = profile.locomotionStyle !== 'hover_spring' && u <= 0.25 && clampedTargetMag > clampedStartMag;
   const sample: AthleticDodgeFootworkSample = out ?? {
-    stage, hitIndex: safeIdx, progress: u, startOffsetX: 0, targetOffsetX: 0, offsetX: 0, worldX: safeStartX,
+    stage, hitIndex: safeIdx, progress: u, startOffsetX: 0, targetOffsetX: 0, swayOffsetX: 0, offsetX: 0, worldX: safeStartX,
     airborneLiftPx: 0, pelvisDropDeltaPx: 0, frontFootOffsetDeltaX: 0, backFootOffsetDeltaX: 0,
     tuckedKnees: false, legPhase: null, clampedToRunway: false, availableRunwayPx: 0, pushOffDust: false,
   };
@@ -387,6 +396,7 @@ export function sampleAthleticDodgeFootwork(
   sample.progress = u;
   sample.startOffsetX = dir * clampedStartMag;
   sample.targetOffsetX = dir * clampedTargetMag;
+  sample.swayOffsetX = swayOffsetX;
   sample.offsetX = offsetX;
   sample.worldX = safeStartX + offsetX;
   sample.airborneLiftPx = airborneLiftPx;
