@@ -280,12 +280,19 @@ export function applyWeaponActionClipPlayback(
   const phaseWeight = baseSample.phase === 'swingArc' ? 0.35 : 0;
   const laggedMs = computeWhipLagSampleMs(elapsedMs, weaponId, phaseWeight, whipLagScale);
   const activeWhipLagMs = Math.max(0, elapsedMs - laggedMs);
+  const laggedSample = activeWhipLagMs > 0.01 ? sampleAnimClip(clip, laggedMs) : baseSample;
+  const rawLagDelta = laggedSample.weaponAngleRad - baseSample.weaponAngleRad;
+  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : Math.PI;
+  const clampedLagDelta =
+    rawLagDelta < -maxSafeLagRad ? -maxSafeLagRad : rawLagDelta > maxSafeLagRad ? maxSafeLagRad : rawLagDelta;
   const finalSample =
     activeWhipLagMs > 0.01
-      ? { ...baseSample, weaponAngleRad: sampleAnimClip(clip, laggedMs).weaponAngleRad }
+      ? { ...baseSample, weaponAngleRad: baseSample.weaponAngleRad + clampedLagDelta }
       : baseSample;
   const postPeakMs =
-    baseSample.phase === 'followThrough' ? baseSample.segmentProgress * 120 : 0;
+    baseSample.phase === 'followThrough' && baseSample.segmentProgress <= 0.72
+      ? baseSample.segmentProgress * 120
+      : 0;
   const swingSign: 1 | -1 = baseSample.weaponAngleRad < 0 ? -1 : 1;
   const overshootRad = computeFollowThroughOvershootRad(
     postPeakMs,

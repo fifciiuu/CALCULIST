@@ -511,5 +511,5 @@ export function renderDroppedMeleeWeapon(
   else if (weaponId === 'greatsword') rasterizeGreatswordState(angleRad, 'profile', 10, 1.0);
   else if (weaponId === 'spear') rasterizeSpearState(angleRad, 'profile', 1.0);
   else rasterizeFittedGauntlet(angleRad, false, 1.0);
-  flushWeaponBuffer(compositor, x + offsetX, y + offsetY, facing, biomeRimHex, 0.88, null, null, 0);
+  flushWeaponBuffer(compositor, x + offsetX, y + offsetY, facing, biomeRimHex, 0.88, null, null, 0, snapPx(FLOOR_Y + offsetY));
 }

@@ -10,6 +10,8 @@ import {
 
 export const GAUNTLETS_HUMANOID_MIN_ELBOW_FLEX_RAD = 0.05;
 export const MAX_ANATOMY_ELBOW_FLEX_RAD = 2.45;
+export const EXPRESSIVE_SWING_SHOULDER_RANGE_RAD: readonly [number, number] = [-3.05, 2.45];
+export const EXPRESSIVE_SWING_WRIST_CAP_RAD = 1.15;
 export const WHIP_LAG_MAX_MS = 35;
 export const IDLE_CARRY_SAG_MAX_PX = 2;
 export const HOLSTER_STRAP_SWAY_MAX_PX = 2;
@@ -45,6 +47,7 @@ export interface AnatomyPoseInput {
   readonly leadForearmAxisRad?: number | undefined;
   readonly gripSlidePx?: number | undefined;
   readonly maxGripReachPx?: number | undefined;
+  readonly expressiveSwing?: boolean | undefined;
 }
 
 export interface ClampedAnatomyPose {
@@ -189,7 +192,13 @@ export function clampAnatomyPose(
 ): ClampedAnatomyPose {
   const anatomy: AnatomyProfile = SKELETON_ANATOMY_PROFILES[archetype];
   const weapon: WeaponPhysicsProfile = WEAPON_PHYSICS_PROFILES[weaponId];
-  const [shMin, shMax] = anatomy.shoulderRangeRad;
+  const expressive = pose.expressiveSwing === true;
+  const shMin = expressive
+    ? Math.min(anatomy.shoulderRangeRad[0], EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[0])
+    : anatomy.shoulderRangeRad[0];
+  const shMax = expressive
+    ? Math.max(anatomy.shoulderRangeRad[1], EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[1])
+    : anatomy.shoulderRangeRad[1];
   const [torsoMin, torsoMax] = anatomy.torsoLeanRangeRad;
   const minElbow = getEffectiveMinElbowFlexRad(archetype, weaponId);
 
@@ -236,7 +245,9 @@ export function clampAnatomyPose(
     const rawWeapon = sanitizeFinite(pose.weaponAngleRad, 0);
     const forearmAxis = sanitizeFinite(pose.leadForearmAxisRad, 0);
     const delta = wrapAngleRad(rawWeapon - forearmAxis);
-    const cap = weapon.wristLockCapRad;
+    const cap = expressive
+      ? Math.max(weapon.wristLockCapRad, EXPRESSIVE_SWING_WRIST_CAP_RAD)
+      : weapon.wristLockCapRad;
     const clampedDelta = clamp(delta, -cap, cap);
     weaponAngleRad = forearmAxis + clampedDelta;
     const excess = Math.abs(delta) - cap;

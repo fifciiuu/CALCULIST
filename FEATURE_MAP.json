@@ -225,6 +225,7 @@
         "src/presentation/render/anim_clip.ts",
         "src/presentation/render/clips/clip_contracts.ts",
         "src/presentation/render/clips/clip_playback.ts",
+        "src/presentation/render/clips/sword_flourish_clip.ts",
         "src/presentation/render/clips/sword_clips.ts",
         "src/presentation/render/clips/axe_clips.ts",
         "src/presentation/render/clips/greatsword_clips.ts",
@@ -252,6 +253,7 @@
         "src/presentation/render/gauntlet_fx.ts",
         "src/presentation/render/perspective_slash.ts",
         "src/presentation/render/flourish_fx.ts",
+        "src/presentation/render/blood_fx.ts",
         "src/presentation/render/weapon_renderer.ts",
         "src/presentation/render/pools.ts",
         "src/dev/dev_lab_stage.ts",
@@ -280,10 +282,11 @@
         "tests/pass2b_r3_bow.test.ts",
         "tests/pass2b_r4_daggers.test.ts",
         "tests/pass2b_r5_astral_orb.test.ts",
-        "tests/pass2b_polish0_global.test.ts"
+        "tests/pass2b_polish0_global.test.ts",
+        "tests/pass2b_polish1_sword.test.ts"
       ],
-      "status": "implemented_pass_2b_polish_0",
-      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools, 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & canonical grip rails across all 10 base weapons (Sword, Axe, Greatsword, Spear, Gauntlets, Wand, Tome, Bow, Throwing Daggers, and Astral Orb hovering cosmic sphere on critically-damped 2D spring with orbiting 12 FPS pixel dust ring, pulsing gravity sphere + implosion-burst Normal, overhead 3-shard HERO_OVERDRIVE split + twin opposite curved comet dives + 400ms overhead star convergence inhale + collapsing star horizontal star-flare ring, subdued 0.68x dimmed back holster & 2.0s Tri-Shard Orbit + 4-point Magnetic Snap-Lock flourish), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), forged iron-umber vs HERO_OVERDRIVE knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared ranged weapon/projectile/vortex/piercing-beam/arcane-shatter/ember-whip-smoke renderer (`ranged_renderer.ts`), isolated ranged FX (`tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_polish_1c",
+      "description": "Dual-buffer 480–640x270 pixel compositor with adaptive-wide cosmetic corridor overscan, canonical 480-centered projection, snapPx(), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons with Law 1 knuckle-wrap draw order, 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 base weapons (Sword with rigid steel, 1.8px crossguard/knuckle dark-collar separation, longer 10–12px 2H grip/pommel, true -137.5 deg forward-hands Vom Tag idle, locked shoulder-carry dash, 3.1s heavy-momentum Crit with real blade-on-guard grinding clash -> Hit-2 shatter, zero-snap 2.7s 1H blood-flick -> continuous 180 deg reverse spin -> exact Standing Pommel-Plant flourish in `sword_flourish_clip.ts`, and mishandled-blade Backlash; Axe; Greatsword; Spear; Gauntlets; Wand; Tome; Bow; Throwing Daggers; and Astral Orb), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), forged iron-umber vs HERO_OVERDRIVE knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared ranged weapon/projectile/vortex/piercing-beam/arcane-shatter/ember-whip-smoke renderer (`ranged_renderer.ts`), isolated ranged FX (`tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -358,9 +361,11 @@
         "tests/pass2b_r2_tome.test.ts",
         "tests/pass2b_r3_bow.test.ts",
         "tests/pass2b_r4_daggers.test.ts",
-        "tests/pass2b_r5_astral_orb.test.ts"
+        "tests/pass2b_r5_astral_orb.test.ts",
+        "tests/pass2b_polish0_global.test.ts",
+        "tests/pass2b_polish1_sword.test.ts"
       ],
-      "status": "implemented_pass_2b_r5"
+      "status": "implemented_pass_2b_polish_1"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

@@ -37,6 +37,7 @@ export interface WeaponAnimKeyframe {
   readonly offHandLocalX?: number | undefined;
   readonly offHandLocalY?: number | undefined;
   readonly weaponAngleRad: number;
+  readonly wristNeutralOffsetRad?: number | undefined;
   readonly gripMainDist: number;
   readonly gripOffDist: number | null;
   readonly handSlide: number;
@@ -46,6 +47,7 @@ export interface WeaponAnimKeyframe {
   readonly allowFloorBurial?: boolean | undefined;
   readonly allowOverheadReach?: boolean | undefined;
   readonly allowFullExtension?: boolean | undefined;
+  readonly expressiveSwing?: boolean | undefined;
   readonly clothSwayBias: number;
 }
 
@@ -72,6 +74,7 @@ export interface SampledWeaponAnimClip {
   readonly offHandLocalX: number | null;
   readonly offHandLocalY: number | null;
   readonly weaponAngleRad: number;
+  readonly wristNeutralOffsetRad: number;
   readonly gripMainDist: number;
   readonly gripOffDist: number | null;
   readonly handSlide: number;
@@ -81,6 +84,7 @@ export interface SampledWeaponAnimClip {
   readonly allowFloorBurial: boolean;
   readonly allowOverheadReach: boolean;
   readonly allowFullExtension: boolean;
+  readonly expressiveSwing: boolean;
   readonly clothSwayBias: number;
 }
 
@@ -125,6 +129,7 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     offHandLocalX: kf.offHandLocalX ?? null,
     offHandLocalY: kf.offHandLocalY ?? null,
     weaponAngleRad: kf.weaponAngleRad,
+    wristNeutralOffsetRad: kf.wristNeutralOffsetRad ?? 0,
     gripMainDist: kf.gripMainDist,
     gripOffDist: kf.gripOffDist,
     handSlide: kf.handSlide,
@@ -134,6 +139,7 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     allowFloorBurial: kf.allowFloorBurial === true,
     allowOverheadReach: kf.allowOverheadReach !== false,
     allowFullExtension: kf.allowFullExtension !== false,
+    expressiveSwing: kf.expressiveSwing === true,
     clothSwayBias: kf.clothSwayBias,
   };
 }
@@ -155,6 +161,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       offHandLocalX: null,
       offHandLocalY: null,
       weaponAngleRad: 0,
+      wristNeutralOffsetRad: 0,
       gripMainDist: 0,
       gripOffDist: null,
       handSlide: 0,
@@ -164,6 +171,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       allowFloorBurial: false,
       allowOverheadReach: true,
       allowFullExtension: true,
+      expressiveSwing: false,
       clothSwayBias: 0,
     };
   }
@@ -215,6 +223,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     offHandLocalX,
     offHandLocalY,
     weaponAngleRad: lerp(a.weaponAngleRad, b.weaponAngleRad, easedU),
+    wristNeutralOffsetRad: lerp(a.wristNeutralOffsetRad ?? 0, b.wristNeutralOffsetRad ?? 0, easedU),
     gripMainDist: lerp(a.gripMainDist, b.gripMainDist, easedU),
     gripOffDist,
     handSlide: lerp(a.handSlide, b.handSlide, easedU),
@@ -227,6 +236,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     allowFloorBurial: a.allowFloorBurial === true || (rawU >= 0.5 && b.allowFloorBurial === true),
     allowOverheadReach: a.allowOverheadReach !== false || b.allowOverheadReach !== false,
     allowFullExtension: a.allowFullExtension !== false || b.allowFullExtension !== false,
+    expressiveSwing: a.expressiveSwing === true || b.expressiveSwing === true,
     clothSwayBias: lerp(a.clothSwayBias, b.clothSwayBias, easedU),
   };
 }

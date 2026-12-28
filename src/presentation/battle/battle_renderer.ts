@@ -382,7 +382,9 @@ export function renderBattleScene(
   });
   onLayerDrawn?.('groundDust');
 
-  const deferAttackerFrontArm = attacker.weaponId !== null && attacker.weaponId !== 'gauntlets';
+  const deferAttackerFrontArm =
+    (attacker.weaponId !== null && attacker.weaponId !== 'gauntlets') ||
+    snapshot.pinnedWorldWeapon?.weaponId === 'sword';
   drawFighterBody(compositor, attacker, rimHex, worldX, worldY, false, deferAttackerFrontArm);
   onLayerDrawn?.('attackerBody');
 
@@ -449,27 +451,28 @@ export function renderBattleScene(
       daggersState: snapshot.ranged?.daggers?.weapon ?? null,
       astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
     });
-    if (deferAttackerFrontArm) {
-      const frontOpts = {
-        biomeRimHex: rimHex,
-        offsetX: worldX,
-        offsetY: worldY,
-        hitFlashHex: attacker.hitFlashHex,
-      };
-      renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
-      if (
-        (attacker.weaponOpacity ?? 1) > 0.2 &&
-        attacker.weaponId !== 'tome' &&
-        attacker.weaponId !== 'bow' &&
-        attacker.weaponId !== 'throwing_daggers' &&
-        attacker.weaponId !== 'astral_orb'
-      ) {
-        renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
-      }
-    }
     if ((attacker.weaponGlowMix ?? 0) > 0.08 && attacker.weaponGlowHex) {
       const hm = attacker.frame.sockets.hand_main;
       compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
+    }
+  }
+  if (deferAttackerFrontArm) {
+    const frontOpts = {
+      biomeRimHex: rimHex,
+      offsetX: worldX,
+      offsetY: worldY,
+      hitFlashHex: attacker.hitFlashHex,
+    };
+    renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
+    if (
+      attacker.weaponId !== null &&
+      (attacker.weaponOpacity ?? 1) > 0.2 &&
+      attacker.weaponId !== 'tome' &&
+      attacker.weaponId !== 'bow' &&
+      attacker.weaponId !== 'throwing_daggers' &&
+      attacker.weaponId !== 'astral_orb'
+    ) {
+      renderGauntletKnuckleWrap(compositor, attacker.frame, resolveFighterWeaponAngleRad(attacker), frontOpts);
     }
   }
   const drewCustomFlourish =
@@ -526,6 +529,7 @@ export function renderBattleScene(
       offsetY: worldY,
     });
   }
+  pools.bloodPool.render(compositor, worldX, worldY);
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldX, worldY);
   });

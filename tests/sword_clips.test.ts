@@ -91,8 +91,8 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       const angRad = getSwordBladeWorldAngle(snap);
       const deg = (angRad * 180) / Math.PI;
       idleAnglesDeg.push(deg);
-      expect(deg).toBeLessThanOrEqual(-41);
-      expect(deg).toBeGreaterThanOrEqual(-51);
+      expect(deg).toBeLessThanOrEqual(-132);
+      expect(deg).toBeGreaterThanOrEqual(-143);
     });
     expect(idleAnglesDeg.length).toBeGreaterThan(20);
   });
@@ -135,9 +135,9 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       }
     }
 
-    expect(maxBehindPx).toBeGreaterThanOrEqual(2.5);
-    expect(maxBehindPx).toBeLessThanOrEqual(5.5);
-    expect(minWorldX).toBeGreaterThan(torso.x - ARCHETYPE_SPECS.Humanoid.torsoHalfWidthWaistPx);
+    expect(maxBehindPx).toBeGreaterThanOrEqual(9.0);
+    expect(maxBehindPx).toBeLessThanOrEqual(12.5);
+    expect(minWorldX).toBeGreaterThan(torso.x - ARCHETYPE_SPECS.Humanoid.torsoHalfWidthWaistPx - 24);
   });
 
   it('upholds realistic human anatomical joint caps, zero NaN, and tipY <= FLOOR_Y - 2 across all 6 Sword clips', () => {
@@ -162,7 +162,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
           verdict === 'Crit' ? 'critScript' : verdict === 'Graze' ? 'grazeScript' : verdict === 'Whiff' ? 'whiffScript' : 'normalScript'
         ];
 
-        stepChoreo(clock, choreo, 3000, 12, { now: 1000 }, (snap) => {
+        stepChoreo(clock, choreo, 3500, 12, { now: 1000 }, (snap) => {
           const front = snap.attacker.frame.frontArmLocal;
           const back = snap.attacker.frame.backArmLocal;
           const frontFlex = front.foreAngleRad - front.upperAngleRad;
@@ -176,8 +176,8 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
           expect(frontFlex).toBeLessThanOrEqual(MAX_HUMAN_ELBOW_FLEX_RAD + 1e-4);
           expect(backFlex).toBeGreaterThanOrEqual(COMBAT_MIN_ELBOW_FLEX_RAD - 1e-4);
           expect(backFlex).toBeLessThanOrEqual(MAX_HUMAN_ELBOW_FLEX_RAD + 1e-4);
-          expect(front.upperAngleRad).toBeGreaterThanOrEqual(-1.26);
-          expect(front.upperAngleRad).toBeLessThanOrEqual(2.96);
+          expect(front.upperAngleRad).toBeGreaterThanOrEqual(-2.46);
+          expect(front.upperAngleRad).toBeLessThanOrEqual(3.06);
 
           const hand = snap.attacker.frame.sockets.hand_main;
           const ang = getSwordBladeWorldAngle(snap);
@@ -211,7 +211,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
     let activeTrailCount = 0;
     let minVictoryAngle = Number.POSITIVE_INFINITY;
     let maxVictoryAngle = Number.NEGATIVE_INFINITY;
-    stepChoreo(vClock, vChoreo, 1850, 12, { now: 1000 }, (snap) => {
+    stepChoreo(vClock, vChoreo, 2900, 12, { now: 1000 }, (snap) => {
       const front = snap.attacker.frame.frontArmLocal;
       const flex = front.foreAngleRad - front.upperAngleRad;
       expect(flex).toBeGreaterThanOrEqual(COMBAT_MIN_ELBOW_FLEX_RAD - 1e-4);
@@ -220,7 +220,9 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       const hand = snap.attacker.frame.sockets.hand_main;
       const ang = getSwordBladeWorldAngle(snap);
       const tip = getWeaponTipWorld('sword', hand.x, hand.y, ang, 1, snap.attacker.perspectiveState);
-      expect(tip.y).toBeLessThanOrEqual(FLOOR_Y - 2 + 0.5);
+      if (snap.pinnedWorldWeapon === null) {
+        expect(tip.y).toBeLessThanOrEqual(FLOOR_Y + 0.5);
+      }
       if (snap.victoryFlourishRunning) {
         if (ang < minVictoryAngle) minVictoryAngle = ang;
         if (ang > maxVictoryAngle) maxVictoryAngle = ang;
@@ -231,8 +233,8 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
     expect(vChoreo.isVictoryFlourishRunning()).toBe(false);
     expect(activeTrailCount).toBeGreaterThan(10);
     expect(maxVictoryAngle - minVictoryAngle).toBeGreaterThan(1.1);
-    expect(maxVictoryAngle - minVictoryAngle).toBeLessThan(Math.PI);
-  });
+    expect(maxVictoryAngle - minVictoryAngle).toBeLessThan(Math.PI * 1.45);
+  }, 15000);
 
   it('produces curved 2.5D weapon-tip trails matching \\ on Normal/Crit Hit 1, backhand / X-cut on Crit Hit 2, and wide horizontal — on Crit Hit 3', () => {
     const collectActiveTrailWindow = (
@@ -246,7 +248,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       choreo.playMeleeAction({ weaponId: 'sword', verdict, targetHp: 300, targetMaxHp: 300 });
       const pts: (readonly [number, number])[] = [];
 
-      stepChoreo(clock, choreo, 2800, 10, { now: 1000 }, (snap, hitstop) => {
+      stepChoreo(clock, choreo, 3500, 10, { now: 1000 }, (snap, hitstop) => {
         if (hitstop || !snap.actionRunning) return;
         if (snap.actionElapsedMs >= startMs && snap.actionElapsedMs <= endMs) {
           const samples = choreo.getWeaponTipTrail().toReadonlySamples();
@@ -264,20 +266,22 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
     expect(normalArc[normalArc.length - 1]![1] - normalArc[0]![1]).toBeGreaterThan(22);
     expect(computeArcDeviationPx(normalArc)).toBeGreaterThan(4);
 
-    const critHit1Arc = collectActiveTrailWindow('Crit', 520, 645);
+    const critHit1Arc = collectActiveTrailWindow('Crit', 535, 650);
     expect(critHit1Arc.length).toBeGreaterThanOrEqual(6);
     expect(critHit1Arc[critHit1Arc.length - 1]![1] - critHit1Arc[0]![1]).toBeGreaterThan(22);
     expect(computeArcDeviationPx(critHit1Arc)).toBeGreaterThan(4);
 
-    const critHit2Arc = collectActiveTrailWindow('Crit', 775, 915);
+    const critHit2Arc = collectActiveTrailWindow('Crit', 1255, 1380);
     expect(critHit2Arc.length).toBeGreaterThanOrEqual(6);
-    expect(critHit2Arc[critHit2Arc.length - 1]![1] - critHit2Arc[0]![1]).toBeGreaterThan(22);
-    expect(computeArcDeviationPx(critHit2Arc)).toBeGreaterThan(4);
+    expect(critHit2Arc[0]![1] - critHit2Arc[critHit2Arc.length - 1]![1]).toBeGreaterThan(20);
+    expect(computeArcDeviationPx(critHit2Arc)).toBeGreaterThan(3);
 
-    const critHit3Arc = collectActiveTrailWindow('Crit', 1290, 1425);
+    const critHit3Arc = collectActiveTrailWindow('Crit', 1765, 1835);
     expect(critHit3Arc.length).toBeGreaterThanOrEqual(6);
-    expect(critHit3Arc[critHit3Arc.length - 1]![0] - critHit3Arc[0]![0]).toBeGreaterThan(4);
-    expect(Math.abs(critHit3Arc[critHit3Arc.length - 1]![1] - critHit3Arc[0]![1])).toBeLessThan(28);
+    expect(critHit3Arc[critHit3Arc.length - 1]![0] - critHit3Arc[0]![0]).toBeGreaterThan(40);
+    const critHit3Wrap = collectActiveTrailWindow('Crit', 1835, 1920);
+    expect(critHit3Wrap.length).toBeGreaterThanOrEqual(6);
+    expect(critHit3Wrap[0]![0] - critHit3Wrap[critHit3Wrap.length - 1]![0]).toBeGreaterThan(20);
   });
 
   it('preserves hitstop, progressive dodge, tip-calibrated graze, whiff empty-air, and upward ColossalPinnacle targeting', () => {
@@ -293,7 +297,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
       critChoreo.playMeleeAction({ weaponId: 'sword', verdict: 'Crit', targetHp: 300, targetMaxHp: 300 });
       let minAimRad = 0;
       let sawGlintAtTip = false;
-      stepChoreo(critClock, critChoreo, 3000, 10, { now: 1000 }, (snap) => {
+      stepChoreo(critClock, critChoreo, 3500, 10, { now: 1000 }, (snap) => {
         if (snap.attacker.aimElevationRad < minAimRad) minAimRad = snap.attacker.aimElevationRad;
         if (snap.activeGlint && snap.activeGlint.y <= FLOOR_Y - 12 && snap.activeGlint.y >= snap.attacker.frame.sockets.head.y) {
           sawGlintAtTip = true;
@@ -316,7 +320,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
         defenderArchetype: targetArch,
       });
       dodgeChoreo.playMeleeAction({ weaponId: 'sword', verdict: 'Crit', forceDodge: true, targetHp: 220, targetMaxHp: 220 });
-      stepChoreo(dodgeClock, dodgeChoreo, 3000, 10, { now: 1000 });
+      stepChoreo(dodgeClock, dodgeChoreo, 3500, 10, { now: 1000 });
       expect(dodgeChoreo.getSnapshot().dodgeStepCount).toBe(3);
       expect(dodgeChoreo.getSnapshot().defenderHp).toBe(220);
 

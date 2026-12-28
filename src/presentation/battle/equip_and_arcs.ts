@@ -481,7 +481,11 @@ export function resolveActionDashX(
       targetBodyHalfW,
     });
   }
-  if (verdict === 'Whiff') return attackerHomeX + (fullDashX - attackerHomeX) * 0.68;
+  if (verdict === 'Whiff') {
+    const extraMargin = Math.min(4, Math.max(0, ((targetBodyHalfW ?? 9) - 9) * 0.25));
+    const shortfallPx = 14 + extraMargin;
+    return Math.max(attackerHomeX + 10, Math.min(fullDashX - 12, fullDashX - shortfallPx));
+  }
   return fullDashX;
 }
 

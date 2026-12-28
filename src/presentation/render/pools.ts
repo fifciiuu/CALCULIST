@@ -1,3 +1,4 @@
+import { BloodSprayPool } from './blood_fx.ts';
 import {
   type DualBufferCompositor,
   INK_CONTOUR_HEX,
@@ -368,6 +369,7 @@ export interface RenderPools {
   readonly ambientPool: PriorityRingPool<AmbientParticle, AmbientSpawnInput>;
   readonly combatFxPool: PriorityRingPool<CombatFxParticle, CombatFxSpawnInput>;
   readonly floaterPool: PriorityRingPool<FloaterItem, FloaterSpawnInput>;
+  readonly bloodPool: BloodSprayPool;
   spawnAmbient(input: AmbientSpawnInput): AmbientParticle | null;
   spawnCombatFx(input: CombatFxSpawnInput): CombatFxParticle | null;
   spawnFloater(input: FloaterSpawnInput): FloaterItem | null;
@@ -532,10 +534,13 @@ export function createRenderPools(): RenderPools {
     }
   }
 
+  const bloodPool = new BloodSprayPool();
+
   return {
     ambientPool,
     combatFxPool,
     floaterPool,
+    bloodPool,
     spawnAmbient: (input) => ambientPool.spawn(input, input.priority ?? POOL_PRIORITY.LOW, input.maxLifeMs),
     spawnCombatFx: (input) => combatFxPool.spawn(input, input.priority ?? POOL_PRIORITY.NORMAL, input.maxLifeMs),
     spawnFloater: (input) => floaterPool.spawn(input, input.priority ?? POOL_PRIORITY.NORMAL, input.maxLifeMs),
@@ -543,11 +548,13 @@ export function createRenderPools(): RenderPools {
       ambientPool.step(dtMs);
       combatFxPool.step(dtMs);
       floaterPool.step(dtMs);
+      bloodPool.step(dtMs);
     },
     clearAll(): void {
       ambientPool.clear();
       combatFxPool.clear();
       floaterPool.clear();
+      bloodPool.clear();
     },
     getTelemetry: () => ({
       ambient: ambientPool.getTelemetry(),

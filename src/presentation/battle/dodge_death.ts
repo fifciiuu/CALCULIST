@@ -365,6 +365,11 @@ export function stepTragicCollapse(
   }
 }
 
+function resolveDroppedWeaponRestPose(weaponId: WeaponId): { readonly restY: number; readonly restAngleRad: number } {
+  if (weaponId === 'axe') return { restY: FLOOR_Y - 5, restAngleRad: -0.18 };
+  return { restY: FLOOR_Y - 2.2, restAngleRad: 0.04 };
+}
+
 export function stepDroppedWeaponPhysics(
   dw: DroppedWeaponState | null,
   simDt: number,
@@ -375,7 +380,7 @@ export function stepDroppedWeaponPhysics(
   const ny = dw.y + dw.vy * dtSec;
   const nx = dw.x + dw.vx * dtSec;
   const nvy = dw.vy + 420 * dtSec;
-  const restY = FLOOR_Y - 2;
+  const { restY, restAngleRad } = resolveDroppedWeaponRestPose(dw.weaponId);
   if (ny >= restY) {
     if (dw.bounceCount < 1 && Math.abs(nvy) > 36) {
       onBounce(nx);
@@ -383,9 +388,9 @@ export function stepDroppedWeaponPhysics(
         ...dw,
         x: nx,
         y: restY,
-        vx: dw.vx * 0.48,
-        vy: -Math.max(46, Math.abs(nvy) * 0.34),
-        angleRad: dw.angleRad * 0.35,
+        vx: dw.vx * 0.45,
+        vy: -Math.max(44, Math.abs(nvy) * 0.32),
+        angleRad: dw.angleRad + (restAngleRad - dw.angleRad) * 0.6,
         bounceCount: dw.bounceCount + 1,
         settled: false,
       };
@@ -396,7 +401,7 @@ export function stepDroppedWeaponPhysics(
       y: restY,
       vx: 0,
       vy: 0,
-      angleRad: 0.04,
+      angleRad: restAngleRad,
       settled: true,
     };
   }
@@ -405,7 +410,7 @@ export function stepDroppedWeaponPhysics(
     x: nx,
     y: ny,
     vy: nvy,
-    angleRad: dw.angleRad + (0.04 - dw.angleRad) * Math.min(1, dtSec * 4.2),
+    angleRad: dw.angleRad + (restAngleRad - dw.angleRad) * Math.min(1, dtSec * 4.5),
   };
 }
 
@@ -447,14 +452,16 @@ export function beginTragicCollapse(
   }
   if (defenderWeapon && !currentDropped) {
     const hand = rig.getSockets().hand_main;
+    const facing = rig.getFacing();
+    const { restY } = resolveDroppedWeaponRestPose(defenderWeapon);
     return {
       weaponId: defenderWeapon,
-      x: hand.x,
-      y: hand.y,
-      vx: 22,
-      vy: -58,
-      angleRad: -0.35,
-      facing: -1,
+      x: hand.x + facing * 6,
+      y: Math.min(hand.y, restY - 4),
+      vx: facing * 38,
+      vy: -56,
+      angleRad: -0.32,
+      facing,
       bounceCount: 0,
       settled: false,
     };

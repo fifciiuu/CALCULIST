@@ -449,6 +449,7 @@ export function solveSkeletonFrame(
           isBackArm: false,
           anatomyProfile,
           weaponId: ikOverride.weaponId,
+          expressiveSwing: ikOverride.handMain.expressiveSwing,
         },
       }).limb;
     }
@@ -466,6 +467,7 @@ export function solveSkeletonFrame(
           isBackArm: true,
           anatomyProfile,
           weaponId: ikOverride.weaponId,
+          expressiveSwing: ikOverride.handOff.expressiveSwing,
         },
       }).limb;
     }

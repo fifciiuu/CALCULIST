@@ -4,7 +4,7 @@ import { getWeaponById } from '../../data/weapons.ts';
 import { BIOME_SURFACE_PROFILES, type SurfaceMaterialId } from '../physics/physics_types.ts';
 import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
-import type { SkeletonRig } from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type SkeletonRig } from '../render/skeletons.ts';
 import type { SlashArcStyle } from '../render/weapon_renderer.ts';
 import type { MeleeVerdict } from './battle_types.ts';
 
@@ -217,6 +217,13 @@ export function spawnImpactSparksFx(
   }
 }
 
+const MULTI_HIT_FLOATER_STAGGER_X = [-14, 14, 0] as const;
+
+export function computeBacklashFloaterY(attackerRig: SkeletonRig): number {
+  const spec = ARCHETYPE_SPECS[attackerRig.getArchetypeId()];
+  return attackerRig.getSockets().head.y - (spec.headRyPx + spec.crownExtraPx + 14);
+}
+
 export function spawnDamageFloater(
   pools: RenderPools,
   x: number,
@@ -230,8 +237,8 @@ export function spawnDamageFloater(
   const isFinalHit = hitIndex === totalHits - 1;
   const isCritBig = (verdict === 'Crit' && isFinalHit) || isLethal;
   const isMulti = totalHits > 1;
-  const staggerX = isMulti ? ((hitIndex % 2 === 0 ? -1 : 1) * (10 + hitIndex * 3)) : 6;
-  const staggerY = isMulti ? -hitIndex * 9 : 0;
+  const staggerX = isMulti ? (MULTI_HIT_FLOATER_STAGGER_X[hitIndex % 3] ?? 0) : 6;
+  const staggerY = isMulti ? (isFinalHit ? -hitIndex * 4 - 8 : -hitIndex * 3) : 0;
 
   if (isCritBig) {
     pools.spawnFloater({
@@ -239,7 +246,7 @@ export function spawnDamageFloater(
       maxLifeMs: 920,
       x: x + staggerX,
       y: y + staggerY - 4,
-      vx: isMulti ? staggerX * 0.7 : 12,
+      vx: isMulti ? staggerX * 0.55 : 12,
       vy: isMulti ? -62 : -84,
       gravityPxPerSec2: isMulti ? 190 : 250,
       apexHangMs: isMulti ? 110 : 175,
@@ -260,7 +267,7 @@ export function spawnDamageFloater(
     maxLifeMs: isMulti ? 720 : 820,
     x: x + staggerX,
     y: y + staggerY,
-    vx: isMulti ? staggerX * 0.85 : 14,
+    vx: isMulti ? staggerX * 0.65 : 14,
     vy: isMulti ? -56 : -76,
     gravityPxPerSec2: isMulti ? 185 : 240,
     apexHangMs: isMulti ? 70 : 155,
@@ -287,6 +294,7 @@ export function emitHitFeedbackFx(
   triggerLethalNow: boolean,
   defenderRig: SkeletonRig,
   defenderHomeX: number,
+  dmgWeight = 1,
 ): void {
   const defSockets = defenderRig.getSockets();
   const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
@@ -300,7 +308,20 @@ export function emitHitFeedbackFx(
           : '#dce6f5';
   const risingBias =
     (weaponId === 'greatsword' && verdict === 'Crit' && hitIndex === 0) ||
-    (weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1);
+    (weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1) ||
+    (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex >= 3);
+  pools.bloodPool.spawnSpray(rng, {
+    weaponId,
+    verdict,
+    targetArchetype: defenderRig.getArchetypeId(),
+    dmgWeight,
+    isFinalHit,
+    originX: defSockets.hurtbox.centerX - 3,
+    originY: defSockets.hurtbox.centerY + offsetY * 0.4,
+    dirX: 1,
+    dirY: risingBias ? -0.62 : -0.24,
+    floorY: FLOOR_Y,
+  });
   spawnImpactSparksFx(
     pools,
     rng,
@@ -402,12 +423,56 @@ export function spawnBacklashFeedback(
   rng: SeededRng,
   attackerRig: SkeletonRig,
   damage: number,
+  weaponId?: WeaponId,
 ): void {
-  const atkTorso = attackerRig.getSockets().torso;
-  spawnImpactSparksFx(pools, rng, atkTorso.x, atkTorso.y, 12, '#e03c4b', '#f2c14e', false);
+  const sockets = attackerRig.getSockets();
+  if (weaponId === 'sword') {
+    const hand = sockets.hand_main;
+    pools.spawnCombatFx({
+      priority: POOL_PRIORITY.CORE_BURST,
+      maxLifeMs: 175,
+      layer: 'front',
+      shape: 'ring',
+      x: hand.x,
+      y: hand.y,
+      vx: 0,
+      vy: 0,
+      sizePx: 6,
+      colorHex: '#e03c4b',
+      lightColorHex: '#e03c4b',
+      lightRadiusPx: 12,
+      lightIntensity: 0.56,
+      glowBands: 2,
+    });
+    for (let i = 0; i < 11; i += 1) {
+      const ang = (i / 11) * Math.PI * 2 + (rng.next() - 0.5) * 0.35;
+      const spd = 28 + rng.next() * 44;
+      const isCrimson = i % 3 === 0;
+      pools.spawnCombatFx({
+        priority: i < 5 ? POOL_PRIORITY.CORE_BURST : POOL_PRIORITY.HIGH,
+        maxLifeMs: 145 + rng.nextInt(0, 95),
+        layer: 'front',
+        shape: i % 2 === 0 ? 'spark_line' : 'shard',
+        x: hand.x + (rng.next() - 0.5) * 3,
+        y: hand.y + (rng.next() - 0.5) * 3,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 12,
+        gravityPxPerSec2: 185,
+        dragPerSec: 2.4,
+        sizePx: isCrimson ? 2 : 1,
+        colorHex: isCrimson ? '#e03c4b' : i % 2 === 0 ? '#f2c14e' : '#dce6f5',
+        lightColorHex: isCrimson ? '#e03c4b' : '#f2c14e',
+        lightRadiusPx: 5,
+        lightIntensity: 0.38,
+        glowBands: 2,
+      });
+    }
+  } else {
+    spawnImpactSparksFx(pools, rng, sockets.torso.x, sockets.torso.y, 12, '#e03c4b', '#f2c14e', false);
+  }
   pools.spawnFloater({
     priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
+    y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
   });
 }

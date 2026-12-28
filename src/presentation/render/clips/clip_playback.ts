@@ -118,8 +118,11 @@ export function applySampledClipToRig(
   const floorY = rig.getFloorY();
   const facing = rig.getFacing();
   const scaleY = spec.pelvisHeightPx / 18;
-  const aimLiftY = weaponId === 'sword' && aimElevationRad < 0 ? aimElevationRad * 8 : 0;
   const isNeutralPhase = sample.phase === 'land' || sample.phase === 'backHop';
+  const swordAimRad =
+    weaponId === 'sword' && !isNeutralPhase && sample.phase !== 'dashCarry'
+      ? Math.max(-0.24, Math.min(0.12, aimElevationRad))
+      : 0;
   const spearAimRad =
     weaponId === 'spear' && !isNeutralPhase
       ? Math.max(-0.36, Math.min(0.06, aimElevationRad))
@@ -153,23 +156,25 @@ export function applySampledClipToRig(
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
   const liftY = floorY - rig.getAirborneLiftPx();
   const rawPivotX = rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing;
-  const rawPivotY = liftY + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY + aimLiftY;
+  const rawPivotY = liftY + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY;
 
   let weaponPivot = { x: rawPivotX, y: rawPivotY };
   const shoulderAimRad =
-    weaponId === 'spear'
-      ? spearAimRad
-      : weaponId === 'gauntlets'
-        ? gauntletAimRad
-        : weaponId === 'wand'
-          ? wandAimRad
-          : weaponId === 'tome'
-            ? tomeAimRad
-            : weaponId === 'bow'
-              ? bowAimRad
-              : weaponId === 'throwing_daggers'
-                ? daggersAimRad
-                : orbAimRad;
+    weaponId === 'sword'
+      ? swordAimRad
+      : weaponId === 'spear'
+        ? spearAimRad
+        : weaponId === 'gauntlets'
+          ? gauntletAimRad
+          : weaponId === 'wand'
+            ? wandAimRad
+            : weaponId === 'tome'
+              ? tomeAimRad
+              : weaponId === 'bow'
+                ? bowAimRad
+                : weaponId === 'throwing_daggers'
+                  ? daggersAimRad
+                  : orbAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
     const shY = liftY + solved.frontArmLocal.shoulderY;
@@ -178,7 +183,7 @@ export function applySampledClipToRig(
 
   const targetBladeAngle =
     (weaponId === 'sword'
-      ? sample.weaponAngleRad + aimElevationRad
+      ? sample.weaponAngleRad + swordAimRad
       : weaponId === 'spear'
         ? sample.weaponAngleRad + spearAimRad
         : weaponId === 'gauntlets'
@@ -196,7 +201,7 @@ export function applySampledClipToRig(
                     : sample.weaponAngleRad) + overshootRad;
   const bladeLengthPx =
     weaponId === 'sword'
-      ? 28
+      ? 25.5
       : weaponId === 'axe'
         ? 25
         : weaponId === 'greatsword'
@@ -234,10 +239,13 @@ export function applySampledClipToRig(
     anatomyProfile,
     weaponId,
     enforceWristLock: true,
+    wristNeutralOffsetRad: sample.wristNeutralOffsetRad,
+    expressiveSwing: sample.expressiveSwing,
     outViolations,
     ikOptions: {
       allowOverheadReach: sample.allowOverheadReach,
       allowFullExtension: sample.allowFullExtension,
+      expressiveSwing: sample.expressiveSwing,
     },
   });
 
@@ -276,6 +284,7 @@ export function applySampledClipToRig(
         isBackArm: true,
         anatomyProfile,
         weaponId,
+        expressiveSwing: sample.expressiveSwing,
         outViolations,
       },
     });
@@ -293,6 +302,7 @@ export function applySampledClipToRig(
       worldY: grip.mainTargetWorld.y,
       allowOverheadReach: sample.allowOverheadReach,
       allowFullExtension: sample.allowFullExtension,
+      expressiveSwing: sample.expressiveSwing,
     },
     handOff: offTargetWorld
       ? {
@@ -300,6 +310,7 @@ export function applySampledClipToRig(
           worldY: offTargetWorld.y,
           allowOverheadReach: sample.allowOverheadReach,
           allowFullExtension: sample.allowFullExtension,
+          expressiveSwing: sample.expressiveSwing,
         }
       : null,
   });

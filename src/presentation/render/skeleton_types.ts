@@ -202,6 +202,7 @@ export interface ArmIKTarget {
   readonly worldY: number;
   readonly allowOverheadReach?: boolean | undefined;
   readonly allowFullExtension?: boolean | undefined;
+  readonly expressiveSwing?: boolean | undefined;
 }
 
 export interface SkeletonIKOverride {

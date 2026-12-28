@@ -261,7 +261,7 @@ function spawnRawCueSparks(
   y: number,
   facing: 1 | -1,
 ): void {
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 5; i += 1) {
     const ang = (rng.next() - 0.5) * 1.4;
     const spd = 28 + rng.next() * 44;
     pools.spawnCombatFx({
@@ -354,11 +354,11 @@ export function stepActiveDefenderCues(
   const isXGuard = matchCue.kind === 'x_guard_clash';
   const isOverhead = isXGuard || matchCue.targetSocket === 'overhead';
   const contactX = (isOverhead ? sockets.head.x : sockets.hand_main.x) + facing * 3;
-  const contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 2;
+  const contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 7;
 
   if (sample.emitsRawSparks) {
     tracker.sparkAccumMs += simDtMs;
-    const interval = isXGuard ? 30 : 36;
+    const interval = isXGuard ? 30 : 28;
     while (tracker.sparkAccumMs >= interval) {
       tracker.sparkAccumMs -= interval;
       spawnRawCueSparks(pools, rng, contactX, contactY, facing);

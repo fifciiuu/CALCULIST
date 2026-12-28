@@ -22,7 +22,7 @@ import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import type { LiveActionState } from './choreographer_fx.ts';
-import { spawnAirPullParticle } from './combat_fx_emitters.ts';
+import { computeBacklashFloaterY, spawnAirPullParticle } from './combat_fx_emitters.ts';
 import type { DefenderSkidTracker } from './defender_cue_runner.ts';
 
 export const ASTRAL_ORB_NORMAL_FLIGHT_MS = 400;
@@ -160,7 +160,7 @@ export function spawnAstralOrbBacklashFx(
   }
   pools.spawnFloater({
     priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
+    y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
   });
 }

@@ -23,7 +23,7 @@ import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import type { LiveActionState } from './choreographer_fx.ts';
-import { spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
+import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
 export const DAGGERS_NORMAL_FLIGHT_MS = 220;
@@ -133,7 +133,7 @@ export function spawnDaggersBacklashHandJoltFx(
   }
   pools.spawnFloater({
     priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: sockets.head.y - 14, vy: -30, text: `-${damage}`,
+    y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
   });
 }

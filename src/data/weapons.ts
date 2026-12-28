@@ -45,9 +45,9 @@ const SWORD_NORMAL: ActionScript = {
 const SWORD_CRIT: ActionScript = {
   id: 'sword_crit',
   windupMs: 240,
-  dashMs: 220,
-  activeMs: 1160,
-  recoveryMs: 600,
+  dashMs: 240,
+  activeMs: 1600,
+  recoveryMs: 620,
   isContinuousRanged: false,
   hits: [
     {
@@ -60,7 +60,7 @@ const SWORD_CRIT: ActionScript = {
       sfxId: 'sword_slash',
     },
     {
-      t: 380,
+      t: 820,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
@@ -69,7 +69,7 @@ const SWORD_CRIT: ActionScript = {
       sfxId: 'sword_slash',
     },
     {
-      t: 880,
+      t: 1350,
       freezeMs: 220,
       shakePx: 5,
       impactFlash: true,

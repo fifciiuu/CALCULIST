@@ -1,6 +1,8 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import {
   type AnatomyViolation,
+  EXPRESSIVE_SWING_SHOULDER_RANGE_RAD,
+  EXPRESSIVE_SWING_WRIST_CAP_RAD,
   getEffectiveMinElbowFlexRad,
   wrapAngleRad,
 } from '../physics/anatomy_constraints.ts';
@@ -41,6 +43,7 @@ export interface TwoBoneIKOptions {
   readonly maxElbowFlexRad?: number | undefined;
   readonly anatomyProfile?: AnatomyProfile | undefined;
   readonly weaponId?: WeaponId | undefined;
+  readonly expressiveSwing?: boolean | undefined;
   readonly outViolations?: AnatomyViolation[] | undefined;
 }
 
@@ -91,6 +94,8 @@ export interface WeaponGripIKInput {
   readonly anatomyProfile?: AnatomyProfile | undefined;
   readonly weaponId?: WeaponId | undefined;
   readonly enforceWristLock?: boolean | undefined;
+  readonly wristNeutralOffsetRad?: number | undefined;
+  readonly expressiveSwing?: boolean | undefined;
   readonly outViolations?: AnatomyViolation[] | undefined;
   readonly ikOptions?: TwoBoneIKOptions | undefined;
 }
@@ -120,22 +125,35 @@ function normalizeNear(angle: number, center: number): number {
   return a;
 }
 
+function resolveEffectiveShoulderRange(
+  profile: AnatomyProfile,
+  expressiveSwing: boolean,
+): readonly [number, number] {
+  if (!expressiveSwing) return profile.shoulderRangeRad;
+  return [
+    Math.min(profile.shoulderRangeRad[0], EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[0]),
+    Math.max(profile.shoulderRangeRad[1], EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[1]),
+  ];
+}
+
 function resolveShoulderBounds(
   options: TwoBoneIKOptions | undefined,
 ): readonly [number, number] {
   const isBack = options?.isBackArm === true;
   const overhead = options?.allowOverheadReach === true;
+  const expressive = options?.expressiveSwing === true;
   const profile = options?.anatomyProfile;
-  const anatMin = profile ? -profile.shoulderRangeRad[1] : -1.25;
-  const anatMax = profile ? -profile.shoulderRangeRad[0] : 2.95;
+  const effRange = profile ? resolveEffectiveShoulderRange(profile, expressive) : null;
+  const anatMin = effRange ? -effRange[1] : expressive ? -EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[1] : -1.25;
+  const anatMax = effRange ? -effRange[0] : expressive ? -EXPRESSIVE_SWING_SHOULDER_RANGE_RAD[0] : 2.95;
   const defaultMin = overhead
-    ? (profile ? anatMin : isBack ? BACK_SHOULDER_COMBAT_MIN : FRONT_SHOULDER_COMBAT_MIN)
+    ? (effRange || expressive ? anatMin : isBack ? BACK_SHOULDER_COMBAT_MIN : FRONT_SHOULDER_COMBAT_MIN)
     : (isBack ? 0.2 : -0.82);
   const defaultMax = overhead
-    ? (profile ? anatMax : isBack ? BACK_SHOULDER_COMBAT_MAX : FRONT_SHOULDER_COMBAT_MAX)
+    ? (effRange || expressive ? anatMax : isBack ? BACK_SHOULDER_COMBAT_MAX : FRONT_SHOULDER_COMBAT_MAX)
     : (isBack ? 2.12 : 1.98);
-  const hardMin = profile ? anatMin : -1.25;
-  const hardMax = profile ? anatMax : 2.95;
+  const hardMin = effRange || expressive ? anatMin : -1.25;
+  const hardMax = effRange || expressive ? anatMax : 2.95;
   const minS = clamp(options?.minShoulderRad ?? defaultMin, hardMin, hardMax);
   const maxS = clamp(options?.maxShoulderRad ?? defaultMax, minS, hardMax);
   return [minS, maxS];
@@ -187,7 +205,7 @@ export function solveTwoBoneIK(input: TwoBoneIKInput): TwoBoneIKResult {
 
   const violations: AnatomyViolation[] = [];
   if (profile) {
-    const [anatShMin, anatShMax] = profile.shoulderRangeRad;
+    const [anatShMin, anatShMax] = resolveEffectiveShoulderRange(profile, opts?.expressiveSwing === true);
     const rawAnatSh = -rawShoulder;
     if (rawAnatSh < anatShMin - 1e-5 || rawAnatSh > anatShMax + 1e-5) {
       const clampedAnatSh = clamp(rawAnatSh, anatShMin, anatShMax);
@@ -332,6 +350,7 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
   const dirY = Math.sin(angle);
   const anatomyProfile = input.anatomyProfile ?? input.ikOptions?.anatomyProfile;
   const weaponId = input.weaponId ?? input.ikOptions?.weaponId;
+  const expressiveSwing = input.expressiveSwing === true || input.ikOptions?.expressiveSwing === true;
   const isPolearmGuide = weaponId === 'spear' && input.gripOffDist !== null;
   const mainDist = isPolearmGuide ? input.gripMainDist : input.gripMainDist + clampedHandSlide;
   const offDist =
@@ -373,6 +392,7 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
       maxElbowFlexRad: input.ikOptions?.maxElbowFlexRad,
       anatomyProfile,
       weaponId,
+      expressiveSwing,
       outViolations: input.outViolations,
     },
   });
@@ -402,6 +422,7 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
         maxElbowFlexRad: input.ikOptions?.maxElbowFlexRad,
         anatomyProfile,
         weaponId,
+        expressiveSwing,
         outViolations: input.outViolations,
       },
     });
@@ -416,12 +437,14 @@ export function solveWeaponGripHands(input: WeaponGripIKInput): WeaponGripIKResu
   let finalTipY = floorCheck.tipY;
 
   if (input.enforceWristLock === true && weaponId !== undefined) {
-    const foreAxis = Math.atan2(
-      frontArm.limb.handY - frontArm.limb.elbowY,
-      frontArm.limb.handX - frontArm.limb.elbowX,
-    );
+    const foreAxis =
+      Math.atan2(
+        frontArm.limb.handY - frontArm.limb.elbowY,
+        frontArm.limb.handX - frontArm.limb.elbowX,
+      ) + (input.wristNeutralOffsetRad ?? 0);
     const delta = wrapAngleRad(angle - foreAxis);
-    const cap = WEAPON_PHYSICS_PROFILES[weaponId].wristLockCapRad;
+    const baseCap = WEAPON_PHYSICS_PROFILES[weaponId].wristLockCapRad;
+    const cap = expressiveSwing ? Math.max(baseCap, EXPRESSIVE_SWING_WRIST_CAP_RAD) : baseCap;
     if (Math.abs(delta) > cap + 1e-6) {
       const clampedDelta = clamp(delta, -cap, cap);
       const clampedAngle = foreAxis + clampedDelta;

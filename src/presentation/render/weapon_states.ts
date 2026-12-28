@@ -56,6 +56,7 @@ const REAR_STEEL_MID = hexToAbgr('#464f63');
 const REAR_STEEL_DARK = hexToAbgr('#282e3d');
 const IRON_GUARD = hexToAbgr('#3b4152');
 const IRON_DARK = hexToAbgr('#222633');
+const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
 const BRONZE_RIVET = hexToAbgr('#b8894c');
 export const HAFT_DARK_HEX = '#3d2f26';
 export const HAFT_LIT_HEX = '#6e5847';
@@ -70,10 +71,10 @@ export interface WeaponGripRailBounds {
 }
 
 export const SWORD_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
-  gripMinX: -3.5,
+  gripMinX: -8.6,
   gripMaxX: 0,
-  guardMinX: 0.6,
-  bladeMinX: 2.3,
+  guardMinX: 2.0,
+  bladeMinX: 4.4,
 };
 
 export const AXE_GRIP_RAIL_BOUNDS: WeaponGripRailBounds = {
@@ -287,6 +288,34 @@ export function computePolearmShaftAxis(
   };
 }
 
+function plotSwordDualQuillonGuard(
+  c: number,
+  s: number,
+  scale: number,
+  halfSpan: number,
+  rake: number,
+  isBackBias: boolean | null,
+): void {
+  for (let v = -halfSpan - 0.9; v <= halfSpan + 0.9; v += 0.5) {
+    const absV = Math.abs(v);
+    const shift = Math.max(0, absV - 1.4) * rake;
+    plotRotRect(c, s, 1.4 + shift, 4.6 + shift, v - 0.5, v + 0.5, INK_ABGR, scale, false);
+  }
+  for (let v = -halfSpan; v <= halfSpan; v += 0.5) {
+    const absV = Math.abs(v);
+    const shift = Math.max(0, absV - 1.4) * rake;
+    plotRotRect(c, s, 2.2 + shift, 3.9 + shift, v - 0.4, v + 0.4, IRON_GUARD, scale);
+    if (absV >= 1.5 && absV <= halfSpan - 0.2) {
+      const litSide = isBackBias === null || (isBackBias ? v > 0 : v < 0);
+      plotRotRect(c, s, 2.5 + shift, 3.6 + shift, v - 0.3, v + 0.3, STEEL_MID, scale);
+      if (litSide && absV >= 1.9 && absV <= halfSpan - 0.3) {
+        plotRotRect(c, s, 2.6 + shift, 3.5 + shift, v - 0.25, v + 0.25, STEEL_LIT, scale);
+      }
+    }
+  }
+  plotRotRect(c, s, 2.5, 3.5, -1.0, 1.0, STEEL_MID, scale);
+}
+
 export function rasterizeSwordState(
   angleRad: number,
   state: WeaponPerspectiveState,
@@ -303,38 +332,39 @@ export function rasterizeSwordState(
   ) {
     const isBack = state === 'horizontal_backhand' || state === 'diagonal_backhand';
     const isDiag = state === 'diagonal_forehand' || state === 'diagonal_backhand';
-    const bladeEnd = isDiag ? (isBack ? 21.5 : 22.0) : (isBack ? 19.5 : 20.5);
-    const tipEnd = bladeEnd + (isDiag ? 3.8 : 3.2);
+    const bladeEnd = isDiag ? 22.0 : 21.5;
+    const tipEnd = bladeEnd + 3.5;
 
-    plotRotRect(c, s, -4.3, -3.1, -1.15, 1.15, IRON_GUARD, scale);
-    plotRotRect(c, s, -3.9, -3.3, -0.7, 0.7, STEEL_MID, scale);
-    plotRotRect(c, s, -3.2, 0.0, -0.8, 0.8, HAFT_DARK, scale, false);
-    plotRotRect(c, s, -2.6, -0.3, -0.8, -0.15, HAFT_LIT, scale, false);
-    plotRotRect(c, s, 0.6, 2.2, -3.6, 3.6, IRON_GUARD, scale);
-    plotRotRect(c, s, 1.0, 1.8, isBack ? 0.6 : -2.8, isBack ? 2.8 : -0.6, STEEL_MID, scale);
+    plotRotRect(c, s, -10.4, -8.5, -1.45, 1.45, IRON_GUARD, scale);
+    plotRotRect(c, s, -9.9, -8.8, -0.9, 0.9, STEEL_MID, scale);
+    plotRotRect(c, s, -8.6, 0.0, -0.85, 0.85, HAFT_DARK, scale, false);
+    plotRotRect(c, s, -8.2, -0.3, -0.85, -0.15, HAFT_LIT, scale, false);
+    plotRotRect(c, s, -4.5, -3.9, -0.95, 0.95, IRON_GUARD, scale, false);
+    plotRotRect(c, s, 0.5, 1.8, -1.1, 1.1, INK_ABGR, scale, false);
+    plotSwordDualQuillonGuard(c, s, scale, 4.8, 0.14, isBack);
 
-    plotRotRect(c, s, 2.2, bladeEnd, -1.25, 1.25, STEEL_DARK, scale);
-    plotRotRect(c, s, 2.2, bladeEnd + 0.5, isBack ? -1.25 : -0.15, isBack ? 0.15 : 1.25, STEEL_MID, scale);
-    plotRotRect(c, s, 3.0, bladeEnd + 1.2, isBack ? -1.25 : 0.35, isBack ? -0.35 : 1.25, STEEL_LIT, scale);
-    plotRotRect(c, s, bladeEnd, tipEnd - 1.2, -0.75, 0.75, STEEL_LIT, scale);
-    plotRotRect(c, s, tipEnd - 1.2, tipEnd, -0.35, 0.35, STEEL_LIT, scale);
+    plotRotRect(c, s, 4.3, bladeEnd, -1.35, 1.35, STEEL_DARK, scale);
+    plotRotRect(c, s, 4.3, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale);
+    plotRotRect(c, s, 4.8, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale);
+    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale);
+    plotRotRect(c, s, tipEnd - 1.3, tipEnd, -0.4, 0.4, STEEL_LIT, scale);
     return;
   }
 
-  plotRotRect(c, s, -4.3, -3.1, -1.3, 1.3, IRON_GUARD, scale);
-  plotRotRect(c, s, -3.9, -3.3, -0.8, 0.8, STEEL_MID, scale);
-  plotRotRect(c, s, -3.3, 0.0, -0.85, 0.85, HAFT_DARK, scale, false);
-  plotRotRect(c, s, -2.7, -0.3, -0.85, -0.15, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.6, 2.4, -4.6, 4.6, IRON_GUARD, scale);
-  plotRotRect(c, s, 1.0, 2.0, -4.1, 4.1, STEEL_MID, scale);
-  plotRotRect(c, s, 1.1, 1.9, -4.3, -2.4, STEEL_LIT, scale);
-  plotRotRect(c, s, 1.1, 1.9, 2.4, 4.3, STEEL_LIT, scale);
-  plotRotRect(c, s, 2.4, 22.0, -1.55, 1.55, STEEL_DARK, scale);
-  plotRotRect(c, s, 2.4, 22.0, -1.55, 0.05, STEEL_MID, scale);
-  plotRotRect(c, s, 3.0, 21.5, -1.55, -0.7, STEEL_LIT, scale);
-  plotRotRect(c, s, 4.2, 16.5, -0.25, 0.35, STEEL_DEEP, scale, false);
-  plotRotRect(c, s, 22.0, 26.2, -0.95, 0.95, STEEL_LIT, scale);
-  plotRotRect(c, s, 26.2, 28.0, -0.4, 0.4, STEEL_LIT, scale);
+  plotRotRect(c, s, -10.4, -8.5, -1.55, 1.55, IRON_GUARD, scale);
+  plotRotRect(c, s, -9.9, -8.8, -0.95, 0.95, STEEL_MID, scale);
+  plotRotRect(c, s, -9.6, -9.0, -0.55, 0.15, STEEL_LIT, scale);
+  plotRotRect(c, s, -8.6, 0.0, -0.9, 0.9, HAFT_DARK, scale, false);
+  plotRotRect(c, s, -8.2, -0.3, -0.9, -0.18, HAFT_LIT, scale, false);
+  plotRotRect(c, s, -4.5, -3.9, -1.0, 1.0, IRON_GUARD, scale, false);
+  plotRotRect(c, s, 0.5, 1.8, -1.2, 1.2, INK_ABGR, scale, false);
+  plotSwordDualQuillonGuard(c, s, scale, 5.6, 0.14, null);
+  plotRotRect(c, s, 4.4, 21.5, -1.55, 1.55, STEEL_DARK, scale);
+  plotRotRect(c, s, 4.4, 21.5, -1.55, 0.05, STEEL_MID, scale);
+  plotRotRect(c, s, 4.8, 21.0, -1.55, -0.7, STEEL_LIT, scale);
+  plotRotRect(c, s, 5.6, 17.0, -0.25, 0.35, STEEL_DEEP, scale, false);
+  plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale);
+  plotRotRect(c, s, 24.0, 25.5, -0.4, 0.4, STEEL_LIT, scale);
 }
 
 export function rasterizeAxeState(
@@ -500,10 +530,8 @@ export function getWeaponTipWorld(
           ? 25
           : weaponId === 'sword'
             ? state === 'horizontal_forehand' || state === 'horizontal_backhand'
-              ? 23.5
-              : state === 'diagonal_forehand' || state === 'diagonal_backhand'
-                ? 25.5
-                : 28
+              ? 25.0
+              : 25.5
             : 5;
   return {
     x: originX + Math.cos(angleRad) * reach * facing,

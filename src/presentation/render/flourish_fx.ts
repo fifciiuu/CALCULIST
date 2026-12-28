@@ -1,5 +1,6 @@
 import {
   type DualBufferCompositor,
+  FLOOR_Y,
   INK_CONTOUR_HEX,
   hexToAbgr,
   snapPx,
@@ -37,10 +38,12 @@ export interface CrackingWardPaneInput {
   readonly offsetY?: number | undefined;
 }
 
-export const SWORD_BLOOD_FLICK_START_MS = 340;
-export const SWORD_BLOOD_FLICK_END_MS = 740;
-export const SWORD_FLOURISH_GLINT_START_MS = 1280;
-export const SWORD_FLOURISH_GLINT_END_MS = 1660;
+export const SWORD_BLOOD_FLICK_START_MS = 320;
+export const SWORD_BLOOD_FLICK_END_MS = 680;
+export const SWORD_PLANT_IMPACT_MS = 1440;
+export const SWORD_PLANT_SPARK_END_MS = 1720;
+export const SWORD_FLOURISH_GLINT_START_MS = 1660;
+export const SWORD_FLOURISH_GLINT_END_MS = 2060;
 export const AXE_GRIT_FLICK_START_MS = 300;
 export const AXE_GRIT_FLICK_END_MS = 680;
 export const AXE_SHOULDER_SETTLE_GLINT_START_MS = 1220;
@@ -171,9 +174,9 @@ export function renderSwordFlourishFx(
       if (!sp) continue;
       const abgr = hexToAbgr(sp.colorHex);
       const sx = snapPx(sp.x + offsetX);
-      const sy = snapPx(sp.y + offsetY);
+      const sy = Math.min(FLOOR_Y, snapPx(sp.y + offsetY));
       if (i < 5 && sp.alpha > 0.25) {
-        compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY, sx, sy, abgr, sp.alpha);
+        compositor.drawLineAlpha(sp.prevX + offsetX, Math.min(FLOOR_Y, sp.prevY + offsetY), sx, sy, abgr, sp.alpha);
       } else {
         compositor.ditherPixel(sx, sy, abgr, sp.alpha);
       }
@@ -181,21 +184,25 @@ export function renderSwordFlourishFx(
     compositor.drawQuantizedGlow(input.tipX + offsetX, input.tipY + offsetY, 9, '#f2a64e', 0.36 * fade, 2);
   }
 
-  if (elapsed >= 860 && elapsed <= 1180) {
-    const sheenU = (elapsed - 860) / 320;
-    const sx = input.guardX + (input.tipX - input.guardX) * sheenU + offsetX;
-    const sy = input.guardY + (input.tipY - input.guardY) * sheenU + offsetY;
-    const env = Math.sin(sheenU * Math.PI);
-    const arm = Math.max(2, snapPx(2 + env * 3));
-    const sheenCol = hexToAbgr('#eef4fc');
-    compositor.drawLine(sx - arm, sy, sx + arm, sy, sheenCol);
-    compositor.drawLine(sx, sy - arm, sx, sy + arm, sheenCol);
+  if (elapsed >= SWORD_PLANT_IMPACT_MS && elapsed <= SWORD_PLANT_SPARK_END_MS) {
+    const u = clamp01((elapsed - SWORD_PLANT_IMPACT_MS) / (SWORD_PLANT_SPARK_END_MS - SWORD_PLANT_IMPACT_MS));
+    const fade = Math.max(0, 1 - u);
+    const tx = input.tipX + offsetX;
+    const ty = input.tipY + offsetY;
+    for (let i = 0; i < 6; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = (3 + (i >> 1) * 3.5) * u;
+      const lift = Math.sin(u * Math.PI) * (2.5 + (i % 3) * 1.4);
+      const col = hexToAbgr(i < 2 ? '#f2c14e' : '#c6d4e1');
+      compositor.ditherPixel(snapPx(tx + side * spread), snapPx(ty - lift), col, fade);
+    }
+    compositor.drawQuantizedGlow(tx, ty - 1, 6, '#f2c14e', 0.34 * fade, 2);
   }
 
   if (elapsed >= SWORD_FLOURISH_GLINT_START_MS && elapsed <= SWORD_FLOURISH_GLINT_END_MS) {
     const glintU = (elapsed - SWORD_FLOURISH_GLINT_START_MS) / (SWORD_FLOURISH_GLINT_END_MS - SWORD_FLOURISH_GLINT_START_MS);
-    const gx = input.guardX + (input.tipX - input.guardX) * 0.68;
-    const gy = input.guardY + (input.tipY - input.guardY) * 0.68;
+    const gx = input.guardX + (input.tipX - input.guardX) * 0.56;
+    const gy = input.guardY + (input.tipY - input.guardY) * 0.56;
     renderControlledFinisherGlint(compositor, gx, gy, glintU, offsetX, offsetY, input.glintHex ?? '#f2c14e');
   }
 }

@@ -21,7 +21,7 @@ import {
 import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import type { LiveActionState } from './choreographer_fx.ts';
-import { spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
+import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
 export const TOME_NORMAL_FLIGHT_MS = 300;
@@ -159,7 +159,7 @@ export function spawnTomeBacklashPageFlareFx(
   }
   pools.spawnFloater({
     priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
-    y: attackerRig.getSockets().head.y - 14, vy: -30, text: `-${damage}`,
+    y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
   });
 }

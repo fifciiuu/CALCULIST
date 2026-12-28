@@ -214,16 +214,19 @@ export function renderAttackerFlourishFx(
   }
 
   if (weaponId !== 'sword' && weaponId !== 'axe') return false;
+  const pinnedSword = weaponId === 'sword' ? snapshot.pinnedWorldWeapon : null;
   const hand = fighter.frame.sockets.hand_main;
-  const bladeAngle = resolveFighterWeaponAngleRad(fighter);
-  const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, bladeAngle, fighter.facing, fighter.perspectiveState);
+  const bladeAngle = pinnedSword ? pinnedSword.angleRad : resolveFighterWeaponAngleRad(fighter);
+  const originX = pinnedSword ? pinnedSword.worldX : hand.x;
+  const originY = pinnedSword ? pinnedSword.worldY : hand.y;
+  const rawTip = getWeaponTipWorld(weaponId, originX, originY, bladeAngle, fighter.facing, fighter.perspectiveState);
   const fxInput = {
     elapsedMs,
     durationMs,
-    tipX: tip.x,
-    tipY: tip.y,
-    guardX: hand.x + Math.cos(bladeAngle) * 2 * fighter.facing,
-    guardY: hand.y + Math.sin(bladeAngle) * 2,
+    tipX: rawTip.x,
+    tipY: pinnedSword ? Math.min(FLOOR_Y, rawTip.y) : rawTip.y,
+    guardX: originX + Math.cos(bladeAngle) * 2 * fighter.facing,
+    guardY: originY + Math.sin(bladeAngle) * 2,
     facing: fighter.facing,
     glintHex: '#f2c14e',
   };

@@ -271,7 +271,7 @@ export class BattleChoreographer {
 
   step(tick: ClockTick): void {
     const { displayDtMs: displayDt, simDtMs: simDt } = tick;
-    if (displayDt > 0) this.pools.combatFxPool.step(displayDt);
+    if (displayDt > 0) { this.pools.combatFxPool.step(displayDt); this.pools.bloodPool.step(tick.hitstopActive ? displayDt : simDt, tick.hitstopActive); }
     this.camera.step(displayDt, simDt);
     stepHitFlash(this.attackerHitFlash, displayDt, simDt, tick.hitstopActive);
     stepHitFlash(this.defenderHitFlash, displayDt, simDt, tick.hitstopActive);
@@ -580,7 +580,7 @@ export class BattleChoreographer {
         const m = resolveLiveRangedMuzzle(this.attackerRig, request.weaponId, this.attackerSwingAngleRad);
         spawnRangedBacklashFx(request.weaponId, this.ranged, this.pools, this.rng, m.x, m.y, this.attackerRig, damage);
       } else {
-        spawnBacklashFeedback(this.pools, this.rng, this.attackerRig, damage);
+        spawnBacklashFeedback(this.pools, this.rng, this.attackerRig, damage, request.weaponId);
       }
       this.triggeredGates.push({ hitIndex, scriptHitT: hit.t, firedAtActionMs: act.elapsedMs, freezeMs: hit.freezeMs, shakePx: hit.shakePx, impactFlash: false, damage, dodged: false, lethal: false });
       return;
@@ -616,7 +616,7 @@ export class BattleChoreographer {
     if (freezeMs > 0) this.clock.triggerHitstop(freezeMs);
     if (shakePx > 0) this.camera.triggerShake(shakePx, triggerLethalNow ? 260 : isHeavyImpact ? 200 : 125);
     if (!((request.weaponId === 'bow' || request.weaponId === 'throwing_daggers') && request.verdict === 'Graze')) triggerHitFlash(this.defenderHitFlash, act.damageType, freezeMs > 0, isRapidSetupHit);
-    emitHitFeedbackFx(this.pools, this.rng, request.weaponId, request.verdict, act.damageType, hitIndex, script.hits.length, damage, isFinalHit, triggerLethalNow, this.defenderRig, this.defenderHomeX);
+    emitHitFeedbackFx(this.pools, this.rng, request.weaponId, request.verdict, act.damageType, hitIndex, script.hits.length, damage, isFinalHit, triggerLethalNow, this.defenderRig, this.defenderHomeX, hit.dmgWeight);
 
     if (isRanged) {
       onRangedImpactGate({

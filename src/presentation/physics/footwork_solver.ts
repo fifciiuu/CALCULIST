@@ -548,13 +548,19 @@ export function solveContactShadow(
   const safeHover = sanitizeFinite(hoverOffsetPx, 0);
 
   const altitudeScale = clamp(1 / (1 + lift / SHADOW_ALTITUDE_HALF_SCALE_PX), 0.34, 1);
-  const hoverRadiusScale = isHover ? clamp(0.86 - safeHover * 0.035, 0.65, 0.94) : 1;
-  const hoverAlphaScale = isHover ? clamp(0.68 - safeHover * 0.025, 0.45, 0.78) : 1;
+  const activeHover = isHover ? 1 - collapse : 0;
+  const hoverRadiusScale = isHover
+    ? 1 - activeHover * (1 - clamp(0.86 - safeHover * 0.035, 0.65, 0.94))
+    : 1;
+  const hoverAlphaScale = isHover
+    ? 1 - activeHover * (1 - clamp(0.68 - safeHover * 0.025, 0.45, 0.78))
+    : 1;
   const velRatio = clamp01(speedX / SHADOW_VEL_FULL_STRETCH_PX_S);
+  const collapseStretch = isHover ? 0.95 : 0.35;
 
   const radiusX = Math.max(
     CONTACT_SHADOW_MIN_CORE_PX,
-    safeBaseRx * altitudeScale * hoverRadiusScale * (1 + collapse * 0.35) * (1 + velRatio * SHADOW_MAX_VEL_STRETCH),
+    safeBaseRx * altitudeScale * hoverRadiusScale * (1 + collapse * collapseStretch) * (1 + velRatio * SHADOW_MAX_VEL_STRETCH),
   );
   const radiusY = Math.max(
     CONTACT_SHADOW_MIN_CORE_PX,
