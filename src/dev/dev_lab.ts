@@ -31,6 +31,7 @@ import {
   PORTRAIT_DEFAULT_CROP_Y,
   type ViewportScaleMode,
   snapPx,
+  toPx,
 } from '../presentation/render/compositor.ts';
 import { type RenderPools, createRenderPools } from '../presentation/render/pools.ts';
 import {
@@ -269,7 +270,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function spawnAmbientIfDue(simDtMs: number): void {
     const biome = BIOMES[biomeIndex] ?? BIOMES[0];
     if (!biome || simDtMs <= 0) return;
-    const spawnIntervalMs = 160 * (LOGICAL_WIDTH / compositor.width);
+    const spawnIntervalMs = 160 * (LOGICAL_WIDTH / compositor.logicalWidth);
     const minX = snapPx(compositor.visibleMinX + 12);
     const maxX = snapPx(compositor.visibleMaxX - 12);
     ambientAccumulatorMs += simDtMs;
@@ -329,7 +330,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
         if (showGizmos) {
           rig.renderGizmos(compositor, { showLabels: false, showHurtbox: true, offsetX: ox });
           const hb = rig.getSockets().hurtbox;
-          compositor.drawPixelText(SHORT_NAMES[id], rig.getRootX() + ox, Math.max(8, hb.y - 9), '#e2b144', {
+          compositor.drawPixelText(SHORT_NAMES[id], toPx(rig.getRootX()) + prepLayout.internalViewOriginOffsetX, Math.max(8, toPx(hb.y) - 10), '#e2b144', {
             align: 'center',
             outlineHex: INK_CONTOUR_HEX,
           });

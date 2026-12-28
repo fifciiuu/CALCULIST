@@ -1,6 +1,7 @@
 import {
   type DualBufferCompositor,
   INK_CONTOUR_HEX,
+  RENDER_SCALE,
   hexToAbgr,
   mixAbgr,
   packAbgr,
@@ -35,10 +36,10 @@ export interface TwoHandGripAxis {
   readonly pommelY: number;
 }
 
-const WBUF_W = 144;
-const WBUF_H = 144;
-const WBUF_OX = 72;
-const WBUF_OY = 72;
+const WBUF_W = 196;
+const WBUF_H = 196;
+const WBUF_OX = 98;
+const WBUF_OY = 98;
 const WBUF_SIZE = WBUF_W * WBUF_H;
 
 const wbufColor = new Uint32Array(WBUF_SIZE);
@@ -155,10 +156,11 @@ export function plotWeaponRotRect(
   scale = 1,
   rimEligible = true,
 ): void {
-  const minX = Math.min(x0, x1) * scale;
-  const maxX = Math.max(x0, x1) * scale;
-  const minY = Math.min(y0, y1) * scale;
-  const maxY = Math.max(y0, y1) * scale;
+  const effScale = scale * RENDER_SCALE;
+  const minX = Math.min(x0, x1) * effScale;
+  const maxX = Math.max(x0, x1) * effScale;
+  const minY = Math.min(y0, y1) * effScale;
+  const maxY = Math.max(y0, y1) * effScale;
   for (let ux = minX; ux <= maxX; ux += 0.5) {
     for (let uy = minY; uy <= maxY; uy += 0.5) {
       plotLocal(ux * cosA - uy * sinA, ux * sinA + uy * cosA, abgr, rimEligible);
@@ -170,15 +172,15 @@ const plotRotRect = plotWeaponRotRect;
 
 export function flushWeaponBuffer(
   compositor: DualBufferCompositor,
-  originX: number,
-  originY: number,
+  originPxX: number,
+  originPxY: number,
   facing: FacingDirection,
   biomeRimHex: string,
   brightness: number,
   hitFlashHex: string | null,
   ghostTintHex: string | null,
   ghostAlpha: number,
-  clipFloorY: number | null = null,
+  clipFloorPxY: number | null = null,
   opacity = 1,
   glowMixHex: string | null = null,
   glowMixAmount = 0,
@@ -194,15 +196,17 @@ export function flushWeaponBuffer(
   const glowAbgr = glowMixHex && glowMixAmount > 0.01 ? hexToAbgr(glowMixHex) : 0;
   const isDissolving = opacity < 0.99;
 
-  const clipMaxY = clipFloorY !== null ? snapPx(clipFloorY) : null;
+  const oxPx = snapPx(originPxX);
+  const oyPx = snapPx(originPxY);
+  const clipMaxY = clipFloorPxY !== null ? snapPx(clipFloorPxY) : null;
 
   for (let i = 0; i < wbufTouchedCount; i += 1) {
     const idx = wbufTouched[i] ?? 0;
     const lx = (idx % WBUF_W) - WBUF_OX;
     const ly = Math.floor(idx / WBUF_W) - WBUF_OY;
-    const wx = originX + lx * facing;
-    const wy = originY + ly;
-    if (clipMaxY !== null && snapPx(wy) > clipMaxY) continue;
+    const wx = oxPx + lx * facing;
+    const wy = oyPx + ly;
+    if (clipMaxY !== null && wy > clipMaxY) continue;
 
     if (ghostAbgr !== 0) {
       compositor.ditherPixel(wx, wy, ghostAbgr, ghostAlpha);
@@ -237,9 +241,9 @@ export function flushWeaponBuffer(
       const nb = nbs[k];
       if (!nb) continue;
       const [nIdx, nlx, nly] = nb;
-      const nwy = originY + nly;
-      if ((wbufMask[nIdx] ?? 0) === 0 && (clipMaxY === null || snapPx(nwy) <= clipMaxY)) {
-        compositor.putPixel(originX + nlx * facing, nwy, inkAbgr);
+      const nwy = oyPx + nly;
+      if ((wbufMask[nIdx] ?? 0) === 0 && (clipMaxY === null || nwy <= clipMaxY)) {
+        compositor.putPixel(oxPx + nlx * facing, nwy, inkAbgr);
       }
     }
   }
@@ -296,20 +300,20 @@ function plotSwordDualQuillonGuard(
   rake: number,
   isBackBias: boolean | null,
 ): void {
-  for (let v = -halfSpan - 0.9; v <= halfSpan + 0.9; v += 0.5) {
+  for (let v = -halfSpan - 0.85; v <= halfSpan + 0.85; v += 0.4) {
     const absV = Math.abs(v);
     const shift = Math.max(0, absV - 1.4) * rake;
-    plotRotRect(c, s, 1.4 + shift, 4.6 + shift, v - 0.5, v + 0.5, INK_ABGR, scale, false);
+    plotRotRect(c, s, 1.5 + shift, 4.5 + shift, v - 0.45, v + 0.45, INK_ABGR, scale, false);
   }
-  for (let v = -halfSpan; v <= halfSpan; v += 0.5) {
+  for (let v = -halfSpan; v <= halfSpan; v += 0.4) {
     const absV = Math.abs(v);
     const shift = Math.max(0, absV - 1.4) * rake;
-    plotRotRect(c, s, 2.2 + shift, 3.9 + shift, v - 0.4, v + 0.4, IRON_GUARD, scale);
+    plotRotRect(c, s, 2.2 + shift, 3.9 + shift, v - 0.38, v + 0.38, IRON_GUARD, scale);
     if (absV >= 1.5 && absV <= halfSpan - 0.2) {
       const litSide = isBackBias === null || (isBackBias ? v > 0 : v < 0);
-      plotRotRect(c, s, 2.5 + shift, 3.6 + shift, v - 0.3, v + 0.3, STEEL_MID, scale);
+      plotRotRect(c, s, 2.5 + shift, 3.6 + shift, v - 0.28, v + 0.28, STEEL_MID, scale);
       if (litSide && absV >= 1.9 && absV <= halfSpan - 0.3) {
-        plotRotRect(c, s, 2.6 + shift, 3.5 + shift, v - 0.25, v + 0.25, STEEL_LIT, scale);
+        plotRotRect(c, s, 2.6 + shift, 3.5 + shift, v - 0.24, v + 0.24, STEEL_LIT, scale);
       }
     }
   }

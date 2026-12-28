@@ -4,6 +4,8 @@ import {
   INK_CONTOUR_HEX,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import type { PixelFontVariant } from './pixel_font.ts';
 
@@ -507,30 +509,32 @@ export function createRenderPools(): RenderPools {
     (slot) => { slot.text = ''; slot.critGlint = false; slot.topHighlightHex = null; },
   );
 
-  function drawCombatFxSlot(compositor: DualBufferCompositor, fx: CombatFxParticle, ox: number): void {
+  function drawCombatFxSlot(compositor: DualBufferCompositor, fx: CombatFxParticle, oxPx: number): void {
     const progress = fx.maxLifeMs > 0 ? fx.ageMs / fx.maxLifeMs : 1;
     const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
     if (tailAlpha <= 0.004) return;
     const abgr = hexToAbgr(fx.colorHex);
-    const sx = snapPx(fx.x + ox);
-    const sy = snapPx(fx.y);
+    const sx = toPx(fx.x) + oxPx;
+    const sy = toPx(fx.y);
 
     if (fx.shape === 'spark_line') {
-      compositor.drawLineAlpha(fx.prevX + ox, fx.prevY, fx.x + ox, fx.y, abgr, tailAlpha);
+      compositor.drawLineAlpha(toPx(fx.prevX) + oxPx, toPx(fx.prevY), sx, sy, abgr, tailAlpha);
     } else if (fx.shape === 'ring') {
-      const radius = Math.max(1, snapPx(fx.sizePx * (0.45 + progress * 0.85)));
+      const radius = Math.max(1, toSize(fx.sizePx * (0.45 + progress * 0.85)));
       compositor.fillEllipse(sx, sy, radius, radius, abgr, tailAlpha * 0.7);
     } else if (fx.shape === 'shard') {
-      compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+      const sz = fx.sizePx <= 1 ? 1 : toSize(fx.sizePx);
+      compositor.fillRectAlpha(sx - (sz >> 1), sy - (sz >> 1), sz, sz, abgr, tailAlpha);
       compositor.blendPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX), tailAlpha);
     } else if (fx.sizePx <= 1) {
       compositor.blendPixel(sx, sy, abgr, tailAlpha);
     } else {
-      compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+      const sz = toSize(fx.sizePx);
+      compositor.fillRectAlpha(sx - (sz >> 1), sy - (sz >> 1), sz, sz, abgr, tailAlpha);
     }
 
     if (fx.lightColorHex && fx.lightRadiusPx > 0 && fx.lightIntensity > 0) {
-      compositor.drawQuantizedGlow(fx.x + ox, fx.y, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
+      compositor.drawQuantizedGlow(sx, sy, toSize(fx.lightRadiusPx), fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
     }
   }
 
@@ -562,28 +566,29 @@ export function createRenderPools(): RenderPools {
       floater: floaterPool.getTelemetry(),
     }),
     renderAmbientAndBackFx(compositor: DualBufferCompositor): void {
-      const ox = compositor.viewOriginOffsetX;
+      const oxPx = compositor.internalViewOriginOffsetX;
       ambientPool.forEachActive((mote) => {
         const tailAlpha = computeParticleTailAlpha(mote.ageMs, mote.maxLifeMs);
         const alpha = mote.alpha * tailAlpha;
         if (alpha <= 0.004) return;
         const abgr = hexToAbgr(mote.colorHex);
-        const sx = snapPx(mote.x + ox);
-        const sy = snapPx(mote.y);
-        compositor.fillRectAlpha(sx, sy, mote.sizePx, mote.sizePx, abgr, alpha);
+        const sx = toPx(mote.x) + oxPx;
+        const sy = toPx(mote.y);
+        const sz = mote.sizePx <= 1 ? 1 : toSize(mote.sizePx);
+        compositor.fillRectAlpha(sx, sy, sz, sz, abgr, alpha);
         if (mote.lightColorHex && mote.lightRadiusPx > 0 && mote.lightIntensity > 0) {
-          compositor.drawQuantizedGlow(mote.x + ox, mote.y, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
+          compositor.drawQuantizedGlow(sx, sy, toSize(mote.lightRadiusPx), mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
         }
       });
-      combatFxPool.forEachActive((fx) => { if (fx.layer === 'back') drawCombatFxSlot(compositor, fx, ox); });
+      combatFxPool.forEachActive((fx) => { if (fx.layer === 'back') drawCombatFxSlot(compositor, fx, oxPx); });
     },
     renderFrontFxAndFloaters(compositor: DualBufferCompositor): void {
-      const ox = compositor.viewOriginOffsetX;
-      combatFxPool.forEachActive((fx) => { if (fx.layer === 'front') drawCombatFxSlot(compositor, fx, ox); });
+      const oxPx = compositor.internalViewOriginOffsetX;
+      combatFxPool.forEachActive((fx) => { if (fx.layer === 'front') drawCombatFxSlot(compositor, fx, oxPx); });
       floaterPool.forEachActive((floater) => {
         const alpha = computeFloaterTailAlpha(floater.ageMs, floater.maxLifeMs);
         if (alpha <= 0.004) return;
-        compositor.drawPixelText(floater.text, floater.x + ox, floater.y, floater.colorHex, {
+        compositor.drawPixelText(floater.text, toPx(floater.x) + oxPx, toPx(floater.y), floater.colorHex, {
           align: 'center',
           outlineHex: floater.outlineHex,
           dropShadowHex: floater.dropShadowHex ?? undefined,

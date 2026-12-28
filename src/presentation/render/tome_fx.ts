@@ -1,5 +1,5 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
-import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
@@ -179,8 +179,8 @@ export function renderTomeWeapon(
   compositor: DualBufferCompositor,
   options: TomeWeaponRenderOptions,
 ): void {
-  const ox = options.offsetX ?? 0;
-  const oy = options.offsetY ?? 0;
+  const oxPx = toPx(options.offsetX ?? 0);
+  const oyPx = toPx(options.offsetY ?? 0);
   const opacity = options.opacity ?? 1;
   if (opacity <= 0.02) return;
 
@@ -193,12 +193,12 @@ export function renderTomeWeapon(
   if (options.slot === 'back_holster') {
     const holster = options.sockets.back_holster;
     const sway = options.holsterSwayPx ?? 0;
-    const hx = holster.x - 2 * options.facing + sway + ox;
-    const hy = holster.y + 4 + Math.abs(sway) * 0.25 + oy;
+    const hx = holster.x - 2 * options.facing + sway;
+    const hy = holster.y + 4 + Math.abs(sway) * 0.25;
     resetWeaponBuffer();
     rasterizeTomeState('back_holster', 0, BACK_HOLSTER_SCALE, false, false);
     flushWeaponBuffer(
-      compositor, hx, hy, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
+      compositor, toPx(hx) + oxPx, toPx(hy) + oyPx, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
       hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
     );
     return;
@@ -216,7 +216,7 @@ export function renderTomeWeapon(
   resetWeaponBuffer();
   rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash);
   flushWeaponBuffer(
-    compositor, originX + ox, originY + oy, options.facing, options.biomeRimHex, 1.0,
+    compositor, toPx(originX) + oxPx, toPx(originY) + oyPx, options.facing, options.biomeRimHex, 1.0,
     hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
   );
 
@@ -228,7 +228,7 @@ export function renderTomeWeapon(
         ? DEFAULT_HERO_VFX_PROFILE.critGlow
         : TOME_BASE_PALETTE.sigilGlowHex;
     compositor.drawQuantizedGlow(
-      originX + ox, originY - 3 + oy, overdrive ? 11 : 8, glowHex, glowInt * opacity, overdrive ? 3 : 2,
+      toPx(originX) + oxPx, toPx(originY - 3) + oyPx, toSize(overdrive ? 11 : 8), glowHex, glowInt * opacity, overdrive ? 3 : 2,
     );
   }
 }
@@ -297,20 +297,20 @@ export function renderTomeSeal(
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
 ): void {
-  const cx = snapPx(seal.x + ox);
-  const cy = snapPx(seal.y + oy);
+  const cx = toPx(seal.x) + toPx(ox);
+  const cy = toPx(seal.y) + toPx(oy);
   const pal = resolveSlashPalette(profile, seal.isCritOverdrive ? 'hero_overdrive' : 'base');
 
   if (seal.kind === 'tome_whiff_seal') {
     const fade = clamp01(1 - seal.progress * 0.78);
-    const outerR = Math.max(4, seal.diameterPx * 0.36);
-    const wobble = Math.sin(seal.progress * 18) * 1.6;
+    const outerR = Math.max(5, seal.diameterPx * 0.36 * RENDER_SCALE);
+    const wobble = Math.sin(seal.progress * 18) * 1.6 * RENDER_SCALE;
     drawInkBackedRing(
-      compositor, cx + wobble, cy, outerR, 18,
+      compositor, cx + wobble, cy, outerR, 22,
       hexToAbgr('#736c82'), fade * 0.88, hexToAbgr('#b4aec2'), seal.spinRad, 6,
     );
     drawInscribedPolygon(compositor, cx, cy, outerR * 0.55, 4, -seal.spinRad, hexToAbgr('#9b93a8'), fade * 0.72);
-    compositor.drawQuantizedGlow(cx, cy, outerR + 3, TOME_BASE_PALETTE.sigilGlowHex, 0.16 * fade, 2);
+    compositor.drawQuantizedGlow(cx, cy, outerR + toSize(3), TOME_BASE_PALETTE.sigilGlowHex, 0.16 * fade, 2);
     return;
   }
 
@@ -322,10 +322,10 @@ export function renderTomeSeal(
 
   const isGraze = seal.kind === 'tome_graze_seal';
   const flicker = isGraze && seal.progress > 0.6 ? 0.76 : 1;
-  const outerR = Math.max(8, seal.diameterPx * 0.5 - 1);
-  const innerR = Math.max(5, outerR * 0.64);
-  const outerSteps = Math.max(28, snapPx(outerR * 3.2));
-  const innerSteps = Math.max(20, snapPx(innerR * 3.0));
+  const outerR = Math.max(10, (seal.diameterPx * 0.5 - 1) * RENDER_SCALE);
+  const innerR = Math.max(6, outerR * 0.64);
+  const outerSteps = Math.max(36, snapPx(outerR * 3.2));
+  const innerSteps = Math.max(24, snapPx(innerR * 3.0));
 
   drawInkBackedRing(compositor, cx, cy, outerR, outerSteps, outerCol, flicker, innerCol, seal.spinRad, Math.max(3, Math.floor(outerSteps / 8)));
   drawInkBackedRing(compositor, cx, cy, innerR, innerSteps, innerCol, flicker, hotCol, -seal.spinRad * 1.45, Math.max(3, Math.floor(innerSteps / 4)));
@@ -335,7 +335,7 @@ export function renderTomeSeal(
   compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, INK_ABGR, 0.85 * flicker);
   compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, innerCol, flicker);
   compositor.blendPixel(cx, cy, hotCol, flicker);
-  compositor.drawQuantizedGlow(cx, cy, outerR + 5, glowHex, (overdrive ? 0.52 : 0.42) * flicker, 3);
+  compositor.drawQuantizedGlow(cx, cy, outerR + toSize(5), glowHex, (overdrive ? 0.52 : 0.42) * flicker, 3);
 }
 
 export function renderTomeParchmentStrip(
@@ -347,11 +347,11 @@ export function renderTomeParchmentStrip(
 ): void {
   const alpha = clamp01(strip.alpha);
   if (alpha <= 0.04) return;
-  const sx = snapPx(strip.x + ox);
-  const sy = snapPx(strip.y + oy);
+  const sx = toPx(strip.x) + toPx(ox);
+  const sy = toPx(strip.y) + toPx(oy);
   const cosA = Math.cos(strip.angleRad);
   const sinA = Math.sin(strip.angleRad);
-  const halfLen = 3.2;
+  const halfLen = 3.2 * RENDER_SCALE;
   const x0 = sx - cosA * halfLen;
   const y0 = sy - sinA * halfLen;
   const x1 = sx + cosA * halfLen;
@@ -367,7 +367,7 @@ export function renderTomeParchmentStrip(
   compositor.drawLineAlpha(x0, y0, x1, y1, PAGE_LIT, alpha);
   compositor.drawLineAlpha(x0 + perpX, y0 + perpY, x1 + perpX, y1 + perpY, PAGE_MID, alpha * 0.92);
   compositor.blendPixel(sx, sy, inkGlyph, alpha);
-  compositor.drawQuantizedGlow(sx, sy, 5, glowHex, 0.28 * alpha, 2);
+  compositor.drawQuantizedGlow(sx, sy, toSize(5), glowHex, 0.28 * alpha, 2);
 }
 
 export function renderTomeMandala(
@@ -381,8 +381,10 @@ export function renderTomeMandala(
   const fade = mandala.phase === 'bloom' ? 1 : p < 0.28 ? 1 : clamp01(1 - (p - 0.28) / 0.72);
   if (fade <= 0.04) return;
 
-  const cx = snapPx(mandala.x + ox);
-  const cy = snapPx(mandala.y + oy);
+  const oxPx = toPx(ox);
+  const oyPx = toPx(oy);
+  const cx = toPx(mandala.x) + oxPx;
+  const cy = toPx(mandala.y) + oyPx;
   const pal = resolveSlashPalette(profile, mandala.isCritOverdrive ? 'hero_overdrive' : 'base');
   const rimCol = hexToAbgr(pal.rimHex);
   const midCol = hexToAbgr(pal.midHex);
@@ -390,19 +392,19 @@ export function renderTomeMandala(
   const goldCol = hexToAbgr(pal.glintHex);
 
   const scale = mandala.phase === 'bloom' ? 0.44 + 0.56 * Math.sin(p * Math.PI * 0.5) : 1 + p * 0.14;
-  const outerR = Math.max(7, (mandala.diameterPx * 0.5 - 1) * scale);
-  const midR = Math.max(5, outerR * 0.72);
-  const innerR = Math.max(3, outerR * 0.4);
+  const outerR = Math.max(9, (mandala.diameterPx * 0.5 - 1) * scale * RENDER_SCALE);
+  const midR = Math.max(6, outerR * 0.72);
+  const innerR = Math.max(4, outerR * 0.4);
 
   if (mandala.phase === 'slam' && p < 0.55) {
     const streakAlpha = fade * (1 - p / 0.55);
-    const topY = snapPx(mandala.startY + oy);
-    compositor.drawLineAlpha(cx - 4, topY, cx - 4, cy, rimCol, streakAlpha * 0.72);
+    const topY = toPx(mandala.startY) + oyPx;
+    const lane = toSize(4);
+    compositor.drawLineAlpha(cx - lane, topY, cx - lane, cy, rimCol, streakAlpha * 0.72);
     compositor.drawLineAlpha(cx, topY, cx, cy, coreCol, streakAlpha * 0.92);
-    compositor.drawLineAlpha(cx + 4, topY, cx + 4, cy, rimCol, streakAlpha * 0.72);
+    compositor.drawLineAlpha(cx + lane, topY, cx + lane, cy, rimCol, streakAlpha * 0.72);
   }
 
-  // 8 radial script spokes connecting inner core to outer mandala ring
   for (let i = 0; i < 8; i += 1) {
     const a = mandala.spinRad * 0.65 + (i / 8) * Math.PI * 2;
     const x0 = cx + Math.cos(a) * innerR;
@@ -413,15 +415,15 @@ export function renderTomeMandala(
     compositor.drawLineAlpha(x0, y0, x1, y1, i % 2 === 0 ? midCol : goldCol, fade * 0.9);
   }
 
-  drawInkBackedRing(compositor, cx, cy, outerR, 44, rimCol, fade, coreCol, mandala.spinRad, 4);
-  drawInkBackedRing(compositor, cx, cy, midR, 34, coreCol, fade, goldCol, -mandala.spinRad * 1.35, 4);
-  drawInkBackedRing(compositor, cx, cy, innerR, 20, goldCol, fade, coreCol, mandala.spinRad * 1.9, 5);
+  drawInkBackedRing(compositor, cx, cy, outerR, 56, rimCol, fade, coreCol, mandala.spinRad, 4);
+  drawInkBackedRing(compositor, cx, cy, midR, 42, coreCol, fade, goldCol, -mandala.spinRad * 1.35, 4);
+  drawInkBackedRing(compositor, cx, cy, innerR, 24, goldCol, fade, coreCol, mandala.spinRad * 1.9, 5);
   drawInscribedPolygon(compositor, cx, cy, midR - 0.5, 4, mandala.spinRad * 0.9, coreCol, fade);
   drawInscribedPolygon(compositor, cx, cy, midR - 0.5, 4, mandala.spinRad * 0.9 + Math.PI * 0.25, rimCol, fade);
 
   compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, INK_ABGR, 0.85 * fade);
   compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, coreCol, fade);
-  compositor.drawQuantizedGlow(cx, cy, outerR + 7, pal.glowHex, (mandala.phase === 'slam' ? 0.62 : 0.46) * fade, 3);
+  compositor.drawQuantizedGlow(cx, cy, outerR + toSize(7), pal.glowHex, (mandala.phase === 'slam' ? 0.62 : 0.46) * fade, 3);
 
   if (mandala.phase === 'bloom' && p >= 0.36) {
     renderControlledFinisherGlint(
@@ -440,28 +442,29 @@ export function renderTomeImpactBurst(
   const p = clamp01(burst.progress);
   const fade = clamp01(1 - p);
   if (fade <= 0.04) return;
-  const cx = snapPx(burst.x + ox);
-  const cy = snapPx(burst.y + oy);
+  const cx = toPx(burst.x) + toPx(ox);
+  const cy = toPx(burst.y) + toPx(oy);
   const pal = resolveSlashPalette(profile, burst.isCritOverdrive ? 'hero_overdrive' : 'base');
   const rimCol = hexToAbgr(burst.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
   const goldCol = hexToAbgr(burst.isCritOverdrive ? '#ffffff' : TOME_BASE_PALETTE.sigilGoldHex);
   const glowHex = burst.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
 
-  const r = Math.max(4, burst.radiusPx * (0.45 + p * 0.85));
-  drawInkBackedRing(compositor, cx, cy, r, 24, rimCol, fade, goldCol, p * 3.2, 4);
+  const r = Math.max(5, burst.radiusPx * (0.45 + p * 0.85) * RENDER_SCALE);
+  drawInkBackedRing(compositor, cx, cy, r, 30, rimCol, fade, goldCol, p * 3.2, 4);
 
   const shardCount = burst.radiusPx >= 14 ? 8 : 6;
+  const shardHalf = 2 * RENDER_SCALE;
   for (let i = 0; i < shardCount; i += 1) {
     const a = (i / shardCount) * Math.PI * 2 + p * 2.2;
     const dist = r * (0.72 + (i % 2) * 0.25);
     const sx = snapPx(cx + Math.cos(a) * dist);
     const sy = snapPx(cy + Math.sin(a) * dist);
-    const dx = Math.cos(a + 0.7) * 2;
-    const dy = Math.sin(a + 0.7) * 2;
+    const dx = Math.cos(a + 0.7) * shardHalf;
+    const dy = Math.sin(a + 0.7) * shardHalf;
     compositor.drawLineAlpha(sx - dx, sy - dy + 1, sx + dx, sy + dy + 1, INK_ABGR, fade * 0.8);
     compositor.drawLineAlpha(sx - dx, sy - dy, sx + dx, sy + dy, i % 2 === 0 ? goldCol : rimCol, fade);
   }
-  compositor.drawQuantizedGlow(cx, cy, r + 5, glowHex, 0.42 * fade, 2);
+  compositor.drawQuantizedGlow(cx, cy, r + toSize(5), glowHex, 0.42 * fade, 2);
 }
 
 export function renderTomeBattleLayer(
@@ -552,29 +555,32 @@ export function renderTomeFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : TOME_FLOURISH_DURATION_MS);
   if (elapsed < TOME_FLOURISH_SNAP_MS || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
   const dust = sampleTomeBookSnapDust(input);
   for (let i = 0; i < dust.length; i += 1) {
     const d = dust[i];
     if (!d) continue;
-    const sx = snapPx(d.x + offsetX);
-    const sy = snapPx(d.y + offsetY);
-    compositor.blendPixel(sx, sy + d.sizePx, INK_ABGR, d.alpha * 0.45);
-    compositor.fillRectAlpha(sx - (d.sizePx >> 1), sy - (d.sizePx >> 1), d.sizePx, d.sizePx, hexToAbgr(d.colorHex), d.alpha);
+    const sx = toPx(d.x) + oxPx;
+    const sy = toPx(d.y) + oyPx;
+    const sz = d.sizePx >= 3 ? toSize(d.sizePx) : d.sizePx;
+    compositor.blendPixel(sx, sy + sz, INK_ABGR, d.alpha * 0.45);
+    compositor.fillRectAlpha(sx - (sz >> 1), sy - (sz >> 1), sz, sz, hexToAbgr(d.colorHex), d.alpha);
   }
 
   const embers = sampleTomeBookSnapEmbers(input);
   for (let i = 0; i < embers.length; i += 1) {
     const em = embers[i];
     if (!em) continue;
-    const sx = snapPx(em.x + offsetX);
-    const sy = snapPx(em.y + offsetY);
+    const sx = toPx(em.x) + oxPx;
+    const sy = toPx(em.y) + oyPx;
     compositor.blendPixel(sx, sy + 1, INK_ABGR, em.alpha * 0.85);
     if (em.alpha > 0.28) {
-      compositor.drawLineAlpha(em.prevX + offsetX, em.prevY + offsetY, sx, sy, hexToAbgr(em.colorHex), em.alpha);
+      compositor.drawLineAlpha(toPx(em.prevX) + oxPx, toPx(em.prevY) + oyPx, sx, sy, hexToAbgr(em.colorHex), em.alpha);
     } else {
       compositor.blendPixel(sx, sy, hexToAbgr(em.colorHex), em.alpha);
     }
-    compositor.drawQuantizedGlow(sx, sy, 5, em.glowHex, 0.36 * em.alpha, 2);
+    compositor.drawQuantizedGlow(sx, sy, toSize(5), em.glowHex, 0.36 * em.alpha, 2);
   }
 
   if (elapsed <= TOME_FLOURISH_SNAP_MS + 90) {

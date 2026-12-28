@@ -3,7 +3,9 @@ import {
   FLOOR_Y,
   INK_CONTOUR_HEX,
   hexToAbgr,
-  snapPx,
+  toPx,
+  toPxSpan,
+  toSize,
 } from './compositor.ts';
 import { renderSolvedSkeleton } from './skeleton_painter.ts';
 import {
@@ -351,42 +353,45 @@ export function renderSkeletonGizmos(
 ): void {
   const showLabels = options?.showLabels ?? true;
   const showHurtbox = options?.showHurtbox ?? true;
-  const ox = snapPx(options?.offsetX ?? 0);
-  const oy = snapPx(options?.offsetY ?? 0);
+  const ox = toPx(options?.offsetX ?? 0);
+  const oy = toPx(options?.offsetY ?? 0);
   const ink = hexToAbgr(INK_CONTOUR_HEX);
 
   if (showHurtbox) {
     const hb = sockets.hurtbox;
     const violet = hexToAbgr('#b35cff');
-    compositor.strokeRect(hb.x + ox, hb.y + oy, hb.width, hb.height, violet);
+    const sx = toPxSpan(hb.x, hb.x + hb.width);
+    const sy = toPxSpan(hb.y, hb.y + hb.height);
+    compositor.strokeRect(sx.start + ox, sy.start + oy, Math.max(1, sx.size), Math.max(1, sy.size), violet);
   }
 
   const socketMarkers: readonly (readonly [string, SocketPoint, string, number])[] = [
-    ['HD', sockets.head, '#f2c14e', -8],
+    ['HD', sockets.head, '#f2c14e', -10],
     ['TR', sockets.torso, '#e9e2d0', 0],
-    ['SL', sockets.shoulder_l, '#5cd68d', -6],
-    ['SR', sockets.shoulder_r, '#3fd2e8', -6],
-    ['HM', sockets.hand_main, '#d93b48', 5],
-    ['HO', sockets.hand_off, '#d49a52', 5],
-    ['MZ', sockets.muzzle, '#3fd2e8', -7],
-    ['BH', sockets.back_holster, '#b35cff', -7],
-    ['FT', sockets.feet, '#5cd68d', 4],
+    ['SL', sockets.shoulder_l, '#5cd68d', -8],
+    ['SR', sockets.shoulder_r, '#3fd2e8', -8],
+    ['HM', sockets.hand_main, '#d93b48', 7],
+    ['HO', sockets.hand_off, '#d49a52', 7],
+    ['MZ', sockets.muzzle, '#3fd2e8', -9],
+    ['BH', sockets.back_holster, '#b35cff', -9],
+    ['FT', sockets.feet, '#5cd68d', 6],
   ];
 
+  const dirLenPx = toSize(5);
   for (let i = 0; i < socketMarkers.length; i += 1) {
     const entry = socketMarkers[i];
     if (!entry) continue;
     const [tag, pt, colorHex, labelDy] = entry;
-    const sx = snapPx(pt.x + ox);
-    const sy = snapPx(pt.y + oy);
+    const sx = toPx(pt.x) + ox;
+    const sy = toPx(pt.y) + oy;
     const col = hexToAbgr(colorHex);
 
     compositor.fillRect(sx - 2, sy - 2, 5, 5, ink);
     compositor.drawLine(sx - 2, sy, sx + 2, sy, col);
     compositor.drawLine(sx, sy - 2, sx, sy + 2, col);
 
-    const tipX = pt.x + ox + Math.cos(pt.angleRad) * 5;
-    const tipY = pt.y + oy + Math.sin(pt.angleRad) * 5;
+    const tipX = sx + Math.cos(pt.angleRad) * dirLenPx;
+    const tipY = sy + Math.sin(pt.angleRad) * dirLenPx;
     compositor.drawLine(sx, sy, tipX, tipY, col);
 
     if (showLabels) {

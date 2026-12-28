@@ -32,7 +32,6 @@ import { SKELETON_ANATOMY_PROFILES } from '../src/presentation/physics/physics_t
 import {
   DualBufferCompositor,
   FLOOR_Y,
-  LOGICAL_WIDTH,
   hexToAbgr,
   unpackRgba,
 } from '../src/presentation/render/compositor.ts';
@@ -431,16 +430,16 @@ describe('Pass 2B-PHYS-3 — 600ms Glow-Swap, Floater/Particle Tail Fadeouts & L
     const comp = new DualBufferCompositor({ createCanvas: null });
     comp.clear('#000000');
     comp.drawPixelText('88', 60, 60, '#ffffff', { alpha: 1 });
-    const fullPx = unpackRgba(comp.colorPixels[60 * LOGICAL_WIDTH + 61] ?? 0);
+    const fullPx = unpackRgba(comp.colorPixels[60 * comp.width + 61] ?? 0);
 
     comp.clear('#000000');
     comp.drawPixelText('88', 60, 60, '#ffffff', { alpha: computeFloaterTailAlpha(850, 1000) });
-    const fadedPx = unpackRgba(comp.colorPixels[60 * LOGICAL_WIDTH + 61] ?? 0);
+    const fadedPx = unpackRgba(comp.colorPixels[60 * comp.width + 61] ?? 0);
     expect(fadedPx[0]).toBeGreaterThan(80);
     expect(fadedPx[0]).toBeLessThan(fullPx[0] - 80);
 
     comp.fillRect(10, 10, 4, 4, hexToAbgr('#ff0000'));
-    const nextDraw = unpackRgba(comp.colorPixels[10 * LOGICAL_WIDTH + 10] ?? 0);
+    const nextDraw = unpackRgba(comp.colorPixels[10 * comp.width + 10] ?? 0);
     expect(nextDraw).toEqual([255, 0, 0, 255]);
   });
 

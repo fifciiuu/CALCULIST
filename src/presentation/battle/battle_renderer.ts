@@ -3,8 +3,13 @@ import {
   type DualBufferCompositor,
   FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toPxSpan,
+  toSize,
 } from '../render/compositor.ts';
 import {
   renderControlledFinisherGlint,
@@ -58,8 +63,9 @@ import {
   CAMERA_PARALLAX_WORLD,
   CORRIDOR_OVERDRAW_MIN_X,
   CORRIDOR_OVERDRAW_PAD_PX,
-  getCameraLayerOffsetX,
-  getCameraLayerOffsetY,
+  getCameraLayerOffsetFloatX,
+  getCameraLayerOffsetPxX,
+  getCameraLayerOffsetPxY,
 } from './camera.ts';
 
 export interface BattleRendererOptions {
@@ -81,7 +87,7 @@ function alignTileStart(minX: number, anchorX: number, stride: number): number {
   return anchorX + Math.floor((minX - anchorX) / stride) * stride;
 }
 
-// Phase-locked corridor tiling across [-64 .. compositor.width + 64] per layer prevents resize jumps and scroll seams
+// Phase-locked corridor tiling in native 640x360 pixels using toPxSpan prevents 4/3 cracks and scroll seams
 export function drawParallaxArenaBackdrop(
   compositor: DualBufferCompositor,
   biome: BiomeDefinition,
@@ -89,103 +95,130 @@ export function drawParallaxArenaBackdrop(
   camera: BattleCameraSnapshot,
 ): void {
   const pal = biome.palette;
+  const bufMinX = compositor.bufferOriginX;
+  const bufMinY = compositor.bufferOriginY;
   const bufW = compositor.width;
   const bufH = compositor.height;
+  const bufMaxX = bufMinX + bufW;
+  const bufMaxY = bufMinY + bufH;
   const originX = compositor.viewOriginOffsetX;
-  const offFar = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_FAR, originX);
-  const offMid = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_MID, originX);
-  const offNear = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_NEAR, originX);
-  const offWorld = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_WORLD, originX);
-  const offY = getCameraLayerOffsetY(camera);
+  const offFar = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_FAR, originX);
+  const offMid = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_MID, originX);
+  const offNear = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_NEAR, originX);
+  const offWorld = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_WORLD, originX);
+  const offY = getCameraLayerOffsetPxY(camera);
   const pad = CORRIDOR_OVERDRAW_PAD_PX;
 
   compositor.clear(pal.skyTop);
-  compositor.fillRect(0, 38 + offY, bufW, 66, hexToAbgr(pal.skyBottom));
-  compositor.fillRect(0, 104 + offY, bufW, FLOOR_Y - 104, hexToAbgr(pal.farWall));
+  const skyBotSpan = toPxSpan(38, 104);
+  const farWallSpan = toPxSpan(104, FLOOR_Y);
+  compositor.fillRect(bufMinX, skyBotSpan.start + offY, bufW, skyBotSpan.size, hexToAbgr(pal.skyBottom));
+  compositor.fillRect(bufMinX, farWallSpan.start + offY, bufW, farWallSpan.size, hexToAbgr(pal.farWall));
 
   const farRibAbgr = hexToAbgr(pal.fogTint);
-  const farStart = alignTileStart(-offFar - pad, CORRIDOR_OVERDRAW_MIN_X, 80);
-  const farMaxX = bufW - offFar + pad;
+  const skyTopAbgr = hexToAbgr(pal.skyTop);
+  const farRibY = toPxSpan(26, FLOOR_Y);
+  const farWinY = toPxSpan(48, 84);
+  const farStart = alignTileStart((bufMinX - offFar) / RENDER_SCALE - pad, CORRIDOR_OVERDRAW_MIN_X, 80);
+  const farMaxX = (bufMaxX - offFar) / RENDER_SCALE + pad;
   for (let fx = farStart; fx <= farMaxX; fx += 80) {
-    const sx = fx + offFar;
-    compositor.fillRect(sx, 26 + offY, 6, FLOOR_Y - 26, farRibAbgr);
-    compositor.fillRect(sx + 26, 48 + offY, 16, 36, hexToAbgr(pal.skyTop));
+    const ribX = toPxSpan(fx, fx + 6);
+    const winX = toPxSpan(fx + 26, fx + 42);
+    compositor.fillRect(ribX.start + offFar, farRibY.start + offY, ribX.size, farRibY.size, farRibAbgr);
+    compositor.fillRect(winX.start + offFar, farWinY.start + offY, winX.size, farWinY.size, skyTopAbgr);
   }
 
   const archAbgr = hexToAbgr(pal.midArch);
   const fogAbgr = hexToAbgr(pal.fogTint);
-  const midStart = alignTileStart(-offMid - pad, CORRIDOR_OVERDRAW_MIN_X, 96);
-  const midMaxX = bufW - offMid + pad;
+  const archPillarY = toPxSpan(56, FLOOR_Y);
+  const archLintelY = toPxSpan(64, 72);
+  const archFogY = toPxSpan(72, 78);
+  const midStart = alignTileStart((bufMinX - offMid) / RENDER_SCALE - pad, CORRIDOR_OVERDRAW_MIN_X, 96);
+  const midMaxX = (bufMaxX - offMid) / RENDER_SCALE + pad;
   for (let ax = midStart; ax <= midMaxX; ax += 96) {
-    const sx = ax + offMid;
-    compositor.fillRect(sx, 56 + offY, 14, FLOOR_Y - 56, archAbgr);
-    compositor.fillRect(sx + 14, 64 + offY, 82, 8, archAbgr);
-    compositor.fillRect(sx + 20, 72 + offY, 70, 6, fogAbgr);
+    const pilX = toPxSpan(ax, ax + 14);
+    const linX = toPxSpan(ax + 14, ax + 96);
+    const fogX = toPxSpan(ax + 20, ax + 90);
+    compositor.fillRect(pilX.start + offMid, archPillarY.start + offY, pilX.size, archPillarY.size, archAbgr);
+    compositor.fillRect(linX.start + offMid, archLintelY.start + offY, linX.size, archLintelY.size, archAbgr);
+    compositor.fillRect(fogX.start + offMid, archFogY.start + offY, fogX.size, archFogY.size, fogAbgr);
   }
 
   const bracketAbgr = hexToAbgr('#282436');
   const flameAbgr = hexToAbgr(pal.torchGlow);
-  const nearStart = alignTileStart(-offNear - pad, CORRIDOR_OVERDRAW_MIN_X + 16, 144);
-  const nearMaxX = bufW - offNear + pad;
+  const flameCoreAbgr = hexToAbgr('#ffd666');
+  const nearStart = alignTileStart((bufMinX - offNear) / RENDER_SCALE - pad, CORRIDOR_OVERDRAW_MIN_X + 16, 144);
+  const nearMaxX = (bufMaxX - offNear) / RENDER_SCALE + pad;
+  const torchY = toPx(114) + offY;
+  const bracketW = toSize(3);
+  const bracketH = toSize(9);
+  const flameW = toSize(5);
+  const flameH = toSize(3);
+  const torchGlowR = toSize(26);
   for (let tx = nearStart; tx <= nearMaxX; tx += 144) {
-    const sx = tx + offNear;
-    const ty = 114 + offY;
-    compositor.fillRect(sx - 1, ty, 3, 9, bracketAbgr);
-    compositor.fillRect(sx - 2, ty - 3, 5, 3, flameAbgr);
-    compositor.putPixel(sx, ty - 4, hexToAbgr('#ffd666'));
-    compositor.drawQuantizedGlow(sx, ty - 2, 26, pal.torchGlow, 0.52, 3);
+    const sx = toPx(tx) + offNear;
+    compositor.fillRect(sx - 2, torchY, bracketW, bracketH, bracketAbgr);
+    compositor.fillRect(sx - 3, torchY - flameH, flameW, flameH, flameAbgr);
+    compositor.fillRect(sx - 1, torchY - flameH - 1, 2, 2, flameCoreAbgr);
+    compositor.drawQuantizedGlow(sx, torchY - 3, torchGlowR, pal.torchGlow, 0.52, 3);
   }
 
   const inkAbgr = hexToAbgr(INK_CONTOUR_HEX);
-  const floorTopY = FLOOR_Y + offY;
-  compositor.fillRect(0, floorTopY, bufW, bufH - floorTopY + 16, hexToAbgr(pal.floorBase));
-  compositor.fillRect(0, floorTopY, bufW, 2, hexToAbgr(pal.floorAccent));
-  compositor.fillRect(0, floorTopY + 2, bufW, 1, inkAbgr);
+  const floorTopY = INTERNAL_FLOOR_Y + offY;
+  const accentH = toSize(2);
+  const upperBandH = toSize(14);
+  const mortarY = floorTopY + accentH + 1 + upperBandH;
+  compositor.fillRect(bufMinX, floorTopY, bufW, bufMaxY - floorTopY + 24, hexToAbgr(pal.floorBase));
+  compositor.fillRect(bufMinX, floorTopY, bufW, accentH, hexToAbgr(pal.floorAccent));
+  compositor.fillRect(bufMinX, floorTopY + accentH, bufW, 1, inkAbgr);
 
-  const floorStart = alignTileStart(-offWorld - pad, CORRIDOR_OVERDRAW_MIN_X, 32);
-  const floorMaxX = bufW - offWorld + pad;
+  const floorStart = alignTileStart((bufMinX - offWorld) / RENDER_SCALE - pad, CORRIDOR_OVERDRAW_MIN_X, 32);
+  const floorMaxX = (bufMaxX - offWorld) / RENDER_SCALE + pad;
   for (let sx = floorStart; sx <= floorMaxX; sx += 32) {
-    const wx = sx + offWorld;
-    compositor.fillRect(wx, floorTopY + 3, 1, 14, inkAbgr);
-    compositor.fillRect(wx + 16, floorTopY + 18, 1, bufH - (floorTopY + 18) + 16, inkAbgr);
+    const wx = toPx(sx) + offWorld;
+    const midWx = toPx(sx + 16) + offWorld;
+    compositor.fillRect(wx, floorTopY + accentH + 1, 1, upperBandH, inkAbgr);
+    compositor.fillRect(midWx, mortarY + 1, 1, bufMaxY - mortarY + 24, inkAbgr);
   }
-  compositor.fillRect(0, floorTopY + 17, bufW, 1, inkAbgr);
+  compositor.fillRect(bufMinX, mortarY, bufW, 1, inkAbgr);
 
   if (showGizmos) {
     const guideAbgr = hexToAbgr('#5cd68d');
-    for (let gx = 0; gx < bufW; gx += 6) compositor.putPixel(gx, floorTopY, guideAbgr);
+    for (let gx = bufMinX; gx < bufMaxX; gx += 8) compositor.putPixel(gx, floorTopY, guideAbgr);
   }
 }
 
 function drawCombatFxParticle(
   compositor: DualBufferCompositor,
   fx: CombatFxParticle,
-  ox: number,
-  oy: number,
+  oxPx: number,
+  oyPx: number,
 ): void {
   const progress = fx.maxLifeMs > 0 ? fx.ageMs / fx.maxLifeMs : 1;
   const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
   if (tailAlpha <= 0.004) return;
   const abgr = hexToAbgr(fx.colorHex);
-  const sx = snapPx(fx.x + ox);
-  const sy = snapPx(fx.y + oy);
+  const sx = toPx(fx.x) + oxPx;
+  const sy = toPx(fx.y) + oyPx;
 
   if (fx.shape === 'spark_line') {
-    compositor.drawLineAlpha(fx.prevX + ox, fx.prevY + oy, fx.x + ox, fx.y + oy, abgr, tailAlpha);
+    compositor.drawLineAlpha(toPx(fx.prevX) + oxPx, toPx(fx.prevY) + oyPx, sx, sy, abgr, tailAlpha);
   } else if (fx.shape === 'ring') {
-    const radius = Math.max(2, snapPx(fx.sizePx * (0.55 + progress * 1.15)));
-    const steps = Math.max(20, radius * 5);
+    const radius = Math.max(2, toSize(fx.sizePx * (0.55 + progress * 1.15)));
+    const steps = Math.max(24, radius * 5);
     for (let i = 0; i < steps; i += 1) {
       const a = (i / steps) * Math.PI * 2;
       compositor.blendPixel(sx + Math.cos(a) * radius, sy + Math.sin(a) * radius, abgr, tailAlpha);
     }
   } else if (fx.shape === 'shard') {
-    compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+    const sz = fx.sizePx <= 1 ? 1 : toSize(fx.sizePx);
+    compositor.fillRectAlpha(sx - (sz >> 1), sy - (sz >> 1), sz, sz, abgr, tailAlpha);
     compositor.blendPixel(sx, sy - 1, hexToAbgr(INK_CONTOUR_HEX), tailAlpha);
   } else if (fx.sizePx <= 1) {
     compositor.blendPixel(sx, sy, abgr, tailAlpha);
   } else {
-    compositor.fillRectAlpha(sx - (fx.sizePx >> 1), sy - (fx.sizePx >> 1), fx.sizePx, fx.sizePx, abgr, tailAlpha);
+    const sz = toSize(fx.sizePx);
+    compositor.fillRectAlpha(sx - (sz >> 1), sy - (sz >> 1), sz, sz, abgr, tailAlpha);
   }
 }
 
@@ -288,20 +321,20 @@ function drawDodgeGhosts(
 function emitFighterAdditiveGlow(
   compositor: DualBufferCompositor,
   fighter: FighterRenderState,
-  ox: number,
-  oy: number,
+  oxPx: number,
+  oyPx: number,
 ): void {
   const pal = fighter.frame.archetype.palette;
   if (!pal.coreGlowHex || fighter.isFallen) return;
   const sockets = fighter.frame.sockets;
   const id = fighter.frame.archetype.id;
   if (id === 'FloatingCaster') {
-    compositor.drawQuantizedGlow(sockets.muzzle.x + ox, sockets.muzzle.y + oy, 9, pal.coreGlowHex, 0.52, 2);
+    compositor.drawQuantizedGlow(toPx(sockets.muzzle.x) + oxPx, toPx(sockets.muzzle.y) + oyPx, toSize(9), pal.coreGlowHex, 0.52, 2);
   } else if (id === 'ClockworkConstruct') {
-    compositor.drawQuantizedGlow(sockets.torso.x + fighter.facing * 2 + ox, sockets.torso.y + oy, 12, pal.coreGlowHex, 0.58, 3);
+    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y) + oyPx, toSize(12), pal.coreGlowHex, 0.58, 3);
   } else if (id === 'ColossalPinnacle') {
-    compositor.drawQuantizedGlow(sockets.torso.x + fighter.facing * 2 + ox, sockets.torso.y - 2 + oy, 15, pal.coreGlowHex, 0.55, 3);
-    compositor.drawQuantizedGlow(sockets.head.x + ox, sockets.head.y - 3 + oy, 13, pal.eyeGlowHex, 0.38, 2);
+    compositor.drawQuantizedGlow(toPx(sockets.torso.x + fighter.facing * 2) + oxPx, toPx(sockets.torso.y - 2) + oyPx, toSize(15), pal.coreGlowHex, 0.55, 3);
+    compositor.drawQuantizedGlow(toPx(sockets.head.x) + oxPx, toPx(sockets.head.y - 3) + oyPx, toSize(13), pal.eyeGlowHex, 0.38, 2);
   }
 }
 
@@ -315,9 +348,11 @@ export function renderBattleScene(
   const rimHex = biome.palette.rimLight;
   const camera = snapshot.camera;
   const originX = compositor.viewOriginOffsetX;
-  const worldX = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_WORLD, originX);
-  const nearX = getCameraLayerOffsetX(camera, CAMERA_PARALLAX_NEAR, originX);
-  const worldY = getCameraLayerOffsetY(camera);
+  const worldX = getCameraLayerOffsetFloatX(camera, CAMERA_PARALLAX_WORLD, originX);
+  const worldY = camera.shakeY;
+  const worldPxX = toPx(worldX);
+  const nearPxX = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_NEAR, originX);
+  const worldPxY = toPx(worldY);
   const { attacker, defender } = snapshot;
 
   if (options.drawBackdrop) {
@@ -360,7 +395,7 @@ export function renderBattleScene(
     });
     if ((attacker.holsterGlowMix ?? 0) > 0.08 && attacker.holsterGlowHex) {
       const bh = attacker.frame.sockets.back_holster;
-      compositor.drawQuantizedGlow(bh.x + worldX, bh.y + worldY, 10, attacker.holsterGlowHex, (attacker.holsterGlowMix ?? 0) * 0.65, 2);
+      compositor.drawQuantizedGlow(toPx(bh.x) + worldPxX, toPx(bh.y) + worldPxY, toSize(10), attacker.holsterGlowHex, (attacker.holsterGlowMix ?? 0) * 0.65, 2);
     }
   }
   onLayerDrawn?.('backHolster');
@@ -378,7 +413,7 @@ export function renderBattleScene(
   onLayerDrawn?.('defenderBody');
 
   pools.combatFxPool.forEachActive((fx) => {
-    if (fx.layer === 'back') drawCombatFxParticle(compositor, fx, worldX, worldY);
+    if (fx.layer === 'back') drawCombatFxParticle(compositor, fx, worldPxX, worldPxY);
   });
   onLayerDrawn?.('groundDust');
 
@@ -453,7 +488,7 @@ export function renderBattleScene(
     });
     if ((attacker.weaponGlowMix ?? 0) > 0.08 && attacker.weaponGlowHex) {
       const hm = attacker.frame.sockets.hand_main;
-      compositor.drawQuantizedGlow(hm.x + worldX, hm.y + worldY, 13, attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
+      compositor.drawQuantizedGlow(toPx(hm.x) + worldPxX, toPx(hm.y) + worldPxY, toSize(13), attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
   if (deferAttackerFrontArm) {
@@ -531,17 +566,17 @@ export function renderBattleScene(
   }
   pools.bloodPool.render(compositor, worldX, worldY);
   pools.combatFxPool.forEachActive((fx) => {
-    if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldX, worldY);
+    if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldPxX, worldPxY);
   });
   onLayerDrawn?.('impacts');
 
-  emitFighterAdditiveGlow(compositor, defender, worldX, worldY);
-  emitFighterAdditiveGlow(compositor, attacker, worldX, worldY);
+  emitFighterAdditiveGlow(compositor, defender, worldPxX, worldPxY);
+  emitFighterAdditiveGlow(compositor, attacker, worldPxX, worldPxY);
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.lightColorHex && fx.lightRadiusPx > 0 && fx.lightIntensity > 0) {
       const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);
       if (tailAlpha > 0.004) {
-        compositor.drawQuantizedGlow(fx.x + worldX, fx.y + worldY, fx.lightRadiusPx, fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
+        compositor.drawQuantizedGlow(toPx(fx.x) + worldPxX, toPx(fx.y) + worldPxY, toSize(fx.lightRadiusPx), fx.lightColorHex, fx.lightIntensity * tailAlpha, fx.glowBands);
       }
     }
   });
@@ -552,11 +587,12 @@ export function renderBattleScene(
     const alpha = mote.alpha * tailAlpha;
     if (alpha <= 0.004) return;
     const abgr = hexToAbgr(mote.colorHex);
-    const sx = snapPx(mote.x + nearX);
-    const sy = snapPx(mote.y + worldY);
-    compositor.fillRectAlpha(sx, sy, mote.sizePx, mote.sizePx, abgr, alpha);
+    const sx = toPx(mote.x) + nearPxX;
+    const sy = toPx(mote.y) + worldPxY;
+    const sz = mote.sizePx <= 1 ? 1 : toSize(mote.sizePx);
+    compositor.fillRectAlpha(sx, sy, sz, sz, abgr, alpha);
     if (mote.lightColorHex && mote.lightRadiusPx > 0 && mote.lightIntensity > 0) {
-      compositor.drawQuantizedGlow(sx, sy, mote.lightRadiusPx, mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
+      compositor.drawQuantizedGlow(sx, sy, toSize(mote.lightRadiusPx), mote.lightColorHex, mote.lightIntensity * tailAlpha, 2);
     }
   });
   onLayerDrawn?.('foregroundMotes');
@@ -564,8 +600,8 @@ export function renderBattleScene(
   pools.floaterPool.forEachActive((floater) => {
     const alpha = computeFloaterTailAlpha(floater.ageMs, floater.maxLifeMs);
     if (alpha <= 0.004) return;
-    const fx = floater.x + worldX;
-    const fy = floater.y + worldY;
+    const fx = toPx(floater.x) + worldPxX;
+    const fy = toPx(floater.y) + worldPxY;
     compositor.drawPixelText(floater.text, fx, fy, floater.colorHex, {
       align: 'center',
       outlineHex: floater.outlineHex,
@@ -577,12 +613,12 @@ export function renderBattleScene(
     });
     if (floater.critGlint && floater.ageMs < 240) {
       const env = Math.sin((floater.ageMs / 240) * Math.PI) * alpha;
-      const gx = snapPx(fx + floater.text.length * 4 + 2);
-      const gy = snapPx(fy - 1);
+      const gx = snapPx(fx + floater.text.length * 4 + 3);
+      const gy = fy - 1;
       const gold = hexToAbgr('#fff3b0');
-      compositor.drawLineAlpha(gx - 3, gy, gx + 3, gy, gold, alpha);
-      compositor.drawLineAlpha(gx, gy - 3, gx, gy + 3, gold, alpha);
-      compositor.drawQuantizedGlow(gx, gy, 7, '#f2c14e', 0.5 * env, 2);
+      compositor.drawLineAlpha(gx - 4, gy, gx + 4, gy, gold, alpha);
+      compositor.drawLineAlpha(gx, gy - 4, gx, gy + 4, gold, alpha);
+      compositor.drawQuantizedGlow(gx, gy, toSize(7), '#f2c14e', 0.5 * env, 2);
     }
   });
   onLayerDrawn?.('floatingNumbers');
@@ -590,8 +626,8 @@ export function renderBattleScene(
   if (showGizmos) {
     renderSkeletonGizmos(compositor, attacker.frame.sockets, { showLabels: false, showHurtbox: true, offsetX: worldX, offsetY: worldY });
     renderSkeletonGizmos(compositor, defender.frame.sockets, { showLabels: false, showHurtbox: true, offsetX: worldX, offsetY: worldY });
-    const dx = snapPx(snapshot.dashX) + worldX;
-    compositor.drawLine(dx, FLOOR_Y - 12 + worldY, dx, FLOOR_Y + 4 + worldY, hexToAbgr('#f2c14e'));
-    compositor.drawPixelText(`DASH ${snapPx(snapshot.dashX)}`, dx, FLOOR_Y + 6 + worldY, '#f2c14e', { align: 'center', outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' });
+    const dx = toPx(snapshot.dashX) + worldPxX;
+    compositor.drawLine(dx, INTERNAL_FLOOR_Y - toSize(12) + worldPxY, dx, INTERNAL_FLOOR_Y + toSize(4) + worldPxY, hexToAbgr('#f2c14e'));
+    compositor.drawPixelText(`DASH ${snapPx(snapshot.dashX)}`, dx, INTERNAL_FLOOR_Y + toSize(6) + worldPxY, '#f2c14e', { align: 'center', outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' });
   }
 }

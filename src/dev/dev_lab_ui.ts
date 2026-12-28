@@ -114,19 +114,19 @@ function makeSection(title: string, gridClass = 'devlab-grid-2'): {
 export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const shell = makeEl('div', 'devlab-shell');
   const topBar = makeEl('header', 'devlab-topbar');
-  const brand = makeEl('div', 'devlab-brand', 'CALCULIST DEVLAB 2B-0B');
+  const brand = makeEl('div', 'devlab-brand', 'CALCULIST DEVLAB 2B-HD1');
   const telemetry = makeEl('div', 'devlab-telemetry numeric');
 
   const pillClock = makeEl('span', 'devlab-pill', 'T 0MS 1.00X');
   const pillAction = makeEl('span', 'devlab-pill', 'SWORD NORMAL READY');
   const pillStandoff = makeEl('span', 'devlab-pill', 'CAM 0 DASHX 0 HP 180');
   const pillPools = makeEl('span', 'devlab-pill', 'FX 0 FLT 0');
-  const pillViewport = makeEl('span', 'devlab-pill', '480X270 2X');
+  const pillViewport = makeEl('span', 'devlab-pill', '640X360 2X');
   telemetry.append(pillClock, pillAction, pillStandoff, pillPools, pillViewport);
   topBar.append(brand, telemetry);
 
   const stageWrap = makeEl('section', 'devlab-stage-wrap');
-  stageWrap.setAttribute('aria-label', 'Live 480x270 unified battle arena canvas');
+  stageWrap.setAttribute('aria-label', 'Live 640x360 unified battle arena canvas');
   const canvas = makeEl('canvas', 'devlab-canvas');
 
   const pillRestoreUi = makeKbdBtn('F', 'UI', 'Show right-side DevLab rail', cb.onToggleRail);
@@ -222,7 +222,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const btnStepFrame = makeKbdBtn('.', '+1F', 'Step one frame forward', cb.onStepFrame);
   btnStepFrame.dataset.control = 'step';
   const btnSpeed1x = makeKbdBtn(null, '1.0X', 'Normal playback speed', () => cb.onSetSpeed(1));
-  const btnPortrait = makeKbdBtn('P', '320X210', 'Toggle 320x210 Portrait crop', cb.onTogglePortrait);
+  const btnPortrait = makeKbdBtn('P', '428X280', 'Toggle 428x280 Portrait crop', cb.onTogglePortrait);
   btnPortrait.dataset.control = 'portrait';
   const btnHideRail = makeKbdBtn('F', 'HIDE UI', 'Hide control rail for full 16:9 stage view', cb.onToggleRail);
   btnHideRail.dataset.control = 'hide-rail';

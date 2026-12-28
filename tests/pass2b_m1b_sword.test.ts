@@ -42,7 +42,7 @@ import {
   SWORD_VICTORY_FLOURISH_CLIP,
   SWORD_WHIFF_CLIP,
 } from '../src/presentation/render/clips/sword_clips.ts';
-import { DualBufferCompositor, hexToAbgr, snapPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, RENDER_SCALE, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
 import {
   SWORD_BLOOD_FLICK_START_MS,
   SWORD_FLOURISH_GLINT_START_MS,
@@ -132,13 +132,15 @@ describe('Pass 2B-M1b — Law 1 Grip Rail, Knuckle-Wrap Draw Order & Tiered Wris
 
       const cosA = Math.cos(ang);
       const sinA = Math.sin(ang);
+      const hx = toPx(hand.x);
+      const hy = toPx(hand.y);
       let handleInFrontPx = 0;
       for (let y = 0; y < comp.height; y += 1) {
         for (let x = 0; x < comp.width; x += 1) {
           const px = comp.colorPixels[y * comp.width + x] ?? 0;
           if (px !== haftDark && px !== haftLit) continue;
-          const proj = (x - snapPx(hand.x)) * cosA + (y - snapPx(hand.y)) * sinA;
-          if (proj > 0.75) handleInFrontPx += 1;
+          const proj = (x - hx) * cosA + (y - hy) * sinA;
+          if (proj > 0.75 * RENDER_SCALE) handleInFrontPx += 1;
         }
       }
       expect(handleInFrontPx).toBe(0);
@@ -193,8 +195,8 @@ describe('Pass 2B-M1b — Law 1 Grip Rail, Knuckle-Wrap Draw Order & Tiered Wris
     renderBattleScene(comp, snap, { biome: BIOMES[0]!, pools });
 
     const hand = snap.attacker.frame.sockets.hand_main;
-    const hx = snapPx(hand.x);
-    const hy = snapPx(hand.y);
+    const hx = toPx(hand.x);
+    const hy = toPx(hand.y);
     const trimMid = hexToAbgr(ARCHETYPE_SPECS.Humanoid.palette.trimMetal.mid);
     const trimDark = hexToAbgr(ARCHETYPE_SPECS.Humanoid.palette.trimMetal.dark);
     let matchedWrapPx = 0;

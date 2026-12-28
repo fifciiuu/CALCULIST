@@ -1,9 +1,12 @@
 import {
   type DualBufferCompositor,
-  FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import {
   renderGauntletKnuckleCone,
@@ -54,10 +57,10 @@ export function renderFinisherGlint(
   const p = progress < 0 ? 0 : progress > 1 ? 1 : progress;
   const env = Math.sin(p * Math.PI);
   if (env <= 0.04) return;
-  const cx = x + offsetX;
-  const cy = y + offsetY;
-  const arm = Math.max(3, snapPx(4 + env * 10));
-  const diag = Math.max(1, snapPx(1.5 + env * 4.5));
+  const cx = toPx(x) + toPx(offsetX);
+  const cy = toPx(y) + toPx(offsetY);
+  const arm = toSize(4 + env * 10, 3);
+  const diag = toSize(1.5 + env * 4.5, 1);
   const core = hexToAbgr('#ffffff');
   const steel = hexToAbgr('#dce6f5');
   const gold = hexToAbgr('#f2c14e');
@@ -67,7 +70,7 @@ export function renderFinisherGlint(
   compositor.drawLine(cx - diag, cy - diag, cx + diag, cy + diag, steel);
   compositor.drawLine(cx - diag, cy + diag, cx + diag, cy - diag, steel);
   compositor.fillRect(cx - 1, cy - 1, 3, 3, core);
-  compositor.drawQuantizedGlow(cx, cy, 9 + env * 8, '#f2c14e', 0.56 * env, 3);
+  compositor.drawQuantizedGlow(cx, cy, toSize(9 + env * 8), '#f2c14e', 0.56 * env, 3);
 }
 
 export function renderEquipGlint(
@@ -83,9 +86,9 @@ export function renderEquipGlint(
   const p = progress < 0 ? 0 : progress > 1 ? 1 : progress;
   const env = Math.sin(p * Math.PI);
   if (env <= 0.05) return;
-  const cx = x + offsetX;
-  const cy = y + offsetY;
-  const arm = Math.max(2, snapPx(2 + env * (isGauntletBurst || isCrimsonLightning ? 8 : 5)));
+  const cx = toPx(x) + toPx(offsetX);
+  const cy = toPx(y) + toPx(offsetY);
+  const arm = toSize(2 + env * (isGauntletBurst || isCrimsonLightning ? 8 : 5), 2);
   const steel = hexToAbgr(isCrimsonLightning ? '#ff2a3c' : '#f2c14e');
   const accent = hexToAbgr(isCrimsonLightning ? '#ff8f99' : '#9fd3eb');
   compositor.drawLine(cx - arm, cy, cx + arm, cy, steel);
@@ -99,7 +102,7 @@ export function renderEquipGlint(
   compositor.drawQuantizedGlow(
     cx,
     cy,
-    isGauntletBurst || isCrimsonLightning ? 12 : 8,
+    toSize(isGauntletBurst || isCrimsonLightning ? 12 : 8),
     isCrimsonLightning ? '#ff2a3c' : '#f2c14e',
     0.5 * env,
     2,
@@ -116,8 +119,8 @@ export function renderMeleeSlashArc(
   const fade = Math.max(0, 1 - p);
   if (fade <= 0.05) return;
 
-  const ox = arc.originX + offsetX;
-  const oy = arc.originY + offsetY;
+  const ox = toPx(arc.originX) + toPx(offsetX);
+  const oy = toPx(arc.originY) + toPx(offsetY);
   const f = arc.facing;
   const aim = arc.aimElevationRad;
 
@@ -263,11 +266,13 @@ export function renderMeleeSlashArc(
     bandPx = 4;
   }
 
+  const scaledRadiusX = radiusX * RENDER_SCALE;
+  const scaledBandPx = bandPx * RENDER_SCALE;
   const arcSpan = Math.abs(endA - startA);
-  const steps = Math.max(96, Math.ceil(radiusX * arcSpan * 2.8));
+  const steps = Math.max(112, Math.ceil(scaledRadiusX * arcSpan * 2.8));
   const leadCut = p * 0.38;
   const inkCol = hexToAbgr(INK_CONTOUR_HEX);
-  const maxFloorY = isGreatswordOverhead ? snapPx(FLOOR_Y + offsetY) : Number.POSITIVE_INFINITY;
+  const maxFloorY = isGreatswordOverhead ? INTERNAL_FLOOR_Y + toPx(offsetY) : Number.POSITIVE_INFINITY;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -275,19 +280,19 @@ export function renderMeleeSlashArc(
     const normU = (u - leadCut) / Math.max(0.05, 1 - leadCut);
     const ang = startA + (endA - startA) * u + aim * (isGreatswordOverhead ? 0.18 : 0.55);
     const taper = Math.sin(normU * Math.PI);
-    const thickness = Math.max(1, snapPx(bandPx * Math.pow(taper, 0.72) * fade));
+    const thickness = Math.max(1, snapPx(scaledBandPx * Math.pow(taper, 0.72) * fade));
     const cosA = Math.cos(ang);
     const sinA = Math.sin(ang) * squashY;
 
     if (!isWhiff && thickness >= 2 && fade > 0.35) {
-      const outY = oy + sinA * (radiusX + 1);
+      const outY = oy + sinA * (scaledRadiusX + 1);
       if (snapPx(outY) <= maxFloorY) {
-        compositor.putPixel(ox + cosA * (radiusX + 1) * f, outY, inkCol);
+        compositor.putPixel(ox + cosA * (scaledRadiusX + 1) * f, outY, inkCol);
       }
     }
 
     for (let b = 0; b < thickness; b += 1) {
-      const r = radiusX - b;
+      const r = scaledRadiusX - b;
       const wy = oy + sinA * r;
       if (snapPx(wy) > maxFloorY) continue;
       const col = b <= 1 ? edgeCol : b <= thickness * 0.55 ? midCol : trailCol;
@@ -297,12 +302,12 @@ export function renderMeleeSlashArc(
   }
 
   const midAng = (startA + endA) * 0.5 + aim * 0.55;
-  const glowX = ox + Math.cos(midAng) * (radiusX * 0.85) * f;
-  const glowY = oy + Math.sin(midAng) * (radiusX * 0.85) * squashY;
+  const glowX = ox + Math.cos(midAng) * (scaledRadiusX * 0.85) * f;
+  const glowY = oy + Math.sin(midAng) * (scaledRadiusX * 0.85) * squashY;
   compositor.drawQuantizedGlow(
     glowX,
     glowY,
-    isWhiff ? 6 : arc.isCrit ? 14 : 9,
+    toSize(isWhiff ? 6 : arc.isCrit ? 14 : 9),
     glowHex,
     (isWhiff ? 0.18 : arc.isCrit ? 0.52 : 0.34) * fade,
     arc.isCrit ? 3 : 2,

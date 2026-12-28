@@ -4,276 +4,26 @@ import {
   INK_CONTOUR_HEX,
   hexToAbgr,
   mixAbgr,
-  snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
+import {
+  type CompiledRamps,
+  buildCompiledRamps,
+  drawBoxLocal,
+  drawCapsule,
+  drawClothStrip,
+  drawDisc,
+  flushScratchLayer,
+  plotScratchPx,
+  resetScratch,
+} from './skeleton_draw_ops.ts';
 import type {
-  ClothNode,
-  MaterialRamp,
   SkeletonRenderOptions,
   SolvedLegChain,
   SolvedLimbChain,
   SolvedSkeletonFrame,
 } from './skeleton_types.ts';
-
-const SCRATCH_W = 160;
-const SCRATCH_H = 144;
-const SCRATCH_OX = 80;
-const SCRATCH_OY = 122;
-const SCRATCH_SIZE = SCRATCH_W * SCRATCH_H;
-
-const scratchSubPart = new Uint8Array(SCRATCH_SIZE);
-const scratchTone = new Uint8Array(SCRATCH_SIZE);
-const scratchRampId = new Uint8Array(SCRATCH_SIZE);
-const scratchFixedColor = new Uint32Array(SCRATCH_SIZE);
-const scratchNormX = new Int8Array(SCRATCH_SIZE);
-const scratchNormY = new Int8Array(SCRATCH_SIZE);
-const scratchTouched = new Int32Array(SCRATCH_SIZE);
-let scratchTouchedCount = 0;
-
-interface CompiledRamps {
-  readonly ramps: readonly (readonly [number, number, number, number])[];
-  readonly inkAbgr: number;
-  readonly seamAbgr: number;
-  readonly rimAbgr: number;
-  readonly eyeAbgr: number;
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly hitFlashAbgr: number;
-  readonly ghostAbgr: number;
-  readonly ghostAlpha: number;
-}
-
-function compileRamp(r: MaterialRamp): readonly [number, number, number, number] {
-  return [hexToAbgr(r.lit), hexToAbgr(r.mid), hexToAbgr(r.dark), hexToAbgr(r.deep)];
-}
-
-function resetScratch(): void {
-  for (let i = 0; i < scratchTouchedCount; i += 1) {
-    const idx = scratchTouched[i] ?? 0;
-    scratchSubPart[idx] = 0;
-    scratchFixedColor[idx] = 0;
-  }
-  scratchTouchedCount = 0;
-}
-
-function plotScratch(
-  lx: number,
-  ly: number,
-  subPart: number,
-  rampId: number,
-  nx: number,
-  ny: number,
-  dimStep = 0,
-  fixedAbgr = 0,
-  clipFloor = true,
-): void {
-  if (clipFloor && ly > 0) return;
-  const gx = SCRATCH_OX + lx;
-  const gy = SCRATCH_OY + ly;
-  if (gx < 1 || gx >= SCRATCH_W - 1 || gy < 1 || gy >= SCRATCH_H - 1) return;
-  const idx = gy * SCRATCH_W + gx;
-
-  if ((scratchSubPart[idx] ?? 0) === 0) {
-    scratchTouched[scratchTouchedCount] = idx;
-    scratchTouchedCount += 1;
-  }
-
-  const lightDot = nx * -0.45 + ny * -0.72 + 0.34;
-  let tone = lightDot > 0.62 ? 0 : lightDot > 0.22 ? 1 : lightDot > -0.18 ? 2 : 3;
-  tone = Math.min(3, tone + dimStep);
-
-  scratchSubPart[idx] = subPart;
-  scratchRampId[idx] = rampId;
-  scratchTone[idx] = tone;
-  scratchFixedColor[idx] = fixedAbgr;
-  scratchNormX[idx] = snapPx(nx * 64);
-  scratchNormY[idx] = snapPx(ny * 64);
-}
-
-function drawDisc(
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  subPart: number,
-  rampId: number,
-  dimStep = 0,
-  fixedAbgr = 0,
-): void {
-  const x0 = Math.floor(cx - rx - 0.5);
-  const x1 = Math.ceil(cx + rx + 0.5);
-  const y0 = Math.floor(cy - ry - 0.5);
-  const y1 = Math.ceil(cy + ry + 0.5);
-  const invRx = 1 / Math.max(0.6, rx);
-  const invRy = 1 / Math.max(0.6, ry);
-
-  for (let py = y0; py <= y1; py += 1) {
-    for (let px = x0; px <= x1; px += 1) {
-      const dx = (px - cx) * invRx;
-      const dy = (py - cy) * invRy;
-      if (dx * dx + dy * dy <= 1) {
-        plotScratch(px, py, subPart, rampId, dx, dy, dimStep, fixedAbgr);
-      }
-    }
-  }
-}
-
-function drawCapsule(
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  ra: number,
-  rb: number,
-  subPart: number,
-  rampId: number,
-  bulge = 0,
-  dimStep = 0,
-): void {
-  const steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) * 2));
-  for (let i = 0; i <= steps; i += 1) {
-    const u = i / steps;
-    const r = ra + (rb - ra) * u + Math.sin(u * Math.PI) * bulge;
-    drawDisc(ax + (bx - ax) * u, ay + (by - ay) * u, r, r, subPart, rampId, dimStep);
-  }
-}
-
-function drawBoxLocal(
-  x0: number,
-  y0: number,
-  w: number,
-  h: number,
-  subPart: number,
-  rampId: number,
-  dimStep = 0,
-  fixedAbgr = 0,
-): void {
-  const ix0 = snapPx(x0);
-  const iy0 = snapPx(y0);
-  const iw = Math.max(1, snapPx(w));
-  const ih = Math.max(1, snapPx(h));
-  const cx = ix0 + (iw - 1) * 0.5;
-  const cy = iy0 + (ih - 1) * 0.5;
-  const invW = 2 / Math.max(1, iw);
-  const invH = 2 / Math.max(1, ih);
-
-  for (let py = iy0; py < iy0 + ih; py += 1) {
-    for (let px = ix0; px < ix0 + iw; px += 1) {
-      plotScratch(px, py, subPart, rampId, (px - cx) * invW, (py - cy) * invH, dimStep, fixedAbgr);
-    }
-  }
-}
-
-function drawClothStrip(
-  nodes: readonly ClothNode[],
-  rootRadius: number,
-  tipRadius: number,
-  subPart: number,
-  rampId: number,
-  dimStep = 0,
-): void {
-  const denom = Math.max(1, nodes.length - 1);
-  for (let i = 1; i < nodes.length; i += 1) {
-    const prev = nodes[i - 1];
-    const curr = nodes[i];
-    if (!prev || !curr) continue;
-    const r0 = rootRadius + (tipRadius - rootRadius) * ((i - 1) / denom);
-    const r1 = rootRadius + (tipRadius - rootRadius) * (i / denom);
-    drawCapsule(prev.x, prev.y, curr.x, curr.y, r0, r1, subPart, rampId, 0, dimStep);
-  }
-}
-
-// Flushes one layered anatomical group with lone-pixel cleanup, 1px #08070d contour, and 1px biome rim
-function flushScratchLayer(
-  compositor: DualBufferCompositor,
-  frame: SolvedSkeletonFrame,
-  compiled: CompiledRamps,
-  enableRimLight: boolean,
-): void {
-  if (scratchTouchedCount === 0) return;
-
-  for (let i = 0; i < scratchTouchedCount; i += 1) {
-    const idx = scratchTouched[i] ?? 0;
-    if ((scratchFixedColor[idx] ?? 0) !== 0) continue;
-    const sp = scratchSubPart[idx] ?? 0;
-    const myTone = scratchTone[idx] ?? 1;
-    let sameNeighbor = false;
-    const votes = [0, 0, 0, 0];
-    const neighbors = [idx - 1, idx + 1, idx - SCRATCH_W, idx + SCRATCH_W];
-
-    for (let n = 0; n < 4; n += 1) {
-      const nIdx = neighbors[n] ?? 0;
-      if ((scratchSubPart[nIdx] ?? 0) !== sp) continue;
-      const nt = scratchTone[nIdx] ?? 1;
-      votes[nt] = (votes[nt] ?? 0) + 1;
-      if (nt === myTone) sameNeighbor = true;
-    }
-    if (!sameNeighbor) {
-      let bestTone = myTone;
-      let bestVotes = 0;
-      for (let t = 0; t < 4; t += 1) {
-        const count = votes[t] ?? 0;
-        if (count > bestVotes) { bestVotes = count; bestTone = t; }
-      }
-      if (bestVotes > 0) scratchTone[idx] = bestTone;
-    }
-  }
-
-  for (let i = 0; i < scratchTouchedCount; i += 1) {
-    const idx = scratchTouched[i] ?? 0;
-    const lx = (idx % SCRATCH_W) - SCRATCH_OX;
-    const ly = Math.floor(idx / SCRATCH_W) - SCRATCH_OY;
-    const sp = scratchSubPart[idx] ?? 0;
-    const fixed = scratchFixedColor[idx] ?? 0;
-    const ramp = compiled.ramps[scratchRampId[idx] ?? 0] ?? compiled.ramps[0];
-    let color = fixed !== 0 ? fixed : (ramp?.[scratchTone[idx] ?? 1] ?? compiled.inkAbgr);
-
-    const upEmpty = (scratchSubPart[idx - SCRATCH_W] ?? 0) === 0;
-    const fwdEmpty = (scratchSubPart[idx + 1] ?? 0) === 0;
-    if (enableRimLight && fixed === 0 && (upEmpty || fwdEmpty)) {
-      if ((scratchNormY[idx] ?? 0) <= -14 || (scratchNormX[idx] ?? 0) >= 18) {
-        color = mixAbgr(color, compiled.rimAbgr, 0.56);
-      }
-    }
-
-    const downSp = scratchSubPart[idx + SCRATCH_W] ?? 0;
-    const rightSp = scratchSubPart[idx + 1] ?? 0;
-    if (fixed === 0 && ((downSp !== 0 && downSp > sp + 1) || (rightSp !== 0 && rightSp > sp + 1))) {
-      color = compiled.seamAbgr;
-    }
-
-    const wx = frame.rootX + lx * frame.facing + compiled.offsetX;
-    const wy = frame.floorY + ly + compiled.offsetY;
-
-    if (compiled.ghostAbgr !== 0) {
-      compositor.ditherPixel(wx, wy, compiled.ghostAbgr, compiled.ghostAlpha);
-      continue;
-    }
-
-    const finalColor = compiled.hitFlashAbgr !== 0 ? compiled.hitFlashAbgr : color;
-    compositor.putPixel(wx, wy, finalColor);
-
-    const neighbors: readonly (readonly [number, number, number])[] = [
-      [idx - 1, lx - 1, ly],
-      [idx + 1, lx + 1, ly],
-      [idx - SCRATCH_W, lx, ly - 1],
-      [idx + SCRATCH_W, lx, ly + 1],
-    ];
-    for (let k = 0; k < 4; k += 1) {
-      const entry = neighbors[k];
-      if (!entry) continue;
-      const [nIdx, nlx, nly] = entry;
-      if (nly <= 0 && (scratchSubPart[nIdx] ?? 0) === 0) {
-        compositor.putPixel(
-          frame.rootX + nlx * frame.facing + compiled.offsetX,
-          frame.floorY + nly + compiled.offsetY,
-          compiled.inkAbgr,
-        );
-      }
-    }
-  }
-  resetScratch();
-}
 
 function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackArm: boolean): void {
   const spec = frame.archetype;
@@ -287,6 +37,9 @@ function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackAr
 
   drawCapsule(arm.shoulderX, arm.shoulderY, arm.elbowX, arm.elbowY, spec.upperArmRadiusPx, spec.upperArmRadiusPx * 0.85, 2, id === 'FloatingCaster' ? 0 : 3, 0.2, dim);
   drawDisc(arm.shoulderX, arm.shoulderY - 0.5, pauldronR, pauldronR * 0.9, 3, 0, dim);
+  if (id === 'Humanoid' || id === 'HeavyBrute' || id === 'ColossalPinnacle') {
+    drawDisc(arm.shoulderX + 0.3, arm.shoulderY - pauldronR * 0.42, pauldronR * 0.65, pauldronR * 0.36, 3, 2, dim);
+  }
 
   if (!isBackArm && (id === 'HeavyBrute' || id === 'ColossalPinnacle')) {
     drawCapsule(arm.shoulderX - 1, arm.shoulderY - pauldronR, arm.shoulderX - 2.5, arm.shoulderY - pauldronR - 3.2, 1.4, 0.6, 4, 2, 0, dim);
@@ -343,8 +96,8 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
 
   if (spec.isFloating) {
     const hemY = frame.pelvisLocalY + 13.5;
-    for (let i = 0; i <= 10; i += 1) {
-      const u = i / 10;
+    for (let i = 0; i <= 12; i += 1) {
+      const u = i / 12;
       const y = frame.pelvisLocalY + (hemY - frame.pelvisLocalY) * u;
       const rx = spec.torsoHalfWidthWaistPx * (1 + u * 0.65);
       drawDisc(frame.pelvisLocalX + frame.pose.clothSwayBias * u * 1.4, y, rx, 1.8, 3, 0, 0);
@@ -369,7 +122,7 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
 
   drawDisc(frame.pelvisLocalX, frame.pelvisLocalY, spec.torsoHalfWidthWaistPx * 1.05, 3.2, 6, 3, 0);
 
-  const torsoSteps = Math.max(6, Math.ceil(spec.torsoLengthPx));
+  const torsoSteps = Math.max(8, Math.ceil(spec.torsoLengthPx * 1.25));
   for (let i = 0; i <= torsoSteps; i += 1) {
     const u = i / torsoSteps;
     const tx = frame.pelvisLocalX + (frame.chestLocalX - frame.pelvisLocalX) * u;
@@ -382,9 +135,14 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
     const fauldLen = id === 'ColossalPinnacle' ? 8.5 : 5.5;
     drawCapsule(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.8, frame.pelvisLocalY + 1, frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.98, frame.pelvisLocalY + fauldLen, 2.4, 1.6, 8, 0, 0);
     drawCapsule(frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.75, frame.pelvisLocalY + 1, frame.pelvisLocalX + spec.torsoHalfWidthWaistPx * 0.92, frame.pelvisLocalY + fauldLen, 2.2, 1.5, 8, 0, 0);
+  } else if (id === 'Humanoid') {
+    drawBoxLocal(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx * 0.95, frame.pelvisLocalY + 0.9, spec.torsoHalfWidthWaistPx * 1.9, 2.2, 8, 1, 1);
   }
 
-  drawBoxLocal(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx, frame.pelvisLocalY - 1.5, spec.torsoHalfWidthWaistPx * 2.05, 2.4, 8, 2, 0);
+  drawBoxLocal(frame.pelvisLocalX - spec.torsoHalfWidthWaistPx, frame.pelvisLocalY - 1.5, spec.torsoHalfWidthWaistPx * 2.05, 2.2, 8, 2, 0);
+  if (id === 'Humanoid') {
+    drawBoxLocal(frame.pelvisLocalX + 0.4, frame.pelvisLocalY - 1.2, 1.8, 1.6, 9, 2, 0);
+  }
   drawClothStrip(frame.frontStoleLocal, id === 'ColossalPinnacle' ? 2.4 : 1.8, 1.1, 9, id === 'ColossalPinnacle' || id === 'FloatingCaster' ? 2 : 1, 0);
 
   const midChestX = (frame.pelvisLocalX + frame.chestLocalX) * 0.5 + 1.2;
@@ -392,8 +150,13 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
 
   if (id === 'ClockworkConstruct') {
     drawBoxLocal(midChestX - 2.5, midChestY - 3, 6, 6, 10, 3, 0, hexToAbgr('#ff9b42'));
-    drawBoxLocal(midChestX - 1, midChestY - 3, 1, 6, 10, 2, 0, compiled.inkAbgr);
-    drawBoxLocal(midChestX + 1.5, midChestY - 3, 1, 6, 10, 2, 0, compiled.inkAbgr);
+    const grateTop = toPx(midChestY - 3);
+    const grateBot = toPx(midChestY + 3);
+    for (const bx of [toPx(midChestX - 0.8), toPx(midChestX + 1.4)]) {
+      for (let py = grateTop; py < grateBot; py += 1) {
+        plotScratchPx(bx, py, 10, 2, 0, 0, 0, compiled.inkAbgr);
+      }
+    }
   } else if (id === 'ColossalPinnacle') {
     drawCapsule(frame.chestLocalX - spec.torsoHalfWidthTopPx * 0.85, frame.chestLocalY - 0.5, frame.chestLocalX + spec.torsoHalfWidthTopPx * 0.95, frame.chestLocalY - 0.5, 1.8, 1.8, 10, 2, 0);
     drawDisc(midChestX + 0.8, midChestY - 1, 3.3, 3.8, 10, 3, 0);
@@ -401,7 +164,8 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
   } else if (id === 'HeavyBrute') {
     drawCapsule(frame.chestLocalX - 5.5, frame.chestLocalY + 1.5, frame.pelvisLocalX + 5.0, frame.pelvisLocalY - 1.5, 1.3, 1.3, 10, 2, 0);
   } else if (id === 'Humanoid') {
-    drawCapsule(frame.chestLocalX - 3.5, frame.chestLocalY + 1, frame.pelvisLocalX + 3.5, frame.pelvisLocalY - 1, 1.0, 1.0, 10, 2, 0);
+    drawCapsule(frame.chestLocalX - 3.6, frame.chestLocalY + 0.8, frame.pelvisLocalX + 3.4, frame.pelvisLocalY - 1.2, 0.9, 0.9, 10, 2, 0);
+    drawBoxLocal(frame.chestLocalX - 2.2, frame.chestLocalY - 0.4, 5.2, 1.2, 10, 2, 0);
   }
 }
 
@@ -412,9 +176,9 @@ function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps)
   const hy = frame.headLocalY;
 
   if (id === 'ColossalPinnacle') {
-    for (let deg = 0; deg < 360; deg += 12) {
+    for (let deg = 0; deg < 360; deg += 8) {
       const rad = (deg * Math.PI) / 180;
-      drawDisc(hx - 1 + Math.cos(rad) * 10.5, hy - 2 + Math.sin(rad) * 10.5, 1.0, 1.0, 1, 2, 0);
+      drawDisc(hx - 1 + Math.cos(rad) * 10.5, hy - 2 + Math.sin(rad) * 10.5, 0.85, 0.85, 1, 2, 0);
     }
   }
 
@@ -423,58 +187,45 @@ function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps)
   if (id === 'Humanoid') {
     drawDisc(hx, hy, spec.headRxPx, spec.headRyPx, 3, 1, 0);
     drawCapsule(hx - 1.5, hy - spec.headRyPx + 1, hx - 4.5, hy - spec.headRyPx - spec.crownExtraPx, 2.4, 0.8, 3, 1, 0);
-    drawBoxLocal(hx + 0.5, hy - 1.6, 3.2, 3.2, 4, 3, 0, compiled.inkAbgr);
-    plotScratch(snapPx(hx + 2.2), snapPx(hy - 0.5), 5, 2, 0, -1, 0, compiled.eyeAbgr);
-    plotScratch(snapPx(hx + 1.2), snapPx(hy - 0.5), 5, 2, 0, -1, 0, compiled.eyeAbgr);
+    drawBoxLocal(hx - 1.0, hy - 2.3, 4.8, 1.1, 4, 2, 0);
+    drawBoxLocal(hx + 0.6, hy - 1.5, 3.2, 3.0, 4, 3, 0, compiled.inkAbgr);
+    const eyeY = toPx(hy - 0.5);
+    plotScratchPx(toPx(hx + 1.4), eyeY, 5, 2, 0, -1, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 2.2), eyeY, 5, 2, 0, -1, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 2.9), eyeY, 5, 2, 0, -1, 0, compiled.eyeAbgr);
   } else if (id === 'HeavyBrute') {
     drawDisc(hx + 0.6, hy, spec.headRxPx, spec.headRyPx, 3, 0, 0);
     drawBoxLocal(hx - spec.headRxPx + 1, hy + 0.5, spec.headRxPx * 2 - 1, 3.5, 3, 0, 0);
     drawCapsule(hx + 1, hy - spec.headRyPx, hx + 2.5, hy - spec.headRyPx - 3, 1.5, 0.7, 4, 2, 0);
-    drawBoxLocal(hx + 1.5, hy - 1.5, 3.2, 1.2, 5, 3, 0, compiled.inkAbgr);
-    drawBoxLocal(hx + 2.6, hy - 1.5, 1.2, 4.0, 5, 3, 0, compiled.inkAbgr);
-    plotScratch(snapPx(hx + 2.8), snapPx(hy - 1.0), 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    drawBoxLocal(hx + 1.4, hy - 1.5, 3.4, 1.1, 5, 3, 0, compiled.inkAbgr);
+    drawBoxLocal(hx + 2.6, hy - 1.5, 1.1, 4.0, 5, 3, 0, compiled.inkAbgr);
+    plotScratchPx(toPx(hx + 2.8), toPx(hy - 1.0), 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 3.5), toPx(hy - 1.0), 6, 2, 1, 0, 0, compiled.eyeAbgr);
   } else if (id === 'FloatingCaster') {
     drawDisc(hx, hy, spec.headRxPx, spec.headRyPx, 3, 0, 0);
     drawCapsule(hx, hy - spec.headRyPx + 1, hx - 1.8, hy - spec.headRyPx - spec.crownExtraPx, 3.0, 0.8, 3, 0, 0);
-    drawCapsule(hx - 3, hy - 2.2, hx + 3.5, hy - 2.2, 1.0, 1.0, 4, 2, 0);
+    drawCapsule(hx - 3, hy - 2.2, hx + 3.5, hy - 2.2, 0.9, 0.9, 4, 2, 0);
     drawBoxLocal(hx + 0.5, hy - 1.2, 3.4, 3.4, 5, 3, 0, compiled.inkAbgr);
-    plotScratch(snapPx(hx + 1.6), snapPx(hy), 6, 1, 1, 0, 0, compiled.eyeAbgr);
-    plotScratch(snapPx(hx + 3.0), snapPx(hy), 6, 1, 1, 0, 0, compiled.eyeAbgr);
+    const eyeY = toPx(hy);
+    plotScratchPx(toPx(hx + 1.5), eyeY, 6, 1, 1, 0, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 3.0), eyeY, 6, 1, 1, 0, 0, compiled.eyeAbgr);
   } else if (id === 'ClockworkConstruct') {
     drawBoxLocal(hx - spec.headRxPx, hy - spec.headRyPx, spec.headRxPx * 2, spec.headRyPx * 2, 3, 0, 0);
-    drawCapsule(hx - 0.5, hy - spec.headRyPx, hx - 0.5, hy - spec.headRyPx - spec.crownExtraPx, 1.2, 0.8, 4, 2, 0);
+    drawCapsule(hx - 0.5, hy - spec.headRyPx, hx - 0.5, hy - spec.headRyPx - spec.crownExtraPx, 1.1, 0.7, 4, 2, 0);
     drawBoxLocal(hx + 0.5, hy - 1.0, 4.0, 2.0, 5, 3, 0, compiled.inkAbgr);
-    plotScratch(snapPx(hx + 2.0), snapPx(hy), 6, 2, 1, 0, 0, compiled.eyeAbgr);
-    plotScratch(snapPx(hx + 3.0), snapPx(hy), 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    const eyeY = toPx(hy);
+    plotScratchPx(toPx(hx + 1.9), eyeY, 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 3.1), eyeY, 6, 2, 1, 0, 0, compiled.eyeAbgr);
   } else {
     drawDisc(hx, hy, spec.headRxPx, spec.headRyPx, 3, 0, 0);
     drawCapsule(hx, hy - spec.headRyPx + 1, hx + 0.4, hy - spec.headRyPx - spec.crownExtraPx, 3.8, 0.9, 4, 2, 0);
     drawCapsule(hx - 3.2, hy - spec.headRyPx, hx - 4.2, hy - spec.headRyPx - 6.5, 1.3, 0.6, 4, 2, 0);
     drawCapsule(hx + 3.2, hy - spec.headRyPx, hx + 4.2, hy - spec.headRyPx - 6.5, 1.3, 0.6, 4, 2, 0);
     drawDisc(hx + 1.4, hy + 0.4, 3.0, 3.6, 5, 2, 0);
-    plotScratch(snapPx(hx + 2.4), snapPx(hy - 0.4), 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    const eyeY = toPx(hy - 0.4);
+    plotScratchPx(toPx(hx + 2.2), eyeY, 6, 2, 1, 0, 0, compiled.eyeAbgr);
+    plotScratchPx(toPx(hx + 3.0), eyeY, 6, 2, 1, 0, 0, compiled.eyeAbgr);
   }
-}
-
-function buildCompiledRamps(frame: SolvedSkeletonFrame, options: SkeletonRenderOptions): CompiledRamps {
-  const pal = frame.archetype.palette;
-  return {
-    ramps: [
-      compileRamp(pal.primaryArmor),
-      compileRamp(pal.secondaryCloth),
-      compileRamp(pal.trimMetal),
-      compileRamp(pal.underSuit),
-    ],
-    inkAbgr: hexToAbgr(INK_CONTOUR_HEX),
-    seamAbgr: hexToAbgr('#12101c'),
-    rimAbgr: hexToAbgr(options.biomeRimHex),
-    eyeAbgr: hexToAbgr(pal.eyeGlowHex),
-    offsetX: options.offsetX ?? 0,
-    offsetY: options.offsetY ?? 0,
-    hitFlashAbgr: options.hitFlashHex ? hexToAbgr(options.hitFlashHex) : 0,
-    ghostAbgr: options.ghostTintHex ? hexToAbgr(options.ghostTintHex) : 0,
-    ghostAlpha: options.ghostAlpha ?? 0.5,
-  };
 }
 
 export function renderSkeletonContactShadow(
@@ -499,10 +250,10 @@ export function renderSkeletonContactShadow(
     frame.collapseProgress,
     frame.pose.hoverOffsetPx,
   );
-  const sx = frame.sockets.feet.x + (options?.offsetX ?? 0);
-  const sy = frame.sockets.feet.y + (options?.offsetY ?? 0);
-  compositor.fillEllipse(sx, sy + 1, snapPx(shadow.outerRadiusX), snapPx(shadow.outerRadiusY), inkAbgr, shadow.outerAlpha);
-  compositor.fillEllipse(sx, sy, snapPx(shadow.radiusX), snapPx(shadow.radiusY), inkAbgr, shadow.coreAlpha);
+  const sx = toPx(frame.sockets.feet.x) + toPx(options?.offsetX ?? 0);
+  const sy = toPx(frame.sockets.feet.y) + toPx(options?.offsetY ?? 0);
+  compositor.fillEllipse(sx, sy + 1, toSize(shadow.outerRadiusX), toSize(shadow.outerRadiusY), inkAbgr, shadow.outerAlpha);
+  compositor.fillEllipse(sx, sy, toSize(shadow.radiusX), toSize(shadow.radiusY), inkAbgr, shadow.coreAlpha);
 }
 
 export function renderSkeletonBackCape(
@@ -527,7 +278,7 @@ export function renderSkeletonFrontArm(
   flushScratchLayer(compositor, frame, compiled, true);
 }
 
-// 3-layer 2-3px gauntleted knuckle-wrap overlay so fingers visibly clamp the weapon grip
+// Native 640x360 3-layer plated knuckle-wrap overlay so gauntleted fingers crisply clamp weapon grips
 export function renderGauntletKnuckleWrap(
   compositor: DualBufferCompositor,
   frame: SolvedSkeletonFrame,
@@ -536,8 +287,8 @@ export function renderGauntletKnuckleWrap(
 ): void {
   const compiled = buildCompiledRamps(frame, options);
   const hand = frame.sockets.hand_main;
-  const cx = hand.x + compiled.offsetX;
-  const cy = hand.y + compiled.offsetY;
+  const cx = toPx(hand.x) + compiled.offsetPxX;
+  const cy = toPx(hand.y) + compiled.offsetPxY;
   const facing = frame.facing;
   const trim = compiled.ramps[2] ?? compiled.ramps[0];
   if (!trim) return;
@@ -562,17 +313,19 @@ export function renderGauntletKnuckleWrap(
     compositor.putPixel(wx, wy, col);
   };
 
-  for (let u = -1; u <= 1; u += 1) {
-    put(cosA * u + perpX * 2, sinA * u + perpY * 2, ink);
-    put(cosA * u - perpX * 2, sinA * u - perpY * 2, ink);
+  for (let u = -2; u <= 2; u += 1) {
+    put(cosA * u + perpX * 2.4, sinA * u + perpY * 2.4, ink);
+    put(cosA * u - perpX * 2.4, sinA * u - perpY * 2.4, ink);
   }
-  put(cosA * -2, sinA * -2, ink);
-  put(cosA * 2, sinA * 2, ink);
+  for (let v = -1; v <= 1; v += 1) {
+    put(cosA * -2.6 + perpX * v, sinA * -2.6 + perpY * v, ink);
+    put(cosA * 2.6 + perpX * v, sinA * 2.6 + perpY * v, ink);
+  }
 
-  for (let u = -1; u <= 1; u += 1) {
-    put(cosA * u + perpX * 1, sinA * u + perpY * 1, dark);
+  for (let u = -1.6; u <= 1.6; u += 0.8) {
+    put(cosA * u + perpX * 1.2, sinA * u + perpY * 1.2, dark);
     put(cosA * u, sinA * u, mid);
-    put(cosA * u - perpX * 1, sinA * u - perpY * 1, lit);
+    put(cosA * u - perpX * 1.2, sinA * u - perpY * 1.2, lit);
   }
 }
 
@@ -631,15 +384,15 @@ export function renderSolvedSkeleton(
   options.callbacks?.onLayerDrawn?.('mainWeapon');
 
   if (!isGhost && options.emitCharacterGlow !== false && pal.coreGlowHex) {
-    const ox = compiled.offsetX;
-    const oy = compiled.offsetY;
+    const ox = compiled.offsetPxX;
+    const oy = compiled.offsetPxY;
     if (spec.id === 'FloatingCaster') {
-      compositor.drawQuantizedGlow(frame.sockets.muzzle.x + ox, frame.sockets.muzzle.y + oy, 9, pal.coreGlowHex, 0.52, 2);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.muzzle.x) + ox, toPx(frame.sockets.muzzle.y) + oy, toSize(9), pal.coreGlowHex, 0.52, 2);
     } else if (spec.id === 'ClockworkConstruct') {
-      compositor.drawQuantizedGlow(frame.sockets.torso.x + frame.facing * 2 + ox, frame.sockets.torso.y + oy, 12, pal.coreGlowHex, 0.58, 3);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y) + oy, toSize(12), pal.coreGlowHex, 0.58, 3);
     } else if (spec.id === 'ColossalPinnacle') {
-      compositor.drawQuantizedGlow(frame.sockets.torso.x + frame.facing * 2 + ox, frame.sockets.torso.y - 2 + oy, 15, pal.coreGlowHex, 0.55, 3);
-      compositor.drawQuantizedGlow(frame.sockets.head.x + ox, frame.sockets.head.y - 3 + oy, 13, pal.eyeGlowHex, 0.38, 2);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.torso.x + frame.facing * 2) + ox, toPx(frame.sockets.torso.y - 2) + oy, toSize(15), pal.coreGlowHex, 0.55, 3);
+      compositor.drawQuantizedGlow(toPx(frame.sockets.head.x) + ox, toPx(frame.sockets.head.y - 3) + oy, toSize(13), pal.eyeGlowHex, 0.38, 2);
     }
   }
 }

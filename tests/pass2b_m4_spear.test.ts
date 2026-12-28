@@ -28,7 +28,7 @@ import {
   SPEAR_VICTORY_PLANT_MS,
   SPEAR_WHIFF_CLIP,
 } from '../src/presentation/render/clips/spear_clips.ts';
-import { DualBufferCompositor, hexToAbgr, snapPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
 import {
   SPEAR_BUTT_PLANT_IMPACT_MS,
   SPEAR_LEAF_GLINT_START_MS,
@@ -87,7 +87,7 @@ function getSpearRenderedAxis(snap: ReturnType<BattleChoreographer['getSnapshot'
 
 function countPixelsBelowFloor(comp: DualBufferCompositor, floorY: number, bgHex: string): number {
   const bg = hexToAbgr(bgHex);
-  const startY = snapPx(floorY) + 1;
+  const startY = toPx(floorY) + 1;
   let count = 0;
   for (let y = startY; y < comp.height; y += 1) {
     for (let x = 0; x < comp.width; x += 1) {

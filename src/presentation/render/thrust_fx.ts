@@ -1,8 +1,11 @@
 import {
   type DualBufferCompositor,
   INK_CONTOUR_HEX,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 
@@ -89,6 +92,8 @@ export function resolveSpearThrustFxGeometry(input: SpearThrustFxInput): SpearTh
 function drawOrientedSonicRing(
   compositor: DualBufferCompositor,
   ring: SpearSonicRingGeometry,
+  oxPx: number,
+  oyPx: number,
   dx: number,
   dy: number,
   px: number,
@@ -99,20 +104,24 @@ function drawOrientedSonicRing(
   thick: boolean,
 ): void {
   if (ring.alpha <= 0.05) return;
-  const steps = Math.max(28, snapPx(ring.radiusPerpAxis * 5));
+  const cx = toPx(ring.centerX) + oxPx;
+  const cy = toPx(ring.centerY) + oyPx;
+  const rAlong = ring.radiusAlongAxis * RENDER_SCALE;
+  const rPerp = ring.radiusPerpAxis * RENDER_SCALE;
+  const steps = Math.max(32, snapPx(rPerp * 5));
   for (let i = 0; i < steps; i += 1) {
     const a = (i / steps) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const u = ca * ring.radiusAlongAxis;
-    const v = sa * ring.radiusPerpAxis;
-    const wx = ring.centerX + dx * u + px * v;
-    const wy = ring.centerY + dy * u + py * v;
+    const u = ca * rAlong;
+    const v = sa * rPerp;
+    const wx = cx + dx * u + px * v;
+    const wy = cy + dy * u + py * v;
     const col = i % 3 === 0 ? primaryCol : accentCol;
-    compositor.ditherPixel(wx - dx * 1.0, wy - dy * 1.0, inkCol, ring.alpha * 0.65);
+    compositor.ditherPixel(wx - dx, wy - dy, inkCol, ring.alpha * 0.65);
     compositor.ditherPixel(wx, wy, col, ring.alpha);
     if (thick || Math.abs(sa) > 0.35) {
-      compositor.ditherPixel(wx + dx * 0.9, wy + dy * 0.9, primaryCol, ring.alpha * 0.85);
+      compositor.ditherPixel(wx + dx, wy + dy, primaryCol, ring.alpha * 0.85);
     }
   }
 }
@@ -125,25 +134,33 @@ export function renderSpearThrustFx(
   const fade = Math.max(0, 1 - p);
   if (fade <= 0.05) return;
 
-  const geom = resolveSpearThrustFxGeometry(input);
+  const oxPx = toPx(input.offsetX ?? 0);
+  const oyPx = toPx(input.offsetY ?? 0);
+  const geom = resolveSpearThrustFxGeometry({ ...input, offsetX: 0, offsetY: 0 });
   const dx = Math.cos(input.axisAngleRad) * input.facing;
   const dy = Math.sin(input.axisAngleRad);
   const px = -dy;
   const py = dx;
+
+  const tipPxX = toPx(geom.tipX) + oxPx;
+  const tipPxY = toPx(geom.tipY) + oyPx;
+  const tailPxX = toPx(geom.tailX) + oxPx;
+  const tailPxY = toPx(geom.tailY) + oyPx;
+  const halfSpreadPx = geom.coneHalfSpreadPx * RENDER_SCALE;
 
   const coreCol = hexToAbgr('#ffffff');
   const midCol = hexToAbgr(input.isImpale ? '#48d6ff' : input.isCrit ? '#dce8f8' : '#c6d4e1');
   const rimCol = hexToAbgr(input.isImpale ? '#f2c14e' : input.isCrit ? '#29b6f6' : '#5e6b85');
   const inkCol = hexToAbgr(INK_CONTOUR_HEX);
 
-  for (let s = -geom.coneHalfSpreadPx; s <= geom.coneHalfSpreadPx; s += 0.6) {
-    const ratio = Math.abs(s) / Math.max(0.5, geom.coneHalfSpreadPx);
+  for (let s = -halfSpreadPx; s <= halfSpreadPx; s += 0.6) {
+    const ratio = Math.abs(s) / Math.max(0.5, halfSpreadPx);
     const col = ratio < 0.24 ? coreCol : ratio < 0.68 ? midCol : rimCol;
-    const startShift = ratio * (input.isImpale ? 7.5 : 5.2);
-    const x0 = geom.tailX + px * s + dx * startShift;
-    const y0 = geom.tailY + py * s + dy * startShift;
-    const x1 = geom.tipX + px * (s * 0.12);
-    const y1 = geom.tipY + py * (s * 0.12);
+    const startShift = ratio * (input.isImpale ? 7.5 : 5.2) * RENDER_SCALE;
+    const x0 = tailPxX + px * s + dx * startShift;
+    const y0 = tailPxY + py * s + dy * startShift;
+    const x1 = tipPxX + px * (s * 0.12);
+    const y1 = tipPxY + py * (s * 0.12);
     if (fade > 0.42) {
       compositor.drawLine(x0, y0, x1, y1, col);
     } else {
@@ -152,29 +169,30 @@ export function renderSpearThrustFx(
   }
 
   if (fade > 0.35) {
-    const edgeS = geom.coneHalfSpreadPx + 0.8;
+    const edgeS = halfSpreadPx + 1;
+    const edgeShift = 6 * RENDER_SCALE;
     compositor.drawLineAlpha(
-      geom.tailX + px * edgeS + dx * 6,
-      geom.tailY + py * edgeS + dy * 6,
-      geom.tipX + px * 0.8,
-      geom.tipY + py * 0.8,
+      tailPxX + px * edgeS + dx * edgeShift,
+      tailPxY + py * edgeS + dy * edgeShift,
+      tipPxX + px,
+      tipPxY + py,
       inkCol,
       fade * 0.72,
     );
     compositor.drawLineAlpha(
-      geom.tailX - px * edgeS + dx * 6,
-      geom.tailY - py * edgeS + dy * 6,
-      geom.tipX - px * 0.8,
-      geom.tipY - py * 0.8,
+      tailPxX - px * edgeS + dx * edgeShift,
+      tailPxY - py * edgeS + dy * edgeShift,
+      tipPxX - px,
+      tipPxY - py,
       inkCol,
       fade * 0.72,
     );
   }
 
-  const chevBack = input.isImpale ? 9.5 : 6.5;
-  const chevHalf = input.isImpale ? 6.4 : 4.2;
-  const tipBaseX = geom.tipX - dx * 2;
-  const tipBaseY = geom.tipY - dy * 2;
+  const chevBack = (input.isImpale ? 9.5 : 6.5) * RENDER_SCALE;
+  const chevHalf = (input.isImpale ? 6.4 : 4.2) * RENDER_SCALE;
+  const tipBaseX = tipPxX - dx * 2.5;
+  const tipBaseY = tipPxY - dy * 2.5;
   compositor.drawLineAlpha(
     tipBaseX,
     tipBaseY,
@@ -195,6 +213,8 @@ export function renderSpearThrustFx(
   drawOrientedSonicRing(
     compositor,
     geom.rings[0],
+    oxPx,
+    oyPx,
     dx,
     dy,
     px,
@@ -207,6 +227,8 @@ export function renderSpearThrustFx(
   drawOrientedSonicRing(
     compositor,
     geom.rings[1],
+    oxPx,
+    oyPx,
     dx,
     dy,
     px,
@@ -219,9 +241,9 @@ export function renderSpearThrustFx(
 
   const glowHex = input.isImpale ? '#29b6f6' : input.isCrit ? '#48d6ff' : '#c6d4e1';
   compositor.drawQuantizedGlow(
-    input.originX + (input.offsetX ?? 0),
-    input.originY + (input.offsetY ?? 0),
-    input.isImpale ? 16 : 10,
+    toPx(input.originX) + oxPx,
+    toPx(input.originY) + oyPx,
+    toSize(input.isImpale ? 16 : 10),
     glowHex,
     (input.isImpale ? 0.56 : 0.42) * fade,
     input.isImpale ? 3 : 2,

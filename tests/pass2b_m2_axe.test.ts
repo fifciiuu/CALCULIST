@@ -20,7 +20,7 @@ import {
   AXE_WHIFF_CLIP,
 } from '../src/presentation/render/clips/axe_clips.ts';
 import { DEFAULT_WEAPON_CLIP_REGISTRY } from '../src/presentation/render/clips/clip_registry.ts';
-import { DualBufferCompositor, hexToAbgr, snapPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, RENDER_SCALE, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
 import {
   AXE_GRIT_FLICK_START_MS,
   AXE_SHOULDER_SETTLE_GLINT_START_MS,
@@ -147,21 +147,21 @@ describe('Pass 2B-M2 — Law 1 Grip Rail, handSlide, <= 0.22 rad Wrist-Lock & Fl
 
     const cosA = Math.cos(axis.angleRad);
     const sinA = Math.sin(axis.angleRad);
+    const hx = toPx(hand.x);
+    const hy = toPx(hand.y);
     let haftInFrontPx = 0;
     for (let y = 0; y < comp.height; y += 1) {
       for (let x = 0; x < comp.width; x += 1) {
         const px = comp.colorPixels[y * comp.width + x] ?? 0;
         if (px !== haftDark && px !== haftLit) continue;
-        const proj = (x - snapPx(hand.x)) * cosA + (y - snapPx(hand.y)) * sinA;
-        if (proj > 0.75) haftInFrontPx += 1;
+        const proj = (x - hx) * cosA + (y - hy) * sinA;
+        if (proj > 0.75 * RENDER_SCALE) haftInFrontPx += 1;
       }
     }
     expect(haftInFrontPx).toBe(0);
 
     comp.clear('#000000');
     renderBattleScene(comp, snap, { biome: BIOMES[0]!, pools });
-    const hx = snapPx(hand.x);
-    const hy = snapPx(hand.y);
     const trimMid = hexToAbgr(ARCHETYPE_SPECS.Humanoid.palette.trimMetal.mid);
     const trimDark = hexToAbgr(ARCHETYPE_SPECS.Humanoid.palette.trimMetal.dark);
     let matchedWrapPx = 0;

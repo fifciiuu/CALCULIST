@@ -1,5 +1,5 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
-import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
@@ -115,10 +115,10 @@ export function rasterizeAstralOrbState(
 }
 
 function drawOrbDustRingHalf(
-  compositor: DualBufferCompositor, cx: number, cy: number, phaseRad: number,
+  compositor: DualBufferCompositor, cxPx: number, cyPx: number, phaseRad: number,
   drawBackHalf: boolean, isCritOverdrive: boolean, isBacklashFlare: boolean, opacity: number,
 ): void {
-  const rx = 8.8; const ry = 3.3; const ct = Math.cos(-0.26); const st = Math.sin(-0.26);
+  const rx = 8.8 * RENDER_SCALE; const ry = 3.3 * RENDER_SCALE; const ct = Math.cos(-0.26); const st = Math.sin(-0.26);
   const hotCol = isBacklashFlare ? BACKLASH_HOT : isCritOverdrive ? OVERDRIVE_CORE : ORB_HOT;
   const brightCol = isBacklashFlare ? BACKLASH_CORE : isCritOverdrive ? OVERDRIVE_MID : ORB_DUST;
   const midCol = isBacklashFlare ? BACKLASH_DARK : isCritOverdrive ? OVERDRIVE_RIM : ORB_CORE;
@@ -128,7 +128,7 @@ function drawOrbDustRingHalf(
     const depth = Math.sin(a);
     if (drawBackHalf ? depth >= 0 : depth < 0) continue;
     const lx = Math.cos(a) * rx; const ly = depth * ry;
-    const px = snapPx(cx + lx * ct - ly * st); const py = snapPx(cy + lx * st + ly * ct);
+    const px = snapPx(cxPx + lx * ct - ly * st); const py = snapPx(cyPx + lx * st + ly * ct);
     const alpha = opacity * (drawBackHalf ? 0.8 : 1.0);
     const isLead = i % 2 === 0;
     compositor.fillRectAlpha(px - 1, py - 1, isLead ? 4 : 3, 3, INK_ABGR, alpha * 0.9);
@@ -144,7 +144,7 @@ function drawOrbDustRingHalf(
 export function renderAstralOrbWeapon(
   compositor: DualBufferCompositor, options: AstralOrbWeaponRenderOptions,
 ): void {
-  const ox = options.offsetX ?? 0; const oy = options.offsetY ?? 0;
+  const oxPx = toPx(options.offsetX ?? 0); const oyPx = toPx(options.offsetY ?? 0);
   const opacity = options.opacity ?? 1;
   if (opacity <= 0.02) return;
   const hitFlash = options.hitFlashHex ?? null; const ghostTint = options.ghostTintHex ?? null;
@@ -154,12 +154,12 @@ export function renderAstralOrbWeapon(
   if (options.slot === 'back_holster') {
     const holster = options.sockets.back_holster;
     const sway = options.holsterSwayPx ?? 0;
-    const hx = holster.x - 3 * options.facing + sway + ox;
-    const hy = holster.y + 3 + Math.abs(sway) * 0.25 + oy;
+    const hx = holster.x - 3 * options.facing + sway;
+    const hy = holster.y + 3 + Math.abs(sway) * 0.25;
     resetWeaponBuffer();
     rasterizeAstralOrbState(BACK_HOLSTER_SCALE, true, false, false);
     flushWeaponBuffer(
-      compositor, hx, hy, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
+      compositor, toPx(hx) + oxPx, toPx(hy) + oyPx, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
       hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
     );
     return;
@@ -168,8 +168,8 @@ export function renderAstralOrbWeapon(
   const orb = options.orbState ?? null;
   if (orb?.hidden) return;
   const hand = options.sockets.hand_main;
-  const sx = (options.customOriginX ?? orb?.x ?? (hand.x + 2.8 * options.facing)) + ox;
-  const sy = (options.customOriginY ?? orb?.y ?? (hand.y - 4.2)) + oy;
+  const sx = toPx(options.customOriginX ?? orb?.x ?? (hand.x + 2.8 * options.facing)) + oxPx;
+  const sy = toPx(options.customOriginY ?? orb?.y ?? (hand.y - 4.2)) + oyPx;
   const overdrive = orb?.isCritOverdrive === true || options.isCritOverdrive === true;
   const backlash = orb?.isBacklashFlare === true;
   const phaseRad = orb?.phaseRad ?? 0;
@@ -185,7 +185,7 @@ export function renderAstralOrbWeapon(
     drawOrbDustRingHalf(compositor, sx, sy, phaseRad, false, overdrive, backlash, opacity);
     const glowInt = orb?.glowIntensity ?? 0.38;
     const glowHex = backlash ? '#dc2626' : overdrive ? DEFAULT_HERO_VFX_PROFILE.critGlow : ASTRAL_ORB_BASE_PALETTE.glowHex;
-    compositor.drawQuantizedGlow(sx, sy, overdrive ? 11 : 8, glowHex, glowInt * opacity, overdrive ? 3 : 2);
+    compositor.drawQuantizedGlow(sx, sy, toSize(overdrive ? 11 : 8), glowHex, glowInt * opacity, overdrive ? 3 : 2);
   }
 }
 
@@ -210,50 +210,51 @@ function drawInkPixelCircle(
 export function renderAstralOrbGravitySphere(
   compositor: DualBufferCompositor, sphere: AstralOrbGravitySphereVisual, ox = 0, oy = 0,
 ): void {
-  const sx = snapPx(sphere.x + ox); const sy = snapPx(sphere.y + oy);
+  const oxPx = toPx(ox); const oyPx = toPx(oy);
+  const sx = toPx(sphere.x) + oxPx; const sy = toPx(sphere.y) + oyPx;
   const isWhiff = sphere.kind === 'orb_whiff';
   const fade = isWhiff ? clamp01(1 - sphere.progress * 0.72) : 1;
   if (fade <= 0.04) return;
   const pinch = clamp01(sphere.implosionProgress);
-  const effRadius = Math.max(2.2, (sphere.radiusPx + Math.sin(sphere.pulsePhaseRad) * 0.65) * (1 - pinch * 0.56));
+  const effRadius = Math.max(3, (sphere.radiusPx + Math.sin(sphere.pulsePhaseRad) * 0.65) * (1 - pinch * 0.56) * RENDER_SCALE);
 
   if (isWhiff) {
-    const jitter = Math.sin(sphere.pulsePhaseRad * 2.4) * 1.4;
-    drawInkPixelCircle(compositor, snapPx(sx + jitter), sy, Math.max(2, effRadius * 0.78), hexToAbgr('#4e485c'), hexToAbgr('#8f889e'), hexToAbgr('#d4d0de'), fade);
-    compositor.drawQuantizedGlow(sx, sy, 6, ASTRAL_ORB_BASE_PALETTE.glowHex, 0.16 * fade, 2);
+    const jitter = Math.sin(sphere.pulsePhaseRad * 2.4) * 1.4 * RENDER_SCALE;
+    drawInkPixelCircle(compositor, snapPx(sx + jitter), sy, Math.max(3, effRadius * 0.78), hexToAbgr('#4e485c'), hexToAbgr('#8f889e'), hexToAbgr('#d4d0de'), fade);
+    compositor.drawQuantizedGlow(sx, sy, toSize(6), ASTRAL_ORB_BASE_PALETTE.glowHex, 0.16 * fade, 2);
     return;
   }
 
   for (let i = 0; i < sphere.motes.length; i += 1) {
     const m = sphere.motes[i];
     if (!m) continue;
-    const mx = snapPx(m.x + ox); const my = snapPx(m.y + oy); const sz = Math.max(1, m.sizePx);
+    const mx = toPx(m.x) + oxPx; const my = toPx(m.y) + oyPx; const sz = Math.max(1, m.sizePx);
     compositor.fillRectAlpha(mx - 1, my - 1, sz + 2, sz + 2, INK_ABGR, 0.9);
     compositor.fillRectAlpha(mx, my, sz, sz, m.isBright ? ORB_HOT : ORB_DUST, 1);
   }
   if (pinch > 0.06) {
-    const ringR = Math.max(3, snapPx((sphere.radiusPx + 5) * (1 - pinch * 0.68)));
-    for (let i = 0; i < 16; i += 1) {
-      const a = (i / 16) * Math.PI * 2 + sphere.pulsePhaseRad;
+    const ringR = toSize((sphere.radiusPx + 5) * (1 - pinch * 0.68), 4);
+    for (let i = 0; i < 20; i += 1) {
+      const a = (i / 20) * Math.PI * 2 + sphere.pulsePhaseRad;
       compositor.blendPixel(sx + Math.cos(a) * ringR, sy + Math.sin(a) * ringR + 1, INK_ABGR, 0.85);
       compositor.blendPixel(sx + Math.cos(a) * ringR, sy + Math.sin(a) * ringR, i % 2 === 0 ? ORB_HOT : ORB_CORE, 1);
     }
   }
   drawInkPixelCircle(compositor, sx, sy, effRadius, ORB_DEEP, pinch > 0.45 ? ORB_HOT : ORB_CORE, pinch > 0.35 ? OVERDRIVE_CORE : ORB_HOT, fade);
-  compositor.drawQuantizedGlow(sx, sy, effRadius + 6, ASTRAL_ORB_BASE_PALETTE.glowHex, (0.44 + pinch * 0.24) * fade, 3);
+  compositor.drawQuantizedGlow(sx, sy, effRadius + toSize(6), ASTRAL_ORB_BASE_PALETTE.glowHex, (0.44 + pinch * 0.24) * fade, 3);
 }
 
 function drawGeometricShard(
-  compositor: DualBufferCompositor, cx: number, cy: number, angleRad: number, scale: number,
+  compositor: DualBufferCompositor, cxPx: number, cyPx: number, angleRad: number, scale: number,
   rimAbgr: number, coreAbgr: number, hotAbgr: number, glowHex: string, alpha = 1,
 ): void {
-  const len = Math.max(3, 5.2 * scale); const wid = Math.max(2, 2.7 * scale);
+  const len = Math.max(4, 5.2 * scale * RENDER_SCALE); const wid = Math.max(2.5, 2.7 * scale * RENDER_SCALE);
   const ca = Math.cos(angleRad); const sa = Math.sin(angleRad);
   const px = -sa; const py = ca;
-  const tipX = cx + ca * len; const tipY = cy + sa * len;
-  const tailX = cx - ca * (len * 0.85); const tailY = cy - sa * (len * 0.85);
-  const sideAX = cx + px * wid; const sideAY = cy + py * wid;
-  const sideBX = cx - px * wid; const sideBY = cy - py * wid;
+  const tipX = cxPx + ca * len; const tipY = cyPx + sa * len;
+  const tailX = cxPx - ca * (len * 0.85); const tailY = cyPx - sa * (len * 0.85);
+  const sideAX = cxPx + px * wid; const sideAY = cyPx + py * wid;
+  const sideBX = cxPx - px * wid; const sideBY = cyPx - py * wid;
   const edges: readonly (readonly [number, number, number, number])[] = [
     [tipX, tipY, sideAX, sideAY], [sideAX, sideAY, tailX, tailY],
     [tailX, tailY, sideBX, sideBY], [sideBX, sideBY, tipX, tipY],
@@ -268,28 +269,31 @@ function drawGeometricShard(
     const e = edges[i]!;
     compositor.drawLineAlpha(e[0], e[1], e[2], e[3], rimAbgr, alpha);
   }
-  compositor.drawLineAlpha(tailX * 0.4 + cx * 0.6, tailY * 0.4 + cy * 0.6, tipX * 0.72 + cx * 0.28, tipY * 0.72 + cy * 0.28, coreAbgr, alpha);
-  compositor.drawLineAlpha(sideAX * 0.55 + cx * 0.45, sideAY * 0.55 + cy * 0.45, sideBX * 0.55 + cx * 0.45, sideBY * 0.55 + cy * 0.45, coreAbgr, alpha);
-  compositor.fillRectAlpha(snapPx(cx) - 1, snapPx(cy) - 1, 3, 3, hotAbgr, alpha);
-  compositor.drawQuantizedGlow(cx, cy, Math.max(6, len + 4), glowHex, 0.48 * alpha, 2);
+  compositor.drawLineAlpha(tailX * 0.4 + cxPx * 0.6, tailY * 0.4 + cyPx * 0.6, tipX * 0.72 + cxPx * 0.28, tipY * 0.72 + cyPx * 0.28, coreAbgr, alpha);
+  compositor.drawLineAlpha(sideAX * 0.55 + cxPx * 0.45, sideAY * 0.55 + cyPx * 0.45, sideBX * 0.55 + cxPx * 0.45, sideBY * 0.55 + cyPx * 0.45, coreAbgr, alpha);
+  compositor.fillRectAlpha(snapPx(cxPx) - 1, snapPx(cyPx) - 1, 3, 3, hotAbgr, alpha);
+  compositor.drawQuantizedGlow(cxPx, cyPx, Math.max(8, len + toSize(4)), glowHex, 0.48 * alpha, 2);
 }
 
 export function renderAstralOrbCritShard(
   compositor: DualBufferCompositor, shard: AstralOrbCritShardVisual, ox = 0, oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
 ): void {
+  const oxPx = toPx(ox); const oyPx = toPx(oy);
   const pal = resolveSlashPalette(profile, 'hero_overdrive');
   const rimAbgr = hexToAbgr(pal.rimHex); const coreAbgr = hexToAbgr('#f8fafc');
   if (shard.trail.length >= 2) {
     for (let i = 0; i < shard.trail.length - 1; i += 1) {
       const a = shard.trail[i]!; const b = shard.trail[i + 1]!;
+      const ax = toPx(a.x) + oxPx; const ay = toPx(a.y) + oyPx;
+      const bx = toPx(b.x) + oxPx; const by = toPx(b.y) + oyPx;
       const frac = (i + 1) / shard.trail.length;
-      compositor.drawLineAlpha(a.x + ox, a.y + oy + 1, b.x + ox, b.y + oy + 1, INK_ABGR, frac * 0.85);
-      compositor.drawLineAlpha(a.x + ox, a.y + oy, b.x + ox, b.y + oy, frac > 0.6 ? coreAbgr : rimAbgr, frac);
-      if (shard.diving && i % 2 === 0) compositor.drawQuantizedGlow(b.x + ox, b.y + oy, 6, pal.glowHex, 0.32 * frac, 2);
+      compositor.drawLineAlpha(ax, ay + 1, bx, by + 1, INK_ABGR, frac * 0.85);
+      compositor.drawLineAlpha(ax, ay, bx, by, frac > 0.6 ? coreAbgr : rimAbgr, frac);
+      if (shard.diving && i % 2 === 0) compositor.drawQuantizedGlow(bx, by, toSize(6), pal.glowHex, 0.32 * frac, 2);
     }
   }
-  drawGeometricShard(compositor, shard.x + ox, shard.y + oy, shard.angleRad, shard.scale, rimAbgr, coreAbgr, OVERDRIVE_CORE, pal.glowHex, 1);
+  drawGeometricShard(compositor, toPx(shard.x) + oxPx, toPx(shard.y) + oyPx, shard.angleRad, shard.scale, rimAbgr, coreAbgr, OVERDRIVE_CORE, pal.glowHex, 1);
 }
 
 export function renderAstralOrbCollapsingStar(
@@ -301,48 +305,51 @@ export function renderAstralOrbCollapsingStar(
   if (fade <= 0.04) return;
   const pal = resolveSlashPalette(profile, 'hero_overdrive');
   const rimCol = hexToAbgr(pal.rimHex); const midCol = hexToAbgr(pal.midHex); const goldCol = hexToAbgr(pal.glintHex);
-  const cx = snapPx(star.x + ox); const cy = snapPx(star.y + oy);
+  const oxPx = toPx(ox); const oyPx = toPx(oy);
+  const cx = toPx(star.x) + oxPx; const cy = toPx(star.y) + oyPx;
 
   if (star.phase === 'inhale') {
-    const outerR = Math.max(5, 11 * (0.48 + 0.52 * Math.sin(p * Math.PI * 0.5)));
+    const outerR = Math.max(6, 11 * (0.48 + 0.52 * Math.sin(p * Math.PI * 0.5)) * RENDER_SCALE);
     for (let i = 0; i < 8; i += 1) {
       const a = star.spinRad + (i / 8) * Math.PI * 2;
-      const dOut = outerR + 12 * (1 - p * 0.65); const dIn = outerR * 0.75;
+      const dOut = outerR + 12 * RENDER_SCALE * (1 - p * 0.65); const dIn = outerR * 0.75;
       const x0 = cx + Math.cos(a) * dOut; const y0 = cy + Math.sin(a) * dOut;
       const x1 = cx + Math.cos(a) * dIn; const y1 = cy + Math.sin(a) * dIn;
       compositor.drawLineAlpha(x0, y0 + 1, x1, y1 + 1, INK_ABGR, 0.75);
       compositor.drawLineAlpha(x0, y0, x1, y1, i % 2 === 0 ? rimCol : midCol, 0.92);
     }
     drawInkPixelCircle(compositor, cx, cy, outerR * 0.62, rimCol, midCol, OVERDRIVE_CORE, 1);
-    const ray = Math.max(5, snapPx(outerR * 1.25));
+    const ray = Math.max(6, snapPx(outerR * 1.25));
     compositor.drawLineAlpha(cx - ray, cy, cx + ray, cy, OVERDRIVE_CORE, 0.95);
     compositor.drawLineAlpha(cx, cy - ray, cx, cy + ray, OVERDRIVE_CORE, 0.95);
-    compositor.drawQuantizedGlow(cx, cy, outerR + 9, pal.glowHex, 0.56 + p * 0.14, 3);
+    compositor.drawQuantizedGlow(cx, cy, outerR + toSize(9), pal.glowHex, 0.56 + p * 0.14, 3);
     if (p >= 0.34) renderControlledFinisherGlint(compositor, star.x, star.y, clamp01((p - 0.34) / 0.66), ox, oy, pal.glintHex);
     return;
   }
 
-  const topY = snapPx(star.startY + oy);
+  const topY = toPx(star.startY) + oyPx;
   const beamAlpha = fade * clamp01(1 - p * 0.72);
+  const beamHalf = toSize(4);
   if (beamAlpha > 0.05) {
-    compositor.drawLineAlpha(cx - 5, topY, cx - 5, cy, INK_ABGR, beamAlpha * 0.9);
-    compositor.drawLineAlpha(cx + 5, topY, cx + 5, cy, INK_ABGR, beamAlpha * 0.9);
-    for (let dx = -4; dx <= 4; dx += 1) {
-      compositor.drawLineAlpha(cx + dx, topY, cx + dx, cy, Math.abs(dx) <= 1 ? OVERDRIVE_CORE : Math.abs(dx) === 2 ? midCol : rimCol, beamAlpha);
+    compositor.drawLineAlpha(cx - beamHalf - 1, topY, cx - beamHalf - 1, cy, INK_ABGR, beamAlpha * 0.9);
+    compositor.drawLineAlpha(cx + beamHalf + 1, topY, cx + beamHalf + 1, cy, INK_ABGR, beamAlpha * 0.9);
+    for (let dx = -beamHalf; dx <= beamHalf; dx += 1) {
+      compositor.drawLineAlpha(cx + dx, topY, cx + dx, cy, Math.abs(dx) <= 1 ? OVERDRIVE_CORE : Math.abs(dx) <= 3 ? midCol : rimCol, beamAlpha);
     }
   }
-  const flareRx = 14 + p * 22; const flareRy = 4 + p * 3.5;
-  for (let i = 0; i < 36; i += 1) {
-    const a = (i / 36) * Math.PI * 2;
+  const flareRx = (14 + p * 22) * RENDER_SCALE; const flareRy = (4 + p * 3.5) * RENDER_SCALE;
+  for (let i = 0; i < 44; i += 1) {
+    const a = (i / 44) * Math.PI * 2;
     const fx = snapPx(cx + Math.cos(a) * flareRx); const fy = snapPx(cy + Math.sin(a) * flareRy);
     compositor.blendPixel(fx, fy + 1, INK_ABGR, fade * 0.9);
     compositor.blendPixel(fx, fy, i % 4 === 0 ? OVERDRIVE_CORE : i % 2 === 0 ? rimCol : goldCol, fade);
   }
   const crossHalf = snapPx(flareRx * 1.15);
+  const crossV = toSize(8);
   compositor.drawLineAlpha(cx - crossHalf, cy + 1, cx + crossHalf, cy + 1, INK_ABGR, fade * 0.85);
   compositor.drawLineAlpha(cx - crossHalf, cy, cx + crossHalf, cy, OVERDRIVE_CORE, fade);
-  compositor.drawLineAlpha(cx, cy - 8, cx, cy + 8, OVERDRIVE_CORE, fade * 0.9);
-  compositor.drawQuantizedGlow(cx, cy, flareRx * 0.75 + 6, pal.glowHex, 0.66 * fade, 3);
+  compositor.drawLineAlpha(cx, cy - crossV, cx, cy + crossV, OVERDRIVE_CORE, fade * 0.9);
+  compositor.drawQuantizedGlow(cx, cy, flareRx * 0.75 + toSize(6), pal.glowHex, 0.66 * fade, 3);
 }
 
 export function renderAstralOrbImpactBurst(
@@ -351,36 +358,36 @@ export function renderAstralOrbImpactBurst(
 ): void {
   const p = clamp01(burst.progress); const fade = clamp01(1 - p);
   if (fade <= 0.04) return;
-  const cx = snapPx(burst.x + ox); const cy = snapPx(burst.y + oy);
+  const cx = toPx(burst.x) + toPx(ox); const cy = toPx(burst.y) + toPx(oy);
   const pal = resolveSlashPalette(profile, burst.isCritOverdrive ? 'hero_overdrive' : 'base');
   const rimCol = hexToAbgr(burst.isCritOverdrive ? pal.rimHex : ASTRAL_ORB_BASE_PALETTE.coreHex);
   const coreCol = hexToAbgr(burst.isCritOverdrive ? '#ffffff' : ASTRAL_ORB_BASE_PALETTE.hotHex);
   const glowHex = burst.isCritOverdrive ? pal.glowHex : ASTRAL_ORB_BASE_PALETTE.glowHex;
 
   if (burst.isHorizontalStarFlare) {
-    const rx = Math.max(8, burst.radiusPx * (0.55 + p * 0.95)); const ry = Math.max(3, rx * 0.24);
-    for (let i = 0; i < 32; i += 1) {
-      const a = (i / 32) * Math.PI * 2;
+    const rx = Math.max(10, burst.radiusPx * (0.55 + p * 0.95) * RENDER_SCALE); const ry = Math.max(4, rx * 0.24);
+    for (let i = 0; i < 40; i += 1) {
+      const a = (i / 40) * Math.PI * 2;
       const px = snapPx(cx + Math.cos(a) * rx); const py = snapPx(cy + Math.sin(a) * ry);
       compositor.blendPixel(px, py + 1, INK_ABGR, fade * 0.88);
       compositor.blendPixel(px, py, i % 3 === 0 ? coreCol : rimCol, fade);
     }
     compositor.drawLineAlpha(cx - snapPx(rx * 1.1), cy, cx + snapPx(rx * 1.1), cy, coreCol, fade);
-    compositor.drawQuantizedGlow(cx, cy, rx * 0.65 + 5, glowHex, 0.56 * fade, 3);
+    compositor.drawQuantizedGlow(cx, cy, rx * 0.65 + toSize(5), glowHex, 0.56 * fade, 3);
     return;
   }
 
-  const r = Math.max(4, burst.radiusPx * (0.4 + p * 0.9));
-  for (let i = 0; i < 20; i += 1) {
-    const a = (i / 20) * Math.PI * 2 + p * 2.4;
+  const r = Math.max(5, burst.radiusPx * (0.4 + p * 0.9) * RENDER_SCALE);
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2 + p * 2.4;
     const px = snapPx(cx + Math.cos(a) * r); const py = snapPx(cy + Math.sin(a) * r);
     compositor.blendPixel(px, py + 1, INK_ABGR, fade * 0.85);
     compositor.blendPixel(px, py, i % 4 === 0 ? coreCol : rimCol, fade);
   }
-  const starR = Math.max(3, snapPx(r * 0.85));
+  const starR = Math.max(4, snapPx(r * 0.85));
   compositor.drawLineAlpha(cx - starR, cy, cx + starR, cy, coreCol, fade);
   compositor.drawLineAlpha(cx, cy - starR, cx, cy + starR, coreCol, fade);
-  compositor.drawQuantizedGlow(cx, cy, r + 5, glowHex, 0.44 * fade, 2);
+  compositor.drawQuantizedGlow(cx, cy, r + toSize(5), glowHex, 0.44 * fade, 2);
 }
 
 export function renderAstralOrbSmokeCurl(
@@ -388,10 +395,11 @@ export function renderAstralOrbSmokeCurl(
 ): void {
   const p = clamp01(smoke.progress); const fade = clamp01(1 - p);
   if (fade <= 0.04) return;
+  const oxPx = toPx(ox); const oyPx = toPx(oy);
   const palette = ['#d4d0de', '#9b93a8', '#6e687d'] as const;
   for (let i = 0; i < 7; i += 1) {
     const rise = p * 13 + i * 2.1; const sway = Math.sin(p * 6.2 + i * 1.15) * 2.4;
-    compositor.ditherPixel(smoke.x + sway + ox, smoke.y - rise + oy, hexToAbgr(palette[i % palette.length] ?? '#9b93a8'), fade * (1 - i * 0.09));
+    compositor.ditherPixel(toPx(smoke.x + sway) + oxPx, toPx(smoke.y - rise) + oyPx, hexToAbgr(palette[i % palette.length] ?? '#9b93a8'), fade * (1 - i * 0.09));
   }
 }
 
@@ -470,21 +478,24 @@ export function renderAstralOrbFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : ASTRAL_ORB_FLOURISH_DURATION_MS);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX); const oyPx = toPx(offsetY);
   const shards = sampleAstralOrbTriShards(input);
   if (shards.length === 3) {
     for (let i = 0; i < 3; i += 1) {
       const a = shards[i]!; const b = shards[(i + 1) % 3]!;
-      compositor.drawLineAlpha(a.x + offsetX, a.y + offsetY, b.x + offsetX, b.y + offsetY, ORB_MID, 0.42);
+      compositor.drawLineAlpha(toPx(a.x) + oxPx, toPx(a.y) + oyPx, toPx(b.x) + oxPx, toPx(b.y) + oyPx, ORB_MID, 0.42);
     }
     for (let i = 0; i < shards.length; i += 1) {
       const sh = shards[i]!;
       for (let t = 0; t < sh.trail.length - 1; t += 1) {
         const p0 = sh.trail[t]!; const p1 = sh.trail[t + 1]!;
+        const x0 = toPx(p0.x) + oxPx; const y0 = toPx(p0.y) + oyPx;
+        const x1 = toPx(p1.x) + oxPx; const y1 = toPx(p1.y) + oyPx;
         const frac = (t + 1) / sh.trail.length;
-        compositor.drawLineAlpha(p0.x + offsetX, p0.y + offsetY + 1, p1.x + offsetX, p1.y + offsetY + 1, INK_ABGR, frac * 0.8);
-        compositor.drawLineAlpha(p0.x + offsetX, p0.y + offsetY, p1.x + offsetX, p1.y + offsetY, frac > 0.55 ? ORB_HOT : ORB_CORE, frac);
+        compositor.drawLineAlpha(x0, y0 + 1, x1, y1 + 1, INK_ABGR, frac * 0.8);
+        compositor.drawLineAlpha(x0, y0, x1, y1, frac > 0.55 ? ORB_HOT : ORB_CORE, frac);
       }
-      drawGeometricShard(compositor, sh.x + offsetX, sh.y + offsetY, sh.angleRad, sh.scale, ORB_CORE, ORB_DUST, ORB_HOT, ASTRAL_ORB_BASE_PALETTE.glowHex, 1);
+      drawGeometricShard(compositor, toPx(sh.x) + oxPx, toPx(sh.y) + oyPx, sh.angleRad, sh.scale, ORB_CORE, ORB_DUST, ORB_HOT, ASTRAL_ORB_BASE_PALETTE.glowHex, 1);
     }
   }
 
@@ -492,8 +503,8 @@ export function renderAstralOrbFlourishFx(
   if (sparks.length > 0) {
     const u = clamp01((elapsed - ASTRAL_ORB_FLOURISH_SNAP_MS) / (ASTRAL_ORB_FLOURISH_BURST_END_MS - ASTRAL_ORB_FLOURISH_SNAP_MS));
     const fade = clamp01(1 - u * u);
-    const cx = snapPx(input.centerX + offsetX); const cy = snapPx(input.centerY + offsetY);
-    const rayLen = Math.max(5, snapPx(16 * Math.sin(Math.min(1, u * 1.45) * Math.PI * 0.5) * fade));
+    const cx = toPx(input.centerX) + oxPx; const cy = toPx(input.centerY) + oyPx;
+    const rayLen = toSize(16 * Math.sin(Math.min(1, u * 1.45) * Math.PI * 0.5) * fade, 6);
     const innerRay = Math.max(2, snapPx(rayLen * 0.45));
     compositor.drawLineAlpha(cx - rayLen - 1, cy - 1, cx + rayLen + 1, cy - 1, INK_ABGR, fade * 0.92);
     compositor.drawLineAlpha(cx - rayLen - 1, cy + 1, cx + rayLen + 1, cy + 1, INK_ABGR, fade * 0.92);
@@ -507,13 +518,14 @@ export function renderAstralOrbFlourishFx(
     // 2-pass ink-backed sparks so adjacent ink never erases bright cores
     for (let i = 0; i < sparks.length; i += 1) {
       const sp = sparks[i]!;
-      compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY + 1, sp.x + offsetX, sp.y + offsetY + 1, INK_ABGR, sp.alpha * 0.9);
+      compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx + 1, toPx(sp.x) + oxPx, toPx(sp.y) + oyPx + 1, INK_ABGR, sp.alpha * 0.9);
     }
     for (let i = 0; i < sparks.length; i += 1) {
       const sp = sparks[i]!;
-      compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY, sp.x + offsetX, sp.y + offsetY, hexToAbgr(sp.colorHex), sp.alpha);
-      if (i % 2 === 0) compositor.drawQuantizedGlow(sp.x + offsetX, sp.y + offsetY, 5, sp.glowHex, 0.36 * sp.alpha, 2);
+      const sx = toPx(sp.x) + oxPx; const sy = toPx(sp.y) + oyPx;
+      compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, hexToAbgr(sp.colorHex), sp.alpha);
+      if (i % 2 === 0) compositor.drawQuantizedGlow(sx, sy, toSize(5), sp.glowHex, 0.36 * sp.alpha, 2);
     }
-    compositor.drawQuantizedGlow(cx, cy, 14, ASTRAL_ORB_BASE_PALETTE.glowHex, 0.62 * fade, 3);
+    compositor.drawQuantizedGlow(cx, cy, toSize(14), ASTRAL_ORB_BASE_PALETTE.glowHex, 0.62 * fade, 3);
   }
 }

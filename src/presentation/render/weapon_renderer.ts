@@ -1,5 +1,5 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
-import { type DualBufferCompositor, FLOOR_Y, snapPx } from './compositor.ts';
+import { type DualBufferCompositor, FLOOR_Y, INTERNAL_FLOOR_Y, toPx } from './compositor.ts';
 import type { MeleeWeaponId } from './melee_poses.ts';
 import {
   WAND_GRIP_RAIL_BOUNDS,
@@ -300,6 +300,8 @@ export function renderMeleeWeapon(
 
   const ox = options.offsetX ?? 0;
   const oy = options.offsetY ?? 0;
+  const oxPx = toPx(ox);
+  const oyPx = toPx(oy);
   const hitFlash = options.hitFlashHex ?? null;
   const ghostTint = options.ghostTintHex ?? null;
   const ghostAlpha = options.ghostAlpha ?? 0.5;
@@ -313,8 +315,8 @@ export function renderMeleeWeapon(
     const localAng = options.facing === 1 ? holster.angleRad : Math.PI - holster.angleRad;
     const shiftBack = options.weaponId === 'spear' ? -4 : options.weaponId === 'greatsword' ? -5 : -4;
     const sway = options.holsterSwayPx ?? 0;
-    const hx = holster.x + Math.cos(localAng) * shiftBack * options.facing + sway + ox;
-    const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + Math.abs(sway) * 0.25 + oy;
+    const hx = holster.x + Math.cos(localAng) * shiftBack * options.facing + sway;
+    const hy = holster.y + Math.sin(localAng) * shiftBack + 5 + Math.abs(sway) * 0.25;
     resetWeaponBuffer();
     if (options.weaponId === 'sword') rasterizeSwordState(localAng, 'holstered', BACK_HOLSTER_SCALE);
     else if (options.weaponId === 'axe') rasterizeAxeState(localAng, 'holstered', 10, BACK_HOLSTER_SCALE);
@@ -322,8 +324,8 @@ export function renderMeleeWeapon(
     else rasterizeSpearState(localAng, 'holstered', BACK_HOLSTER_SCALE);
     flushWeaponBuffer(
       compositor,
-      hx,
-      hy,
+      toPx(hx) + oxPx,
+      toPx(hy) + oyPx,
       options.facing,
       options.biomeRimHex,
       BACK_HOLSTER_BRIGHTNESS,
@@ -359,8 +361,8 @@ export function renderMeleeWeapon(
       rasterizeFittedGauntlet(foreAng, !isOff, 1.0);
       flushWeaponBuffer(
         compositor,
-        socket.x + ox,
-        socket.y + oy,
+        toPx(socket.x) + oxPx,
+        toPx(socket.y) + oyPx,
         options.facing,
         options.biomeRimHex,
         1.0,
@@ -397,12 +399,12 @@ export function renderMeleeWeapon(
     const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
     const clipY =
       options.allowFloorBurial === true || options.weaponId === 'spear'
-        ? snapPx(floorY + oy)
-        : floorY + oy + 2;
+        ? toPx(floorY) + oyPx
+        : toPx(floorY + 2) + oyPx;
     flushWeaponBuffer(
       compositor,
-      axis.originX + ox,
-      axis.originY + oy,
+      toPx(axis.originX) + oxPx,
+      toPx(axis.originY) + oyPx,
       options.facing,
       options.biomeRimHex,
       1.0,
@@ -434,13 +436,13 @@ export function renderMeleeWeapon(
 
   const clipY =
     options.allowFloorBurial === true
-      ? snapPx((options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y) + oy)
+      ? toPx(options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y) + oyPx
       : null;
 
   flushWeaponBuffer(
     compositor,
-    originX + ox,
-    originY + oy,
+    toPx(originX) + oxPx,
+    toPx(originY) + oyPx,
     options.facing,
     options.biomeRimHex,
     1.0,
@@ -470,10 +472,10 @@ export function renderPinnedWorldWeapon(
   compositor: DualBufferCompositor,
   options: PinnedWorldWeaponRenderOptions,
 ): void {
-  const ox = (options.offsetX ?? 0) + (options.pryTremorPx ?? 0);
-  const oy = options.offsetY ?? 0;
+  const oxPx = toPx((options.offsetX ?? 0) + (options.pryTremorPx ?? 0));
+  const oyPx = toPx(options.offsetY ?? 0);
   const floorY = options.floorY ?? FLOOR_Y;
-  const clipY = options.allowFloorBurial === true ? snapPx(floorY + oy) : null;
+  const clipY = options.allowFloorBurial === true ? toPx(floorY) + oyPx : null;
   resetWeaponBuffer();
   if (options.weaponId === 'sword') rasterizeSwordState(options.angleRad, 'profile', 1.0);
   else if (options.weaponId === 'axe') rasterizeAxeState(options.angleRad, 'profile', 10, 1.0);
@@ -482,8 +484,8 @@ export function renderPinnedWorldWeapon(
   else rasterizeFittedGauntlet(options.angleRad, false, 1.0);
   flushWeaponBuffer(
     compositor,
-    options.worldX + ox,
-    options.worldY + oy,
+    toPx(options.worldX) + oxPx,
+    toPx(options.worldY) + oyPx,
     options.facing,
     options.biomeRimHex,
     1.0,
@@ -505,11 +507,23 @@ export function renderDroppedMeleeWeapon(
   offsetX = 0,
   offsetY = 0,
 ): void {
+  const oyPx = toPx(offsetY);
   resetWeaponBuffer();
   if (weaponId === 'sword') rasterizeSwordState(angleRad, 'profile', 1.0);
   else if (weaponId === 'axe') rasterizeAxeState(angleRad, 'profile', 10, 1.0);
   else if (weaponId === 'greatsword') rasterizeGreatswordState(angleRad, 'profile', 10, 1.0);
   else if (weaponId === 'spear') rasterizeSpearState(angleRad, 'profile', 1.0);
   else rasterizeFittedGauntlet(angleRad, false, 1.0);
-  flushWeaponBuffer(compositor, x + offsetX, y + offsetY, facing, biomeRimHex, 0.88, null, null, 0, snapPx(FLOOR_Y + offsetY));
+  flushWeaponBuffer(
+    compositor,
+    toPx(x) + toPx(offsetX),
+    toPx(y) + oyPx,
+    facing,
+    biomeRimHex,
+    0.88,
+    null,
+    null,
+    0,
+    INTERNAL_FLOOR_Y + oyPx,
+  );
 }

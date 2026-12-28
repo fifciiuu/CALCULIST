@@ -1,4 +1,4 @@
-import { snapPx } from '../render/compositor.ts';
+import { snapPx, toPx } from '../render/pixel_grid.ts';
 
 export const DESKTOP_HERO_X = 114;
 export const DESKTOP_ENEMY_X = 366;
@@ -54,6 +54,43 @@ export function getCameraLayerOffsetX(
 
 export function getCameraLayerOffsetY(cam: BattleCameraSnapshot): number {
   return snapPx(cam.shakeY);
+}
+
+export function getCameraLayerOffsetFloatX(
+  cam: BattleCameraSnapshot,
+  parallaxFactor: number = CAMERA_PARALLAX_WORLD,
+  viewOriginOffsetX?: number,
+): number {
+  const originX = viewOriginOffsetX !== undefined ? viewOriginOffsetX : cam.viewOriginOffsetX;
+  return originX - cam.x * parallaxFactor + cam.shakeX;
+}
+
+export function getCameraLayerOffsetPxX(
+  cam: BattleCameraSnapshot,
+  parallaxFactor: number = CAMERA_PARALLAX_WORLD,
+  viewOriginOffsetX?: number,
+): number {
+  return toPx(getCameraLayerOffsetFloatX(cam, parallaxFactor, viewOriginOffsetX));
+}
+
+export function getCameraLayerOffsetPxY(cam: BattleCameraSnapshot): number {
+  return toPx(cam.shakeY);
+}
+
+export function worldToInternalPxXFromState(
+  cam: BattleCameraSnapshot,
+  worldX: number,
+  parallaxFactor: number = CAMERA_PARALLAX_WORLD,
+  viewOriginOffsetX?: number,
+): number {
+  return toPx(worldX) + getCameraLayerOffsetPxX(cam, parallaxFactor, viewOriginOffsetX);
+}
+
+export function worldToInternalPxYFromState(
+  cam: BattleCameraSnapshot,
+  worldY: number,
+): number {
+  return toPx(worldY) + getCameraLayerOffsetPxY(cam);
 }
 
 export function worldToScreenXFromState(
@@ -122,6 +159,18 @@ export class BattleCamera {
 
   worldToScreenY(worldY: number): number {
     return worldY + snapPx(this._shakeY);
+  }
+
+  worldToInternalPxX(
+    worldX: number,
+    parallaxFactor: number = CAMERA_PARALLAX_WORLD,
+    viewOriginOffsetX: number = this._viewOriginOffsetX,
+  ): number {
+    return toPx(worldX) + toPx(viewOriginOffsetX) - toPx(this._x * parallaxFactor) + toPx(this._shakeX);
+  }
+
+  worldToInternalPxY(worldY: number): number {
+    return toPx(worldY) + toPx(this._shakeY);
   }
 
   setLeadFromDash(

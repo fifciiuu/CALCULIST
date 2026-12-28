@@ -1,9 +1,12 @@
 import {
   type DualBufferCompositor,
-  FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 
@@ -104,10 +107,10 @@ export function renderControlledFinisherGlint(
   const p = clamp01(Number.isFinite(progress) ? progress : 0);
   const env = Math.sin(p * Math.PI);
   if (env <= 0.04) return;
-  const cx = snapPx(x + offsetX);
-  const cy = snapPx(y + offsetY);
-  const arm = Math.max(3, snapPx(4 + env * 9));
-  const diag = Math.max(1, snapPx(1.5 + env * 4));
+  const cx = toPx(x) + toPx(offsetX);
+  const cy = toPx(y) + toPx(offsetY);
+  const arm = toSize(4 + env * 9, 3);
+  const diag = toSize(1.5 + env * 4, 1);
   const core = hexToAbgr('#ffffff');
   const steel = hexToAbgr('#dce6f5');
   const gold = hexToAbgr(glintHex);
@@ -117,7 +120,7 @@ export function renderControlledFinisherGlint(
   compositor.drawLine(cx - diag, cy - diag, cx + diag, cy + diag, steel);
   compositor.drawLine(cx - diag, cy + diag, cx + diag, cy - diag, steel);
   compositor.fillRect(cx - 1, cy - 1, 3, 3, core);
-  compositor.drawQuantizedGlow(cx, cy, 8 + env * 7, glintHex, 0.54 * env, 3);
+  compositor.drawQuantizedGlow(cx, cy, toSize(8 + env * 7), glintHex, 0.54 * env, 3);
 }
 
 export function sampleSwordBloodFlickSparks(
@@ -165,6 +168,9 @@ export function renderSwordFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 1750);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
+  const floorPxY = INTERNAL_FLOOR_Y + oyPx;
   const sparks = sampleSwordBloodFlickSparks(input);
   if (sparks.length > 0) {
     const flickU = clamp01((elapsed - SWORD_BLOOD_FLICK_START_MS) / (SWORD_BLOOD_FLICK_END_MS - SWORD_BLOOD_FLICK_START_MS));
@@ -173,30 +179,30 @@ export function renderSwordFlourishFx(
       const sp = sparks[i];
       if (!sp) continue;
       const abgr = hexToAbgr(sp.colorHex);
-      const sx = snapPx(sp.x + offsetX);
-      const sy = Math.min(FLOOR_Y, snapPx(sp.y + offsetY));
+      const sx = toPx(sp.x) + oxPx;
+      const sy = Math.min(floorPxY, toPx(sp.y) + oyPx);
       if (i < 5 && sp.alpha > 0.25) {
-        compositor.drawLineAlpha(sp.prevX + offsetX, Math.min(FLOOR_Y, sp.prevY + offsetY), sx, sy, abgr, sp.alpha);
+        compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, Math.min(floorPxY, toPx(sp.prevY) + oyPx), sx, sy, abgr, sp.alpha);
       } else {
         compositor.ditherPixel(sx, sy, abgr, sp.alpha);
       }
     }
-    compositor.drawQuantizedGlow(input.tipX + offsetX, input.tipY + offsetY, 9, '#f2a64e', 0.36 * fade, 2);
+    compositor.drawQuantizedGlow(toPx(input.tipX) + oxPx, toPx(input.tipY) + oyPx, toSize(9), '#f2a64e', 0.36 * fade, 2);
   }
 
   if (elapsed >= SWORD_PLANT_IMPACT_MS && elapsed <= SWORD_PLANT_SPARK_END_MS) {
     const u = clamp01((elapsed - SWORD_PLANT_IMPACT_MS) / (SWORD_PLANT_SPARK_END_MS - SWORD_PLANT_IMPACT_MS));
     const fade = Math.max(0, 1 - u);
-    const tx = input.tipX + offsetX;
-    const ty = input.tipY + offsetY;
+    const tx = toPx(input.tipX) + oxPx;
+    const ty = Math.min(floorPxY, toPx(input.tipY) + oyPx);
     for (let i = 0; i < 6; i += 1) {
       const side = i % 2 === 0 ? -1 : 1;
-      const spread = (3 + (i >> 1) * 3.5) * u;
-      const lift = Math.sin(u * Math.PI) * (2.5 + (i % 3) * 1.4);
+      const spread = (3 + (i >> 1) * 3.5) * RENDER_SCALE * u;
+      const lift = Math.sin(u * Math.PI) * (2.5 + (i % 3) * 1.4) * RENDER_SCALE;
       const col = hexToAbgr(i < 2 ? '#f2c14e' : '#c6d4e1');
-      compositor.ditherPixel(snapPx(tx + side * spread), snapPx(ty - lift), col, fade);
+      compositor.ditherPixel(snapPx(tx + side * spread), Math.min(floorPxY, snapPx(ty - lift)), col, fade);
     }
-    compositor.drawQuantizedGlow(tx, ty - 1, 6, '#f2c14e', 0.34 * fade, 2);
+    compositor.drawQuantizedGlow(tx, ty - 1, toSize(6), '#f2c14e', 0.34 * fade, 2);
   }
 
   if (elapsed >= SWORD_FLOURISH_GLINT_START_MS && elapsed <= SWORD_FLOURISH_GLINT_END_MS) {
@@ -252,6 +258,8 @@ export function renderAxeFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2000);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
   const sparks = sampleAxeGritFlickSparks(input);
   if (sparks.length > 0) {
     const flickU = clamp01((elapsed - AXE_GRIT_FLICK_START_MS) / (AXE_GRIT_FLICK_END_MS - AXE_GRIT_FLICK_START_MS));
@@ -260,15 +268,15 @@ export function renderAxeFlourishFx(
       const sp = sparks[i];
       if (!sp) continue;
       const abgr = hexToAbgr(sp.colorHex);
-      const sx = snapPx(sp.x + offsetX);
-      const sy = snapPx(sp.y + offsetY);
+      const sx = toPx(sp.x) + oxPx;
+      const sy = toPx(sp.y) + oyPx;
       if (i % 3 === 2 && sp.alpha > 0.25) {
-        compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY, sx, sy, abgr, sp.alpha);
+        compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, abgr, sp.alpha);
       } else {
         compositor.ditherPixel(sx, sy, abgr, sp.alpha);
       }
     }
-    compositor.drawQuantizedGlow(input.tipX + offsetX, input.tipY + offsetY, 8, '#f5b855', 0.3 * fade, 2);
+    compositor.drawQuantizedGlow(toPx(input.tipX) + oxPx, toPx(input.tipY) + oyPx, toSize(8), '#f5b855', 0.3 * fade, 2);
   }
 
   if (elapsed >= AXE_SHOULDER_SETTLE_GLINT_START_MS && elapsed <= AXE_SHOULDER_SETTLE_GLINT_END_MS) {
@@ -287,11 +295,11 @@ export function renderCrackingWardPane(
   input: CrackingWardPaneInput,
 ): void {
   const u = clamp01(Number.isFinite(input.normalizedT) ? input.normalizedT : 0);
-  const ox = input.offsetX ?? 0;
-  const oy = input.offsetY ?? 0;
+  const oxPx = toPx(input.offsetX ?? 0);
+  const oyPx = toPx(input.offsetY ?? 0);
   const overhead = input.isOverhead === true;
-  const cx = snapPx(input.centerX + (overhead ? input.facing * 2 : input.facing * 9) + ox);
-  const cy = snapPx(input.centerY + oy);
+  const cx = toPx(input.centerX + (overhead ? input.facing * 2 : input.facing * 9)) + oxPx;
+  const cy = toPx(input.centerY) + oyPx;
   const fade = input.guardBroken ? Math.max(0, 1 - (u - 0.82) / 0.18) : 0.92;
   if (fade <= 0.05) return;
 
@@ -300,30 +308,31 @@ export function renderCrackingWardPane(
   const crackCol = hexToAbgr('#ffffff');
   const ink = hexToAbgr(INK_CONTOUR_HEX);
 
-  const rx = overhead ? 10 : 4;
-  const ry = overhead ? 4 : 9;
-  const splitPx = input.guardBroken ? snapPx((u - 0.82) * 28) : 0;
+  const rx = toSize(overhead ? 10 : 4);
+  const ry = toSize(overhead ? 4 : 9);
+  const midOff = toSize(overhead ? 4 : 3);
+  const splitPx = input.guardBroken ? toSize((u - 0.82) * 28, 0) : 0;
 
   const drawShard = (dx: number, dy: number): void => {
     const x0 = cx + dx;
     const y0 = cy + dy;
     if (overhead) {
-      compositor.drawLineAlpha(x0 - rx, y0, x0 - 4, y0 - ry, paneRim, fade);
-      compositor.drawLineAlpha(x0 - 4, y0 - ry, x0 + 4, y0 - ry, paneRim, fade);
-      compositor.drawLineAlpha(x0 + 4, y0 - ry, x0 + rx, y0, paneRim, fade);
-      compositor.drawLineAlpha(x0 + rx, y0, x0 + 4, y0 + ry, paneRim, fade);
-      compositor.drawLineAlpha(x0 + 4, y0 + ry, x0 - 4, y0 + ry, paneRim, fade);
-      compositor.drawLineAlpha(x0 - 4, y0 + ry, x0 - rx, y0, paneRim, fade);
-      compositor.drawLineAlpha(x0 - 5, y0 - 1, x0 + 5, y0 + 1, paneCore, fade * 0.7);
+      compositor.drawLineAlpha(x0 - rx, y0, x0 - midOff, y0 - ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 - midOff, y0 - ry, x0 + midOff, y0 - ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 + midOff, y0 - ry, x0 + rx, y0, paneRim, fade);
+      compositor.drawLineAlpha(x0 + rx, y0, x0 + midOff, y0 + ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 + midOff, y0 + ry, x0 - midOff, y0 + ry, paneRim, fade);
+      compositor.drawLineAlpha(x0 - midOff, y0 + ry, x0 - rx, y0, paneRim, fade);
+      compositor.drawLineAlpha(x0 - toSize(5), y0 - 1, x0 + toSize(5), y0 + 1, paneCore, fade * 0.7);
       return;
     }
-    compositor.drawLineAlpha(x0, y0 - ry, x0 + rx, y0 - 3, paneRim, fade);
-    compositor.drawLineAlpha(x0 + rx, y0 - 3, x0 + rx, y0 + 3, paneRim, fade);
-    compositor.drawLineAlpha(x0 + rx, y0 + 3, x0, y0 + ry, paneRim, fade);
-    compositor.drawLineAlpha(x0, y0 + ry, x0 - rx, y0 + 3, paneRim, fade);
-    compositor.drawLineAlpha(x0 - rx, y0 + 3, x0 - rx, y0 - 3, paneRim, fade);
-    compositor.drawLineAlpha(x0 - rx, y0 - 3, x0, y0 - ry, paneRim, fade);
-    compositor.drawLineAlpha(x0 - 2, y0 - 4, x0 + 2, y0 + 4, paneCore, fade * 0.7);
+    compositor.drawLineAlpha(x0, y0 - ry, x0 + rx, y0 - midOff, paneRim, fade);
+    compositor.drawLineAlpha(x0 + rx, y0 - midOff, x0 + rx, y0 + midOff, paneRim, fade);
+    compositor.drawLineAlpha(x0 + rx, y0 + midOff, x0, y0 + ry, paneRim, fade);
+    compositor.drawLineAlpha(x0, y0 + ry, x0 - rx, y0 + midOff, paneRim, fade);
+    compositor.drawLineAlpha(x0 - rx, y0 + midOff, x0 - rx, y0 - midOff, paneRim, fade);
+    compositor.drawLineAlpha(x0 - rx, y0 - midOff, x0, y0 - ry, paneRim, fade);
+    compositor.drawLineAlpha(x0 - toSize(2), y0 - toSize(4), x0 + toSize(2), y0 + toSize(4), paneCore, fade * 0.7);
   };
 
   if (input.guardBroken) {
@@ -332,15 +341,15 @@ export function renderCrackingWardPane(
   } else {
     drawShard(0, 0);
     if (u >= 0.35) {
-      compositor.drawLineAlpha(cx - 2, cy - 3, cx + 1, cy, crackCol, fade);
-      compositor.drawLineAlpha(cx + 1, cy, cx - 1, cy + 5, crackCol, fade);
+      compositor.drawLineAlpha(cx - 3, cy - 4, cx + 1, cy, crackCol, fade);
+      compositor.drawLineAlpha(cx + 1, cy, cx - 1, cy + 6, crackCol, fade);
       compositor.putPixel(cx + 1, cy + 1, ink);
     }
   }
-  compositor.drawQuantizedGlow(cx, cy, 8, '#3fd2e8', 0.32 * fade, 2);
+  compositor.drawQuantizedGlow(cx, cy, toSize(8), '#3fd2e8', 0.32 * fade, 2);
 }
 
-// Temporary 1-2px dark stone-seam entry shadow right on ARENA_FLOOR_Y while buried (strictly y <= floorY)
+// Temporary 1-2px dark stone-seam entry shadow right on INTERNAL_FLOOR_Y while buried (strictly y <= floorY)
 export function renderFloorBurialEntrySlit(
   compositor: DualBufferCompositor,
   entryX: number,
@@ -349,9 +358,9 @@ export function renderFloorBurialEntrySlit(
   offsetX = 0,
   offsetY = 0,
 ): void {
-  const cx = snapPx(entryX + offsetX);
-  const fy = snapPx(floorY + offsetY);
-  const hw = Math.max(2, snapPx(halfWidthPx));
+  const cx = toPx(entryX) + toPx(offsetX);
+  const fy = toPx(floorY) + toPx(offsetY);
+  const hw = toSize(halfWidthPx, 2);
   const ink = hexToAbgr(INK_CONTOUR_HEX);
   const rim = hexToAbgr('#2b2738');
   compositor.fillRect(cx - hw, fy, hw * 2 + 1, 1, ink);
@@ -398,13 +407,15 @@ export function renderGreatswordFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 2300);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
   const motes = sampleGreatswordHandDustMotes(input);
   for (let i = 0; i < motes.length; i += 1) {
     const m = motes[i];
     if (!m) continue;
     const abgr = hexToAbgr(m.colorHex);
-    const sx = snapPx(m.x + offsetX);
-    const sy = snapPx(m.y + offsetY);
+    const sx = toPx(m.x) + oxPx;
+    const sy = toPx(m.y) + oyPx;
     if (m.sizePx >= 2) {
       compositor.fillRectAlpha(sx, sy, 2, 2, abgr, m.alpha);
     } else {
@@ -467,36 +478,39 @@ export function renderSpearFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 1850);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
   const dust = sampleSpearButtPlantDust(input);
   if (dust.length > 0) {
     const u = clamp01(
       (elapsed - SPEAR_BUTT_PLANT_IMPACT_MS) / (SPEAR_BUTT_DUST_END_MS - SPEAR_BUTT_PLANT_IMPACT_MS),
     );
     const fade = Math.max(0, 1 - u);
-    const fy = snapPx(input.floorY + offsetY);
-    const bx = snapPx(input.buttX + offsetX);
-    const ringRx = Math.max(5, snapPx(5 + u * 16));
+    const fy = toPx(input.floorY) + oyPx;
+    const bx = toPx(input.buttX) + oxPx;
+    const ringRx = toSize(5 + u * 16, 5);
+    const ringBand = toSize(5);
     const ringCol = hexToAbgr('#e4e0d8');
     const sparkCol = hexToAbgr('#f2c14e');
-    compositor.drawLineAlpha(bx - ringRx, fy, bx - Math.max(1, ringRx - 5), fy, ringCol, fade);
-    compositor.drawLineAlpha(bx + Math.max(1, ringRx - 5), fy, bx + ringRx, fy, ringCol, fade);
+    compositor.drawLineAlpha(bx - ringRx, fy, bx - Math.max(1, ringRx - ringBand), fy, ringCol, fade);
+    compositor.drawLineAlpha(bx + Math.max(1, ringRx - ringBand), fy, bx + ringRx, fy, ringCol, fade);
     if (u < 0.35) {
       const flashFade = 1 - u / 0.35;
-      compositor.fillRectAlpha(bx - 2, fy - 1, 5, 2, sparkCol, flashFade);
+      compositor.fillRectAlpha(bx - 3, fy - 1, 7, 2, sparkCol, flashFade);
     }
     for (let i = 0; i < dust.length; i += 1) {
       const m = dust[i];
       if (!m) continue;
       const abgr = hexToAbgr(m.colorHex);
-      const sx = snapPx(m.x + offsetX);
-      const sy = Math.min(fy, snapPx(m.y + offsetY));
+      const sx = toPx(m.x) + oxPx;
+      const sy = Math.min(fy, toPx(m.y) + oyPx);
       if (m.sizePx >= 2) {
         compositor.fillRectAlpha(sx, Math.min(fy - 1, sy), 2, 2, abgr, m.alpha);
       } else {
         compositor.ditherPixel(sx, sy, abgr, m.alpha);
       }
     }
-    compositor.drawQuantizedGlow(bx, fy - 1, 10, '#f2c14e', 0.36 * fade, 2);
+    compositor.drawQuantizedGlow(bx, fy - 1, toSize(10), '#f2c14e', 0.36 * fade, 2);
   }
 
   if (elapsed >= SPEAR_LEAF_GLINT_START_MS && elapsed <= SPEAR_LEAF_GLINT_END_MS) {

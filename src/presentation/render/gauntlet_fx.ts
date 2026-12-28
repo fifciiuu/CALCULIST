@@ -6,10 +6,13 @@ import {
 } from './clips/clip_contracts.ts';
 import {
   type DualBufferCompositor,
-  FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import { POOL_PRIORITY, type RenderPools } from './pools.ts';
@@ -91,13 +94,13 @@ export function renderGauntletKnuckleCone(
 
   const dx = Math.cos(input.aimElevationRad) * input.facing;
   const dy = Math.sin(input.aimElevationRad);
-  const ox = input.originX + dx * 2.5 + (input.offsetX ?? 0);
-  const oy = input.originY + dy * 2.5 + (input.offsetY ?? 0);
+  const ox = toPx(input.originX + dx * 2.5) + toPx(input.offsetX ?? 0);
+  const oy = toPx(input.originY + dy * 2.5) + toPx(input.offsetY ?? 0);
   const px = -dy;
   const py = dx;
 
-  const coneLen = (input.isCrit ? 14 : 13) * (0.82 + p * 0.18);
-  const halfSpread = input.isCrit ? 6.0 : 5.4;
+  const coneLen = (input.isCrit ? 14 : 13) * (0.82 + p * 0.18) * RENDER_SCALE;
+  const halfSpread = (input.isCrit ? 6.0 : 5.4) * RENDER_SCALE;
   const ink = hexToAbgr(INK_CONTOUR_HEX);
 
   const overdrive = resolveSlashPalette(input.heroVfx ?? DEFAULT_HERO_VFX_PROFILE, 'hero_overdrive');
@@ -111,7 +114,7 @@ export function renderGauntletKnuckleCone(
 
   for (let s = -halfSpread; s <= halfSpread; s += 0.55) {
     const r = Math.abs(s) / halfSpread;
-    const tipBack = r * 4.8;
+    const tipBack = r * 4.8 * RENDER_SCALE;
     const sx = ox + px * (s * 0.42);
     const sy = oy + py * (s * 0.42);
     const ex = frontX + px * s - dx * tipBack;
@@ -119,8 +122,8 @@ export function renderGauntletKnuckleCone(
     const bodyCol = r < 0.34 ? midCol : r < 0.72 ? rimCol : deepCol;
     compositor.drawLineAlpha(sx, sy, ex, ey, bodyCol, Math.min(1, fade * 1.15));
     if (r < 0.88) {
-      const lx = ex - dx * 2.4;
-      const ly = ey - dy * 2.4;
+      const lx = ex - dx * 2.4 * RENDER_SCALE;
+      const ly = ey - dy * 2.4 * RENDER_SCALE;
       compositor.drawLineAlpha(lx, ly, ex, ey, leadCol, Math.min(1, fade * 1.25));
       compositor.putPixel(snapPx(ex + dx), snapPx(ey + dy), ink);
     }
@@ -129,8 +132,8 @@ export function renderGauntletKnuckleCone(
   for (const edgeSign of [-1, 1] as const) {
     const baseX = ox + px * (edgeSign * (halfSpread * 0.46 + 1));
     const baseY = oy + py * (edgeSign * (halfSpread * 0.46 + 1));
-    const edgeX = frontX + px * (edgeSign * (halfSpread + 1)) - dx * 4.8;
-    const edgeY = frontY + py * (edgeSign * (halfSpread + 1)) - dy * 4.8;
+    const edgeX = frontX + px * (edgeSign * (halfSpread + 1)) - dx * 4.8 * RENDER_SCALE;
+    const edgeY = frontY + py * (edgeSign * (halfSpread + 1)) - dy * 4.8 * RENDER_SCALE;
     compositor.drawLine(baseX, baseY, edgeX, edgeY, ink);
   }
 
@@ -138,7 +141,7 @@ export function renderGauntletKnuckleCone(
     compositor.drawQuantizedGlow(
       ox + dx * (coneLen * 0.55),
       oy + dy * (coneLen * 0.55),
-      10,
+      toSize(10),
       overdrive.glowHex,
       0.54 * fade,
       3,
@@ -147,7 +150,7 @@ export function renderGauntletKnuckleCone(
     compositor.drawQuantizedGlow(
       ox + dx * (coneLen * 0.52),
       oy + dy * (coneLen * 0.52),
-      7,
+      toSize(7),
       GAUNTLET_NORMAL_CONE_PALETTE.glowHex,
       0.24 * fade,
       2,
@@ -164,10 +167,10 @@ export function renderGauntletUppercutArc(
   const fade = Math.max(0, 1 - p);
   if (fade <= 0.05) return;
 
-  const ox = input.originX + (input.offsetX ?? 0);
-  const oy = input.originY + (input.offsetY ?? 0);
+  const ox = toPx(input.originX) + toPx(input.offsetX ?? 0);
+  const oy = toPx(input.originY) + toPx(input.offsetY ?? 0);
   const f = input.facing;
-  const radiusX = Math.max(18, input.radiusPx);
+  const radiusX = Math.max(18, input.radiusPx) * RENDER_SCALE;
   const overdrive = resolveSlashPalette(input.heroVfx ?? DEFAULT_HERO_VFX_PROFILE, 'hero_overdrive');
   const coreCol = hexToAbgr(overdrive.coreHex);
   const midCol = hexToAbgr(overdrive.midHex);
@@ -178,10 +181,10 @@ export function renderGauntletUppercutArc(
   const startA = 0.72;
   const endA = -1.68;
   const squashY = 1.08;
-  const bandPx = 10;
-  const steps = Math.max(96, Math.ceil(radiusX * Math.abs(endA - startA) * 2.8));
+  const bandPx = 10 * RENDER_SCALE;
+  const steps = Math.max(112, Math.ceil(radiusX * Math.abs(endA - startA) * 2.8));
   const leadCut = p * 0.36;
-  const maxFloorY = snapPx(FLOOR_Y + (input.offsetY ?? 0));
+  const maxFloorY = INTERNAL_FLOOR_Y + toPx(input.offsetY ?? 0);
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -211,13 +214,13 @@ export function renderGauntletUppercutArc(
   }
 
   for (let s = -1; s <= 1; s += 1) {
-    const sx = ox + s * 4;
-    const sy0 = Math.min(maxFloorY, oy + 6 - p * 8);
-    const sy1 = sy0 - (12 + (s === 0 ? 5 : 0)) * fade;
+    const sx = ox + s * toSize(4);
+    const sy0 = Math.min(maxFloorY, oy + toPx(6 - p * 8));
+    const sy1 = sy0 - (12 + (s === 0 ? 5 : 0)) * RENDER_SCALE * fade;
     compositor.drawLineAlpha(sx, sy0, sx, sy1, s === 0 ? coreCol : rimCol, fade);
   }
 
-  compositor.drawQuantizedGlow(ox + 2 * f, oy - radiusX * 0.55, 16, overdrive.glowHex, 0.62 * fade, 3);
+  compositor.drawQuantizedGlow(ox + toPx(2) * f, oy - radiusX * 0.55, toSize(16), overdrive.glowHex, 0.62 * fade, 3);
 }
 
 export function sampleGauntletChestSlamSparks(
@@ -273,6 +276,8 @@ export function renderGauntletFlourishFx(
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : 1850);
   if (elapsed < 0 || elapsed > duration) return;
 
+  const oxPx = toPx(offsetX);
+  const oyPx = toPx(offsetY);
   const sparks = sampleGauntletChestSlamSparks(input);
   if (sparks.length > 0) {
     const u = clamp01(
@@ -280,28 +285,28 @@ export function renderGauntletFlourishFx(
         (GAUNTLET_CHEST_SLAM_END_MS - GAUNTLET_CHEST_SLAM_IMPACT_MS),
     );
     const fade = Math.max(0, 1 - u);
-    const cx = snapPx(input.clashCenterX + offsetX);
-    const cy = snapPx(input.clashCenterY + offsetY);
+    const cx = toPx(input.clashCenterX) + oxPx;
+    const cy = toPx(input.clashCenterY) + oyPx;
     const ink = hexToAbgr(INK_CONTOUR_HEX);
 
     if (u < 0.42) {
       const flashU = 1 - u / 0.42;
-      const arm = Math.max(3, snapPx(3 + flashU * 7));
+      const arm = toSize(3 + flashU * 7, 3);
       const ivory = hexToAbgr('#fef3c7');
       const amber = hexToAbgr('#f59e0b');
       compositor.fillRect(cx - 2, cy - 2, 5, 5, ink);
       compositor.drawLineAlpha(cx - arm, cy, cx + arm, cy, amber, flashU);
       compositor.drawLineAlpha(cx, cy - arm, cx, cy + arm, amber, flashU);
       compositor.fillRect(cx - 1, cy - 1, 3, 3, ivory);
-      compositor.drawQuantizedGlow(cx, cy, 12 + flashU * 7, '#f59e0b', 0.72 * flashU, 3);
-      compositor.drawQuantizedGlow(cx, cy, 6 + flashU * 3, '#fef3c7', 0.65 * flashU, 2);
+      compositor.drawQuantizedGlow(cx, cy, toSize(12 + flashU * 7), '#f59e0b', 0.72 * flashU, 3);
+      compositor.drawQuantizedGlow(cx, cy, toSize(6 + flashU * 3), '#fef3c7', 0.65 * flashU, 2);
     }
 
     for (let i = 0; i < sparks.length; i += 1) {
       const sp = sparks[i];
       if (!sp) continue;
-      const sx = snapPx(sp.x + offsetX);
-      const sy = snapPx(sp.y + offsetY);
+      const sx = toPx(sp.x) + oxPx;
+      const sy = toPx(sp.y) + oyPx;
       if (sp.sizePx >= 2) {
         if (sp.alpha >= 0.35) compositor.fillRect(sx - 1, sy - 1, 4, 4, ink);
         else compositor.fillRectAlpha(sx - 1, sy - 1, 4, 4, ink, sp.alpha * 0.92);
@@ -316,19 +321,19 @@ export function renderGauntletFlourishFx(
     for (let i = 0; i < sparks.length; i += 1) {
       const sp = sparks[i];
       if (!sp) continue;
-      const sx = snapPx(sp.x + offsetX);
-      const sy = snapPx(sp.y + offsetY);
+      const sx = toPx(sp.x) + oxPx;
+      const sy = toPx(sp.y) + oyPx;
       const col = hexToAbgr(sp.colorHex);
       if (sp.sizePx >= 2) {
         if (sp.alpha >= 0.72) compositor.fillRect(sx, sy, 2, 2, col);
         else compositor.fillRectAlpha(sx, sy, 2, 2, col, sp.alpha);
       } else if (sp.alpha >= 0.72) {
-        compositor.drawLine(sp.prevX + offsetX, sp.prevY + offsetY, sx, sy, col);
+        compositor.drawLine(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, col);
       } else {
-        compositor.drawLineAlpha(sp.prevX + offsetX, sp.prevY + offsetY, sx, sy, col, sp.alpha);
+        compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, col, sp.alpha);
       }
     }
-    compositor.drawQuantizedGlow(cx, cy, 10, '#f59e0b', 0.34 * fade, 2);
+    compositor.drawQuantizedGlow(cx, cy, toSize(10), '#f59e0b', 0.34 * fade, 2);
   }
 
   if (

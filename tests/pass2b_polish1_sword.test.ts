@@ -39,7 +39,7 @@ import {
   SWORD_VICTORY_PLANT_Y,
   SWORD_WHIFF_CLIP,
 } from '../src/presentation/render/clips/sword_clips.ts';
-import { DualBufferCompositor, FLOOR_Y, hexToAbgr, snapPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, FLOOR_Y, RENDER_SCALE, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
 import { createRenderPools } from '../src/presentation/render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonArchetypeId } from '../src/presentation/render/skeletons.ts';
 import {
@@ -111,6 +111,7 @@ describe('Pass 2B-POLISH-1b — Rigid Steel, Longer 2H Grip, Vom Tag Idle & Glow
         aimElevationRad: 0,
       });
 
+      const ox = toPx(160);
       let minX = Number.POSITIVE_INFINITY;
       let maxX = 0;
       let handleAhead = 0;
@@ -120,10 +121,10 @@ describe('Pass 2B-POLISH-1b — Rigid Steel, Longer 2H Grip, Vom Tag Idle & Glow
           if (px === bg) continue;
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
-          if ((px === haftDark || px === haftLit) && x > 161) handleAhead += 1;
+          if ((px === haftDark || px === haftLit) && x > ox + 1) handleAhead += 1;
         }
       }
-      return { behindPx: 160 - minX, forwardPx: maxX - 160, handleAhead };
+      return { behindPx: (ox - minX) / RENDER_SCALE, forwardPx: (maxX - ox) / RENDER_SCALE, handleAhead };
     };
 
     const profile = measureRigidSword('profile');
@@ -156,7 +157,7 @@ describe('Pass 2B-POLISH-1b — Rigid Steel, Longer 2H Grip, Vom Tag Idle & Glow
         for (let u = 1.5; u <= 6.4; u += 0.5) {
           const lx = u * Math.cos(ang) - side * v * Math.sin(ang);
           const ly = u * Math.sin(ang) + side * v * Math.cos(ang);
-          const px = guardComp.colorPixels[snapPx(hm.y + ly) * guardComp.width + snapPx(hm.x + lx)] ?? 0;
+          const px = guardComp.colorPixels[toPx(hm.y + ly) * guardComp.width + toPx(hm.x + lx)] ?? 0;
           if (px === litAbgr || px === midAbgr) brightCount += 1;
           if (px === inkAbgr) inkCount += 1;
         }
@@ -431,7 +432,7 @@ describe('Pass 2B-POLISH-1b — Dense 4ms Zero-Violation Sweep, Standing Pommel-
           allowFloorBurial: true,
           floorY: FLOOR_Y,
         });
-        for (let y = snapPx(FLOOR_Y) + 1; y < comp.height; y += 1) {
+        for (let y = toPx(FLOOR_Y) + 1; y < comp.height; y += 1) {
           for (let x = 0; x < comp.width; x += 1) {
             if ((comp.colorPixels[y * comp.width + x] ?? 0) !== bg) plantSubFloorPx += 1;
           }
@@ -616,7 +617,7 @@ describe('Pass 2B-POLISH-1b — Retained Shared Combat Polish (Stagger, Whiff, D
     const bg = comp.colorPixels[0] ?? 0;
     renderDroppedMeleeWeapon(comp, dw.weaponId as 'sword' | 'axe', dw.x, dw.y, dw.angleRad, dw.facing, '#a3b3cc');
     let subFloor = 0;
-    for (let y = snapPx(FLOOR_Y) + 1; y < comp.height; y += 1) {
+    for (let y = toPx(FLOOR_Y) + 1; y < comp.height; y += 1) {
       for (let x = 0; x < comp.width; x += 1) {
         if ((comp.colorPixels[y * comp.width + x] ?? 0) !== bg) subFloor += 1;
       }

@@ -1,7 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
-import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, snapPx } from './compositor.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, toPx } from './compositor.ts';
 import type { SkeletonArchetypeId } from './skeleton_types.ts';
 
 export const BLOOD_POOL_CAPACITY = 96;
@@ -283,22 +283,24 @@ export class BloodSprayPool {
 
   render(compositor: DualBufferCompositor, offsetX = 0, offsetY = 0): void {
     if (this.activeCount === 0) return;
+    const oxPx = toPx(offsetX);
+    const oyPx = toPx(offsetY);
     for (let i = 0; i < this.capacity; i += 1) {
       if ((this.active[i] ?? 0) === 0) continue;
       const alpha = computeBloodTailAlpha(this.ageMs[i] ?? 0, this.maxLifeMs[i] ?? BLOOD_MAX_LIFE_MS);
       if (alpha <= 0.004) continue;
       const abgr = PALETTE_ABGR[this.colorIdx[i] ?? 0] ?? PALETTE_ABGR[0]!;
-      const x = (this.x[i] ?? 0) + offsetX;
-      const y = (this.y[i] ?? 0) + offsetY;
-      const sx = snapPx(x);
-      const sy = snapPx(y);
+      const sx = toPx(this.x[i] ?? 0) + oxPx;
+      const sy = toPx(this.y[i] ?? 0) + oyPx;
       const settled = (this.settled[i] ?? 0) === 1;
       const streak = (this.isStreak[i] ?? 0) === 1 && !settled;
       const size = settled ? 1 : (this.sizePx[i] ?? 1);
 
       if (streak) {
-        compositor.drawLineAlpha((this.prevX[i] ?? 0) + offsetX, (this.prevY[i] ?? 0) + offsetY + 1, x, y + 1, CONTRAST_INK_ABGR, alpha * 0.72);
-        compositor.drawLineAlpha((this.prevX[i] ?? 0) + offsetX, (this.prevY[i] ?? 0) + offsetY, x, y, abgr, alpha);
+        const px0 = toPx(this.prevX[i] ?? 0) + oxPx;
+        const py0 = toPx(this.prevY[i] ?? 0) + oyPx;
+        compositor.drawLineAlpha(px0, py0 + 1, sx, sy + 1, CONTRAST_INK_ABGR, alpha * 0.72);
+        compositor.drawLineAlpha(px0, py0, sx, sy, abgr, alpha);
       } else if (settled) {
         compositor.blendPixel(sx, sy, abgr, alpha * 0.85);
         compositor.blendPixel(sx + 1, sy, CONTRAST_INK_ABGR, alpha * 0.5);

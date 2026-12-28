@@ -36,10 +36,11 @@ import { WeaponClipRegistry } from '../src/presentation/render/clips/clip_regist
 import {
   DualBufferCompositor,
   FLOOR_Y,
-  LOGICAL_WIDTH,
+  INTERNAL_FLOOR_Y,
   computeViewportProjection,
   hexToAbgr,
   snapPx,
+  toPx,
   unpackRgba,
 } from '../src/presentation/render/compositor.ts';
 import {
@@ -304,8 +305,8 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
       camera: { ...snap.camera, x: MAX_CAMERA_LEAD_DESKTOP, shakeX: -7, shakeY: 0 },
     };
     renderBattleScene(compositor, shiftedSnap, { biome: BIOMES[0]!, pools });
-    const leftEdgeRgba = compositor.sampleCompositedRgba(0, FLOOR_Y + 6);
-    const rightEdgeRgba = compositor.sampleCompositedRgba(LOGICAL_WIDTH - 1, FLOOR_Y + 6);
+    const leftEdgeRgba = compositor.sampleCompositedRgba(0, INTERNAL_FLOOR_Y + 8);
+    const rightEdgeRgba = compositor.sampleCompositedRgba(compositor.width - 1, INTERNAL_FLOOR_Y + 8);
     expect(leftEdgeRgba[3]).toBe(255);
     expect(rightEdgeRgba[3]).toBe(255);
   });
@@ -387,8 +388,8 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
           if (!checkedFinisherCorridor) {
             checkedFinisherCorridor = true;
             renderBattleScene(compositor, snap, { biome, pools });
-            const skySample = unpackRgba(compositor.colorPixels[2 * LOGICAL_WIDTH + 2] ?? 0);
-            const floorSample = unpackRgba(compositor.colorPixels[(FLOOR_Y + 6) * LOGICAL_WIDTH + 4] ?? 0);
+            const skySample = unpackRgba(compositor.colorPixels[2 * compositor.width + 2] ?? 0);
+            const floorSample = unpackRgba(compositor.colorPixels[(INTERNAL_FLOOR_Y + 8) * compositor.width + 4] ?? 0);
             expect(skySample).toEqual(expectedSkyRgba);
             expect(floorSample).toEqual(expectedFloorRgba);
           }
@@ -409,7 +410,7 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
       if (snap.deathBeat === 'freeze' && hitstop && !checkedLethalCorridor) {
         checkedLethalCorridor = true;
         renderBattleScene(compositor, snap, { biome, pools: lethalPools });
-        const skySample = unpackRgba(compositor.colorPixels[2 * LOGICAL_WIDTH + 2] ?? 0);
+        const skySample = unpackRgba(compositor.colorPixels[2 * compositor.width + 2] ?? 0);
         expect(skySample).toEqual(expectedSkyRgba);
       }
     });
@@ -540,10 +541,10 @@ describe('Pass 2B-0 — Production Combat Plumbing', () => {
         camera: { ...snap.camera, x: MAX_CAMERA_LEAD_DESKTOP, shakeX: -7, shakeY: 0, viewOriginOffsetX: proj.viewOriginOffsetX },
       };
       renderBattleScene(compositor, shifted, { biome: BIOMES[0]!, pools });
-      expect(compositor.sampleCompositedRgba(0, FLOOR_Y + 6)[3]).toBe(255);
-      expect(compositor.sampleCompositedRgba(logicalW - 1, FLOOR_Y + 6)[3]).toBe(255);
-      expect(compositor.sampleCompositedRgba(0, 120)[3]).toBe(255);
-      expect(compositor.sampleCompositedRgba(logicalW - 1, 120)[3]).toBe(255);
+      expect(compositor.sampleCompositedRgba(0, INTERNAL_FLOOR_Y + 8)[3]).toBe(255);
+      expect(compositor.sampleCompositedRgba(compositor.width - 1, INTERNAL_FLOOR_Y + 8)[3]).toBe(255);
+      expect(compositor.sampleCompositedRgba(0, toPx(120))[3]).toBe(255);
+      expect(compositor.sampleCompositedRgba(compositor.width - 1, toPx(120))[3]).toBe(255);
     }
   });
 

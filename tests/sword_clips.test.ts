@@ -19,7 +19,7 @@ import {
   SWORD_VICTORY_FLOURISH_CLIP,
   SWORD_WHIFF_CLIP,
 } from '../src/presentation/render/clips/sword_clips.ts';
-import { DualBufferCompositor, FLOOR_Y, snapPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, FLOOR_Y, RENDER_SCALE, toPx } from '../src/presentation/render/compositor.ts';
 import { COMBAT_MIN_ELBOW_FLEX_RAD, MAX_HUMAN_ELBOW_FLEX_RAD } from '../src/presentation/render/ik_solver.ts';
 import { createRenderPools } from '../src/presentation/render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonArchetypeId } from '../src/presentation/render/skeletons.ts';
@@ -124,12 +124,14 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
 
     const dirX = Math.cos(angleRad);
     const dirY = Math.sin(angleRad);
+    const handPxX = toPx(hand.x);
+    const handPxY = toPx(hand.y);
     let maxBehindPx = 0;
     let minWorldX = Number.POSITIVE_INFINITY;
     for (let y = 0; y < comp.height; y += 1) {
       for (let x = 0; x < comp.width; x += 1) {
         if ((comp.colorPixels[y * comp.width + x] ?? 0) === bgAbgr) continue;
-        const proj = (x - snapPx(hand.x)) * dirX + (y - snapPx(hand.y)) * dirY;
+        const proj = ((x - handPxX) * dirX + (y - handPxY) * dirY) / RENDER_SCALE;
         if (proj < 0 && -proj > maxBehindPx) maxBehindPx = -proj;
         if (x < minWorldX) minWorldX = x;
       }
@@ -137,7 +139,7 @@ describe('Pass 2B-M1 — Sword Isolated Clip Overhaul', () => {
 
     expect(maxBehindPx).toBeGreaterThanOrEqual(9.0);
     expect(maxBehindPx).toBeLessThanOrEqual(12.5);
-    expect(minWorldX).toBeGreaterThan(torso.x - ARCHETYPE_SPECS.Humanoid.torsoHalfWidthWaistPx - 24);
+    expect(minWorldX).toBeGreaterThan(toPx(torso.x - ARCHETYPE_SPECS.Humanoid.torsoHalfWidthWaistPx - 24));
   });
 
   it('upholds realistic human anatomical joint caps, zero NaN, and tipY <= FLOOR_Y - 2 across all 6 Sword clips', () => {

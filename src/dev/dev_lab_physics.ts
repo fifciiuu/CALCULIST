@@ -1,8 +1,8 @@
 import type { BattleSceneSnapshot } from '../presentation/battle/battle_types.ts';
 import {
   CAMERA_PARALLAX_WORLD,
-  getCameraLayerOffsetX,
-  getCameraLayerOffsetY,
+  getCameraLayerOffsetPxX,
+  getCameraLayerOffsetPxY,
 } from '../presentation/battle/camera.ts';
 import {
   type AnatomyViolation,
@@ -13,10 +13,13 @@ import {
 } from '../presentation/physics/anatomy_constraints.ts';
 import {
   type DualBufferCompositor,
-  FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from '../presentation/render/compositor.ts';
 
 export const VIOLATION_FLASH_HEX = '#ff2a3c';
@@ -167,21 +170,21 @@ export function buildDevLabPhysicsDrawer(cb: DevLabPhysicsDrawerCallbacks): DevL
 
 function drawVelocityArrow(
   compositor: DualBufferCompositor,
-  ox: number,
-  oy: number,
+  oxPx: number,
+  oyPx: number,
   vx: number,
   vy: number,
   colorHex: string,
 ): void {
   const speed = Math.hypot(vx, vy);
   const col = hexToAbgr(colorHex);
-  const sx = snapPx(ox);
-  const sy = snapPx(oy);
+  const sx = snapPx(oxPx);
+  const sy = snapPx(oyPx);
   if (speed < 3) {
     compositor.fillRect(sx - 1, sy - 1, 3, 3, col);
     return;
   }
-  const len = Math.min(28, Math.max(6, speed * 0.08));
+  const len = Math.min(28, Math.max(6, speed * 0.08)) * RENDER_SCALE;
   const ux = vx / speed;
   const uy = vy / speed;
   const ex = snapPx(sx + ux * len);
@@ -189,25 +192,26 @@ function drawVelocityArrow(
   compositor.drawLine(sx, sy, ex, ey, col);
   const px = -uy;
   const py = ux;
-  compositor.drawLine(ex, ey, ex - ux * 4 + px * 3, ey - uy * 4 + py * 3, col);
-  compositor.drawLine(ex, ey, ex - ux * 4 - px * 3, ey - uy * 4 - py * 3, col);
+  compositor.drawLine(ex, ey, ex - ux * 5 + px * 4, ey - uy * 5 + py * 4, col);
+  compositor.drawLine(ex, ey, ex - ux * 5 - px * 4, ey - uy * 5 - py * 4, col);
 }
 
 function drawMassBar(
   compositor: DualBufferCompositor,
-  footX: number,
-  floorY: number,
+  footPxX: number,
+  floorPxY: number,
   massKg: number,
   accentHex: string,
 ): void {
-  const barW = 28;
-  const bx = snapPx(footX - barW * 0.5);
-  const by = snapPx(floorY + 5);
+  const barW = toSize(28);
+  const barH = 5;
+  const bx = snapPx(footPxX - barW * 0.5);
+  const by = snapPx(floorPxY + 6);
   const fillW = Math.max(2, Math.min(barW - 2, snapPx(((massKg / 500) * (barW - 2)))));
-  compositor.fillRect(bx, by, barW, 4, hexToAbgr('#0b0a10'));
-  compositor.strokeRect(bx, by, barW, 4, hexToAbgr('#47405c'));
-  compositor.fillRect(bx + 1, by + 1, fillW, 2, hexToAbgr(accentHex));
-  compositor.drawPixelText(`${snapPx(massKg)}KG`, footX, by + 6, accentHex, {
+  compositor.fillRect(bx, by, barW, barH, hexToAbgr('#0b0a10'));
+  compositor.strokeRect(bx, by, barW, barH, hexToAbgr('#47405c'));
+  compositor.fillRect(bx + 1, by + 1, fillW, barH - 2, hexToAbgr(accentHex));
+  compositor.drawPixelText(`${snapPx(massKg)}KG`, footPxX, by + 7, accentHex, {
     align: 'center',
     outlineHex: INK_CONTOUR_HEX,
     variant: 'mini_3x5',
@@ -217,25 +221,25 @@ function drawMassBar(
 function resolveViolationAnchor(
   snapshot: BattleSceneSnapshot,
   joint: AnatomyViolationJoint,
-  worldX: number,
-  worldY: number,
+  worldPxX: number,
+  worldPxY: number,
 ): { readonly x: number; readonly y: number } {
   const atk = snapshot.attacker;
   const sockets = atk.frame.sockets;
   if (joint === 'shoulder') {
-    return { x: sockets.shoulder_r.x + worldX, y: sockets.shoulder_r.y + worldY };
+    return { x: toPx(sockets.shoulder_r.x) + worldPxX, y: toPx(sockets.shoulder_r.y) + worldPxY };
   }
   if (joint === 'elbow') {
     const el = atk.frame.frontArmLocal;
     return {
-      x: atk.frame.rootX + el.elbowX * atk.facing + worldX,
-      y: atk.frame.floorY + el.elbowY + worldY,
+      x: toPx(atk.frame.rootX + el.elbowX * atk.facing) + worldPxX,
+      y: toPx(atk.frame.floorY + el.elbowY) + worldPxY,
     };
   }
   if (joint === 'torsoPitch') {
-    return { x: sockets.torso.x + worldX, y: sockets.torso.y + worldY };
+    return { x: toPx(sockets.torso.x) + worldPxX, y: toPx(sockets.torso.y) + worldPxY };
   }
-  return { x: sockets.hand_main.x + worldX, y: sockets.hand_main.y + worldY };
+  return { x: toPx(sockets.hand_main.x) + worldPxX, y: toPx(sockets.hand_main.y) + worldPxY };
 }
 
 function drawViolationRing(
@@ -246,16 +250,16 @@ function drawViolationRing(
 ): void {
   const sx = snapPx(cx);
   const sy = snapPx(cy);
-  const r = 3 + snapPx(pulse * 2);
+  const r = 4 + snapPx(pulse * 3);
   const red = hexToAbgr(VIOLATION_FLASH_HEX);
   const white = hexToAbgr('#ffffff');
   const ink = hexToAbgr(INK_CONTOUR_HEX);
   compositor.strokeRect(sx - r - 1, sy - r - 1, (r + 1) * 2 + 1, (r + 1) * 2 + 1, ink);
   compositor.strokeRect(sx - r, sy - r, r * 2 + 1, r * 2 + 1, red);
-  compositor.drawLine(sx - 2, sy, sx + 2, sy, red);
-  compositor.drawLine(sx, sy - 2, sx, sy + 2, red);
+  compositor.drawLine(sx - 3, sy, sx + 3, sy, red);
+  compositor.drawLine(sx, sy - 3, sx, sy + 3, red);
   compositor.putPixel(sx, sy, white);
-  compositor.drawQuantizedGlow(sx, sy, 8 + pulse * 4, VIOLATION_FLASH_HEX, 0.72, 2);
+  compositor.drawQuantizedGlow(sx, sy, toSize(8 + pulse * 4), VIOLATION_FLASH_HEX, 0.72, 2);
 }
 
 export function renderDevLabPhysicsOverlay(
@@ -265,14 +269,14 @@ export function renderDevLabPhysicsOverlay(
   simTimeMs: number,
 ): void {
   const originX = compositor.viewOriginOffsetX;
-  const worldX = getCameraLayerOffsetX(snapshot.camera, CAMERA_PARALLAX_WORLD, originX);
-  const worldY = getCameraLayerOffsetY(snapshot.camera);
+  const worldPxX = getCameraLayerOffsetPxX(snapshot.camera, CAMERA_PARALLAX_WORLD, originX);
+  const worldPxY = getCameraLayerOffsetPxY(snapshot.camera);
 
-  const hudX = 6;
-  const hudY = 6;
+  const hudX = compositor.bufferOriginX + 8;
+  const hudY = compositor.bufferOriginY + 8;
   const hasViol = telemetry.violationCount > 0;
-  const hudW = 166;
-  const hudH = hasViol ? 54 : 44;
+  const hudW = 192;
+  const hudH = hasViol ? 58 : 48;
   compositor.fillRect(hudX, hudY, hudW, hudH, hexToAbgr('#0b0a10'));
   compositor.strokeRect(hudX, hudY, hudW, hudH, hexToAbgr(hasViol ? VIOLATION_FLASH_HEX : '#47405c'));
 
@@ -280,37 +284,37 @@ export function renderDevLabPhysicsOverlay(
   const t = telemetry.target;
   compositor.drawPixelText(
     `PHYS H ${h.totalMassKg.toFixed(1)}KG T ${t.totalMassKg.toFixed(1)}KG`,
-    hudX + 4,
-    hudY + 4,
+    hudX + 5,
+    hudY + 5,
     '#e2b144',
     { outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
   );
   compositor.drawPixelText(
     `V ${snapPx(h.vx)}/${snapPx(h.vy)} T ${snapPx(t.vx)}/${snapPx(t.vy)}`,
-    hudX + 4,
-    hudY + 13,
+    hudX + 5,
+    hudY + 15,
     '#3fd2e8',
     { outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
   );
   compositor.drawPixelText(
     `LAG ${snapPx(h.activeWhipLagMs)}MS DIP ${h.activeCatchDipPx.toFixed(1)}PX`,
-    hudX + 4,
-    hudY + 22,
+    hudX + 5,
+    hudY + 25,
     '#dce6f5',
     { outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
   );
   compositor.drawPixelText(
     `VIOL ${telemetry.violationCount}  ${telemetry.physicsMs.toFixed(2)}MS/F`,
-    hudX + 4,
-    hudY + 31,
+    hudX + 5,
+    hudY + 35,
     hasViol ? VIOLATION_FLASH_HEX : '#5cd68d',
     { outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
   );
   if (hasViol && telemetry.violations[0]) {
     compositor.drawPixelText(
       `CAP ${formatViolationLine(telemetry.violations[0])}`,
-      hudX + 4,
-      hudY + 41,
+      hudX + 5,
+      hudY + 45,
       VIOLATION_FLASH_HEX,
       { outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
     );
@@ -318,10 +322,10 @@ export function renderDevLabPhysicsOverlay(
 
   const atkSockets = snapshot.attacker.frame.sockets;
   const defSockets = snapshot.defender.frame.sockets;
-  drawVelocityArrow(compositor, atkSockets.torso.x + worldX, atkSockets.torso.y + worldY, h.vx, h.vy, '#3fd2e8');
-  drawVelocityArrow(compositor, defSockets.torso.x + worldX, defSockets.torso.y + worldY, t.vx, t.vy, '#f2c14e');
-  drawMassBar(compositor, atkSockets.feet.x + worldX, FLOOR_Y + worldY, h.totalMassKg, '#3fd2e8');
-  drawMassBar(compositor, defSockets.feet.x + worldX, FLOOR_Y + worldY, t.totalMassKg, '#f2c14e');
+  drawVelocityArrow(compositor, toPx(atkSockets.torso.x) + worldPxX, toPx(atkSockets.torso.y) + worldPxY, h.vx, h.vy, '#3fd2e8');
+  drawVelocityArrow(compositor, toPx(defSockets.torso.x) + worldPxX, toPx(defSockets.torso.y) + worldPxY, t.vx, t.vy, '#f2c14e');
+  drawMassBar(compositor, toPx(atkSockets.feet.x) + worldPxX, INTERNAL_FLOOR_Y + worldPxY, h.totalMassKg, '#3fd2e8');
+  drawMassBar(compositor, toPx(defSockets.feet.x) + worldPxX, INTERNAL_FLOOR_Y + worldPxY, t.totalMassKg, '#f2c14e');
 
   if (hasViol) {
     const pulse = 0.5 + 0.5 * Math.sin((simTimeMs / 1000) * Math.PI * 8);
@@ -330,14 +334,14 @@ export function renderDevLabPhysicsOverlay(
       const v = telemetry.violations[i];
       if (!v || drawn.has(v.joint)) continue;
       drawn.add(v.joint);
-      const pt = resolveViolationAnchor(snapshot, v.joint, worldX, worldY);
+      const pt = resolveViolationAnchor(snapshot, v.joint, worldPxX, worldPxY);
       drawViolationRing(compositor, pt.x, pt.y, pulse);
     }
     const head = atkSockets.head;
     compositor.drawPixelText(
       `CAP X${telemetry.violationCount}`,
-      head.x + worldX,
-      head.y + worldY - 12,
+      toPx(head.x) + worldPxX,
+      toPx(head.y) + worldPxY - 16,
       VIOLATION_FLASH_HEX,
       { align: 'center', outlineHex: INK_CONTOUR_HEX, variant: 'mini_3x5' },
     );

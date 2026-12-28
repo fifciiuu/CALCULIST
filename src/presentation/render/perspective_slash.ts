@@ -7,10 +7,13 @@ import {
 } from './clips/clip_contracts.ts';
 import {
   type DualBufferCompositor,
-  FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
+  RENDER_SCALE,
   hexToAbgr,
   snapPx,
+  toPx,
+  toSize,
 } from './compositor.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 import type { ActiveSlashArc, SlashArcStyle } from './slash_fx.ts';
@@ -229,10 +232,11 @@ export function renderPerspectiveSlash(
   const tier: SlashVisualTier = isWhiff ? 'whiff' : isGraze ? 'graze' : arc.isCrit ? 'hero_overdrive' : 'base';
   const pal: ResolvedSlashPalette = resolveSlashPalette(heroVfxProfile, tier);
 
-  const ox = (Number.isFinite(arc.originX) ? arc.originX : 0) + offsetX;
-  const oy = (Number.isFinite(arc.originY) ? arc.originY : 0) + offsetY;
+  const ox = toPx(Number.isFinite(arc.originX) ? arc.originX : 0) + toPx(offsetX);
+  const oy = toPx(Number.isFinite(arc.originY) ? arc.originY : 0) + toPx(offsetY);
   const facing = arc.facing;
-  const safeRadius = Math.max(8, Number.isFinite(arc.radiusPx) ? arc.radiusPx : 24) * geom.radiusScale;
+  const safeRadius = Math.max(8, Number.isFinite(arc.radiusPx) ? arc.radiusPx : 24) * geom.radiusScale * RENDER_SCALE;
+  const scaledBandPx = (geom.bandPx + (arc.isCrit && !isWhiff && !isGraze ? 2 : 0)) * RENDER_SCALE;
   const tilt = geom.perspectiveTiltRad + (Number.isFinite(arc.aimElevationRad) ? arc.aimElevationRad : 0) * 0.45;
   const cTilt = Math.cos(tilt);
   const sTilt = Math.sin(tilt);
@@ -244,9 +248,9 @@ export function renderPerspectiveSlash(
   const trailAbgr = hexToAbgr(pal.trailHex);
 
   const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
-  const steps = Math.max(88, Math.ceil(safeRadius * arcSpan * 2.7));
+  const steps = Math.max(108, Math.ceil(safeRadius * arcSpan * 2.7));
   const leadCut = p * 0.42;
-  const maxFloorY = geom.plane === 'axe_vertical_crush' ? FLOOR_Y + offsetY : Number.POSITIVE_INFINITY;
+  const maxFloorY = geom.plane === 'axe_vertical_crush' ? INTERNAL_FLOOR_Y + toPx(offsetY) : Number.POSITIVE_INFINITY;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -262,7 +266,7 @@ export function renderPerspectiveSlash(
       theta,
       tilt,
       geom.depthSquash,
-      geom.bandPx + (arc.isCrit && !isWhiff && !isGraze ? 2 : 0),
+      scaledBandPx,
       taper,
       fade,
       geom.nearSign,
@@ -277,7 +281,7 @@ export function renderPerspectiveSlash(
       const outEy = sinT * (safeRadius + 1) * geom.depthSquash;
       const outLx = outEx * cTilt - outEy * sTilt;
       const outLy = outEx * sTilt + outEy * cTilt;
-      if (oy + outLy <= maxFloorY) {
+      if (snapPx(oy + outLy) <= maxFloorY) {
         compositor.putPixel(ox + outLx * facing, oy + outLy, inkAbgr);
       }
 
@@ -285,7 +289,7 @@ export function renderPerspectiveSlash(
       const inEx = cosT * inR;
       const inEy = sinT * inR * geom.depthSquash;
       const inLy = inEx * sTilt + inEy * cTilt;
-      if (oy + inLy <= maxFloorY) {
+      if (snapPx(oy + inLy) <= maxFloorY) {
         compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + inLy, inkAbgr);
       }
     }
@@ -298,7 +302,7 @@ export function renderPerspectiveSlash(
       const ly = bx * sTilt + by * cTilt;
       const wx = ox + lx * facing;
       const wy = oy + ly;
-      if (wy > maxFloorY) continue;
+      if (snapPx(wy) > maxFloorY) continue;
 
       let col: number;
       if (!isNearEdge) {
@@ -329,12 +333,12 @@ export function renderPerspectiveSlash(
     nearTheta,
     tilt,
     geom.depthSquash,
-    geom.bandPx,
+    scaledBandPx,
     1,
     fade,
     geom.nearSign,
   );
-  const glowRadius = isWhiff ? 5 : isGraze ? 8 : tier === 'hero_overdrive' ? 16 : 10;
+  const glowRadius = toSize(isWhiff ? 5 : isGraze ? 8 : tier === 'hero_overdrive' ? 16 : 10);
   const glowIntensity = (isWhiff ? 0.16 : isGraze ? 0.34 : tier === 'hero_overdrive' ? 0.58 : 0.34) * fade;
   compositor.drawQuantizedGlow(glowPt.x, glowPt.y, glowRadius, pal.glowHex, glowIntensity, tier === 'hero_overdrive' ? 3 : 2);
 
@@ -353,12 +357,12 @@ export function renderPerspectiveSlash(
       geom.endThetaRad - 0.18,
       tilt,
       geom.depthSquash,
-      geom.bandPx,
+      scaledBandPx,
       1,
       fade,
       geom.nearSign,
     );
-    const arm = Math.max(3, snapPx(5 * fade));
+    const arm = toSize(5 * fade, 3);
     const goldAbgr = hexToAbgr(pal.glintHex);
     compositor.drawLine(tipPt.x - arm, tipPt.y, tipPt.x + arm, tipPt.y, goldAbgr);
     compositor.drawLine(tipPt.x, tipPt.y - arm, tipPt.x, tipPt.y + arm, goldAbgr);

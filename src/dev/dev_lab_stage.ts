@@ -4,12 +4,13 @@ import { drawParallaxArenaBackdrop } from '../presentation/battle/battle_rendere
 import {
   type BattleCameraSnapshot,
   createNeutralCameraSnapshot,
-  getCameraLayerOffsetY,
+  getCameraLayerOffsetPxY,
 } from '../presentation/battle/camera.ts';
 import {
   type DualBufferCompositor,
   FLOOR_Y,
   INK_CONTOUR_HEX,
+  INTERNAL_FLOOR_Y,
   LOGICAL_WIDTH,
 } from '../presentation/render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../presentation/render/pools.ts';
@@ -43,8 +44,8 @@ export function drawTestStageBackdrop(
 ): void {
   drawParallaxArenaBackdrop(compositor, biome, showGizmos, camera);
   if (showGizmos) {
-    const offY = getCameraLayerOffsetY(camera);
-    compositor.drawPixelText('FLOOR Y 216', 8, FLOOR_Y + 5 + offY, '#5cd68d', { outlineHex: INK_CONTOUR_HEX });
+    const offY = getCameraLayerOffsetPxY(camera);
+    compositor.drawPixelText('FLOOR Y 288', compositor.bufferOriginX + 8, INTERNAL_FLOOR_Y + 6 + offY, '#5cd68d', { outlineHex: INK_CONTOUR_HEX });
   }
 }
 
