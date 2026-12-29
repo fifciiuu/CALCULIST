@@ -21,6 +21,7 @@ import {
 import type { RenderPools } from '../render/pools.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
 import {
+  type SlashArcStyle,
   type WeaponPerspectiveState,
   computeGrazeDashX,
   computePolearmShaftAxis,
@@ -207,15 +208,17 @@ export function buildBladeLockedSlashEntry(
   aimRad: number,
   perspective: WeaponPerspectiveState,
   heresyTier: HeresyVisualTier = 'none',
+  styleOverride?: SlashArcStyle,
 ): ActiveSlashEntry {
   const atkSockets = attackerRig.getSockets();
   const defSockets = defenderRig.getSockets();
+  const atkFacing = attackerRig.getFacing();
   const reachPx = getWeaponById(weaponId).reachPx;
-  const style = resolveSlashStyle(weaponId, verdict, hitIndex);
+  const style = styleOverride ?? resolveSlashStyle(weaponId, verdict, hitIndex);
   const isLeftGauntlet = weaponId === 'gauntlets' && verdict === 'Crit' && (hitIndex === 0 || hitIndex === 2);
   const isUppercut = style === 'gauntlet_uppercut';
   const isSpear = style === 'spear_thrust' || style === 'spear_impale';
-  const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
+  const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex, style);
 
   const anchorMode: ActiveSlashEntry['anchorMode'] = isUppercut
     ? 'target_chin'
@@ -226,10 +229,10 @@ export function buildBladeLockedSlashEntry(
         : 'hand_main';
   const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
   const spearAxis = isSpear
-    ? computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1)
+    ? computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, atkFacing)
     : null;
   const tip = spearAxis
-    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, spearAxis.angleRad, 1, perspective, gripShift)
+    ? getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, spearAxis.angleRad, atkFacing, perspective, gripShift)
     : null;
   const uppercutOriginX = isUppercut ? defSockets.hurtbox.centerX : 0;
   const uppercutOriginY = isUppercut ? Math.max(defSockets.head.y + 6, atkSockets.hand_main.y - 3) : 0;
@@ -240,13 +243,13 @@ export function buildBladeLockedSlashEntry(
     offsetY,
     originX: isUppercut ? uppercutOriginX : tip ? tip.x : isLeftGauntlet ? atkSockets.hand_off.x : atkSockets.hand_main.x,
     originY: isUppercut ? uppercutOriginY : (tip ? tip.y : isLeftGauntlet ? atkSockets.hand_off.y : atkSockets.hand_main.y) + offsetY,
-    facing: 1,
+    facing: atkFacing,
     aimElevationRad: spearAxis ? spearAxis.angleRad : aimRad,
     isCrit: verdict === 'Crit',
     heresyTier,
     radiusPx: verdict === 'Graze' ? reachPx * 0.72 : reachPx * (verdict === 'Crit' && isFinalHit ? 1.15 : 0.96),
     ageMs: 0,
-    maxLifeMs: verdict === 'Crit' && isFinalHit ? 110 : 92,
+    maxLifeMs: verdict === 'Crit' && isFinalHit ? (style === 'sword_vertical_cleave' ? 145 : 110) : 92,
   };
 }
 
@@ -287,9 +290,10 @@ export function stepBladeLockedSlashEntries(
       arc.originX = atkSockets.hand_off.x;
       arc.originY = atkSockets.hand_off.y + arc.offsetY;
     } else if (arc.anchorMode === 'spear_tip') {
-      const axis = computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, 1);
+      const atkFacing = attackerRig.getFacing();
+      const axis = computePolearmShaftAxis(atkSockets.hand_main, atkSockets.hand_off, atkFacing);
       const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
-      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, axis.angleRad, 1, perspective, gripShift);
+      const tip = getWeaponTipWorld('spear', atkSockets.hand_main.x, atkSockets.hand_main.y, axis.angleRad, atkFacing, perspective, gripShift);
       arc.originX = tip.x;
       arc.originY = tip.y;
       arc.aimElevationRad = axis.angleRad;
@@ -402,6 +406,7 @@ export function applyDefenderHitReaction(
   idleIdx: number,
   flinch: FlinchTracker,
   launch: VerticalLaunchTracker,
+  strikeDir: 1 | -1 = 1,
 ): boolean {
   if (hitDodged) return false;
   const defArch = defenderRig.getArchetypeId();
@@ -468,7 +473,9 @@ export function applyDefenderHitReaction(
   flinch.knockbackDir =
     weaponId === 'tome' && verdict === 'Crit' && !isFinalHit
       ? hitIndex === 0 ? -1 : 1
-      : defenderRig.getFacing() === -1 ? 1 : -1;
+      : strikeDir < 0
+        ? -1
+        : defenderRig.getFacing() === -1 ? 1 : -1;
   flinch.totalMassKg = defMassKg;
   flinch.basePose = basePose;
   flinch.soleDustFired = false;

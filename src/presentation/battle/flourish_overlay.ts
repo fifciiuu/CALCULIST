@@ -12,6 +12,7 @@ import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
+  computeActionCrackleLifeProgress,
   isHeresyActive,
   renderAttackerHeresyCrackle,
   renderHeresyArcCrackle,
@@ -357,13 +358,14 @@ export function renderBattleHeresyOverlay(
       tier,
       seed: 0xc1a5,
       simTimeMs: simMs,
+      lifeProgress: snapshot.activeDefenderCue.normalizedT,
       forkCount: tier === 'arch_heresy' ? 5 : 4,
       offsetX: ox,
       offsetY: oy,
     });
   }
 
-  const atkVisible = (snapshot.attacker.renderAlpha ?? 1) > 0.04;
+  const atkVisible = !snapshot.eclipseWarp?.active && (snapshot.attacker.renderAlpha ?? 1) >= 0.85;
   if (
     atkVisible &&
     snapshot.actionRunning &&
@@ -391,6 +393,12 @@ export function renderBattleHeresyOverlay(
       tipX = tip.x;
       tipY = tip.y;
     }
+    const lifeU = computeActionCrackleLifeProgress(
+      snapshot.actionElapsedMs,
+      snapshot.actionDurationMs,
+      snapshot.activeScript?.windupMs ?? 0,
+      snapshot.activeScript?.activeMs ?? 0,
+    );
     renderAttackerHeresyCrackle(
       compositor,
       tier,
@@ -402,6 +410,7 @@ export function renderBattleHeresyOverlay(
       oy,
       tipX,
       tipY,
+      lifeU,
     );
   }
 }

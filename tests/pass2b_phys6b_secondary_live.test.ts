@@ -69,7 +69,7 @@ describe('Pass 2B-PHYS-6b — 1. Astral Orb Final 3 Fixes (Release/Reform, Forwa
       let reformMaxP = 0;
       let sawReformedVisible = false;
 
-      stepChoreo(clock, choreo, verdict === 'Crit' ? 3200 : 1800, 8, { now: 1000 }, (s) => {
+      stepChoreo(clock, choreo, verdict === 'Crit' ? 5800 : 1800, 8, { now: 1000 }, (s) => {
         const orbScene = s.ranged?.astralOrb;
         if (!orbScene) return;
         const inFlight =

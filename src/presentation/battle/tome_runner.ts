@@ -36,14 +36,14 @@ export {
 };
 
 export const TOME_NORMAL_FLIGHT_MS = 300;
-export const TOME_FLANK_FLIGHT_MS = 190;
+export const TOME_FLANK_FLIGHT_MS = 260;
 export const TOME_NORMAL_RECOIL_IMPULSE_PX_S = 54;
 export const TOME_CRIT_MANDALA_RECOIL_IMPULSE_PX_S = 62;
 export const TOME_CRIT_DESKTOP_SKID_IMPULSE = 120;
 export const TOME_CRIT_PORTRAIT_SKID_IMPULSE = 85;
-export const TOME_CRIT_MANDALA_ACTIVE_START_MS = 440;
-export const TOME_CRIT_MANDALA_ACTIVE_END_MS = 830;
-export const TOME_CRIT_MANDALA_SLAM_DURATION_MS = 240;
+export const TOME_CRIT_MANDALA_ACTIVE_START_MS = 950;
+export const TOME_CRIT_MANDALA_ACTIVE_END_MS = 1805;
+export const TOME_CRIT_MANDALA_SLAM_DURATION_MS = 380;
 export const TOME_TELEKINETIC_JOLT_DURATION_MS = 170;
 
 export function getTomeTelekineticJoltPeakPx(arch: SkeletonArchetypeId): number {

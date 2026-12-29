@@ -30,8 +30,8 @@ import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
 export const BOW_NORMAL_FLIGHT_MS = 220;
-export const BOW_CRIT_RAPID_FLIGHT_MS = 240;
-export const BOW_CRIT_HEAVY_FLIGHT_MS = 310;
+export const BOW_CRIT_RAPID_FLIGHT_MS = 260;
+export const BOW_CRIT_HEAVY_FLIGHT_MS = 320;
 export const BOW_GRAZE_FLIGHT_MS = 200;
 export const BOW_WHIFF_FLIGHT_MS = 340;
 export const BOW_WHIFF_GROUND_FADE_MS = 230;
@@ -43,8 +43,8 @@ export const BOW_NORMAL_RECOIL_IMPULSE_PX_S = 44;
 export const BOW_CRIT_HEAVY_RECOIL_IMPULSE_PX_S = 58;
 export const BOW_CRIT_DESKTOP_SKID_IMPULSE = 128;
 export const BOW_CRIT_PORTRAIT_SKID_IMPULSE = 90;
-export const BOW_CRIT_GLINT_START_ACTIVE_MS = 410;
-export const BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS = 610;
+export const BOW_CRIT_GLINT_START_ACTIVE_MS = 1040;
+export const BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS = 1460;
 export const BOW_FULL_DRAW_PX = 15.5;
 export const BOW_STRING_HOOK_RADIUS_PX = 4.6;
 
@@ -260,16 +260,16 @@ function evaluateBowDrawEnvelope(liveAction: LiveActionState | null, victoryFlou
   }
 
   // Crit 3-hit envelope: each draw gates on live stringHooked after brisk forward re-reach
-  if (activeElapsed < 60) {
-    const summon = clamp01((elapsed - 110) / BOW_SUMMON_CONDENSE_MS);
+  if (activeElapsed < 120) {
+    const summon = clamp01((elapsed - 165) / BOW_SUMMON_CONDENSE_MS);
     return { draw: 0.92, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
-  if (activeElapsed >= 120 && activeElapsed < 240) {
-    const summon = clamp01((activeElapsed - 135) / BOW_SUMMON_CONDENSE_MS);
+  if (activeElapsed >= 220 && activeElapsed < 550) {
+    const summon = clamp01((activeElapsed - 255) / BOW_SUMMON_CONDENSE_MS);
     return { draw: 0.94, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
-  if (activeElapsed >= 315 && activeElapsed < BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
-    const summon = clamp01((activeElapsed - 330) / BOW_SUMMON_CONDENSE_MS);
+  if (activeElapsed >= 690 && activeElapsed < BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
+    const summon = clamp01((activeElapsed - 735) / BOW_SUMMON_CONDENSE_MS);
     const glint = activeElapsed >= BOW_CRIT_GLINT_START_ACTIVE_MS
       ? clamp01((activeElapsed - BOW_CRIT_GLINT_START_ACTIVE_MS) / (BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS - BOW_CRIT_GLINT_START_ACTIVE_MS))
       : 0;

@@ -349,7 +349,7 @@ export function renderDaggerProjectile(
   }
   paintDaggerBlade(compositor, sx, sy, proj.angleRad, scale, proj.isHeavyCrit, proj.isCritOverdrive, 1.0, profile, null, null, heresyTier);
   if (hOn) {
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: proj.x, originY: proj.y, targetX: proj.x - cosA * 12, targetY: proj.y - sinA * 12, tier: heresyTier, seed: 0xda99, simTimeMs: proj.progress * 260, forkCount: 2, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: proj.x, originY: proj.y, targetX: proj.x - cosA * 12, targetY: proj.y - sinA * 12, tier: heresyTier, seed: 0xda99, simTimeMs: proj.progress * 260, lifeProgress: 0.06 + proj.progress * 0.72, forkCount: 2, offsetX: ox, offsetY: oy });
   }
 }
 

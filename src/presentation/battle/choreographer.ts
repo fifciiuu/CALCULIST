@@ -1,30 +1,30 @@
-import type { BattlePhase, DamageType, WeaponId } from '../../core/combat/combat_types.ts';
+import type { BattlePhase, WeaponId } from '../../core/combat/combat_types.ts';
 import { SeededRng } from '../../core/rng.ts';
-import { type ActionHit, type ActionScript, getActionTotalDurationMs } from '../../core/timing/action_schema.ts';
+import type { ActionHit, ActionScript } from '../../core/timing/action_schema.ts';
 import type { ClockTick, MasterClock } from '../../core/timing/master_clock.ts';
 import { getWeaponById } from '../../data/weapons.ts';
 import { type AnatomyViolation, DEFAULT_PHYSICS_TUNING_SCALES, type GlowSwapMode, type PhysicsTelemetryFrame, type PhysicsTuningScales, computeHolsterStrapSwayPx, createEmptyPhysicsTelemetry } from '../physics/anatomy_constraints.ts';
 import { WEAPON_PHYSICS_PROFILES } from '../physics/physics_types.ts';
-import { WeaponTipTrailBuffer, compileResolvedActionTimeline } from '../render/anim_clip.ts';
-import { DEFAULT_WEAPON_CLIP_REGISTRY, MIN_REGISTERED_VICTORY_FLOURISH_MS, type WeaponClipRegistry, applyVictoryFlourishPlayback, applyWeaponIdlePlayback, dispatchAttackerPhasePlayback, stepIdleWeaponRig, verdictToClipSlot } from '../render/clips/clip_registry.ts';
+import { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
+import { DEFAULT_WEAPON_CLIP_REGISTRY, MIN_REGISTERED_VICTORY_FLOURISH_MS, type WeaponClipRegistry, applyVictoryFlourishPlayback, applyWeaponIdlePlayback, dispatchAttackerPhasePlayback, stepIdleWeaponRig } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
 import { type HeresyVisualTier, clearHeresyImpactBurstPool, createHeresyImpactBurstPool, isHeresyActive, snapshotHeresyImpactBursts, spawnHeresyImpactBurst, stepHeresyImpactBursts } from '../render/heresy_vfx.ts';
-import { clearEclipseWarpPreview, createEclipseWarpPreview, startEclipseWarpPreview, stepEclipseWarpPreview } from '../render/heresy_warp.ts';
 import type { MeleePosePhase } from '../render/melee_poses.ts';
 import type { RenderPools } from '../render/pools.ts';
 import { isRangedWeaponId } from '../render/ranged_renderer.ts';
 import { ARCHETYPE_SPECS, type SkeletonArchetypeId, SkeletonRig, get12FpsFrameIndex } from '../render/skeletons.ts';
-import { type WeaponPerspectiveState, computeMeleeAimAngle, computeMeleeDashX } from '../render/weapon_renderer.ts';
+import { type WeaponPerspectiveState, computeMeleeDashX } from '../render/weapon_renderer.ts';
 import type { BattleSceneSnapshot, DodgeGhostState, DroppedWeaponState, EquipGlintState, GlintEffectState, LanePreset, MeleeActionRequest, TriggeredHitGateLog } from './battle_types.ts';
 import { BattleCamera, DESKTOP_ENEMY_X, DESKTOP_HERO_X, MAX_CAMERA_LEAD_DESKTOP, MAX_CAMERA_LEAD_PORTRAIT, PORTRAIT_ENEMY_X, PORTRAIT_HERO_X } from './camera.ts';
-import { BLADE_FX_SPARK_TAIL_MS, DODGE_GHOST_DECAY_MS, EQUIP_SWAP_DURATION_MS, type FlinchTracker, HIT_FLASH_DURATION_MS, type HitFlashTracker, LETHAL_HITSTOP_MS, type LiveActionState, MAX_SHAKE_PX, POST_RETURN_STANDUP_DELAY_MS, RAPID_HIT_DARK_GAP_MS, RAPID_HIT_FLASH_DECAY_MS, VICTORY_FLOURISH_DURATION_MS, type VerticalLaunchTracker, createFlinchTracker, createHitFlashTracker, createLiveActionState, createVerticalLaunchTracker, getFinisherGlintDurationMs, getScriptForVerdict, isHitDodgedForAction, resolveHitFlashHex, spawnAirPullParticle, spawnGroundDustFx, stepCoiledBackHopReturn, stepHitFlash, triggerHitFlash } from './choreographer_fx.ts';
+import { BLADE_FX_SPARK_TAIL_MS, DODGE_GHOST_DECAY_MS, EQUIP_SWAP_DURATION_MS, type FlinchTracker, HIT_FLASH_DURATION_MS, type HitFlashTracker, LETHAL_HITSTOP_MS, type LiveActionState, MAX_SHAKE_PX, POST_RETURN_STANDUP_DELAY_MS, RAPID_HIT_DARK_GAP_MS, RAPID_HIT_FLASH_DECAY_MS, VICTORY_FLOURISH_DURATION_MS, type VerticalLaunchTracker, createFlinchTracker, createHitFlashTracker, createVerticalLaunchTracker, isHitDodgedForAction, resolveHitFlashHex, spawnGroundDustFx, stepHitFlash, triggerHitFlash } from './choreographer_fx.ts';
 import { maybeSpawnMeleeSprintDust } from './combat_fx_emitters.ts';
 import { createDefenderCueTracker, createDefenderSkidTracker, isDefenderRecovering, stepDefenderLifecycle, triggerDefenderFinisherPostEffect } from './defender_cue_runner.ts';
 import { DEATH_FREEZE_MS, DEATH_TOTAL_TRAGIC_MS, beginTragicCollapse, createCollapseTracker, createDodgeTracker, stepDodgeGhosts, stepDroppedWeaponPhysics, triggerProgressiveDodgeHit } from './dodge_death.ts';
-import { type ActiveSlashEntry, type EquipSwapState, type EquipSwapVisualState, applyDefenderHitReaction, buildBladeLockedSlashEntry, createEquipSwapState, emitHitFeedbackFx, findSpearRecoilHitIndex, recordAttackerWeaponTip, resolveActionDashX, resolveFinisherGlintAnchor, snapOffBladeLockedSlashEntries, spawnBacklashFeedback, spawnDodgeFloater, spawnWhiffFeedback, stepBladeLockedSlashEntries, stepEquipSwapState } from './equip_and_arcs.ts';
+import { type ActiveSlashEntry, type EquipSwapState, type EquipSwapVisualState, applyDefenderHitReaction, buildBladeLockedSlashEntry, createEquipSwapState, emitHitFeedbackFx, findSpearRecoilHitIndex, recordAttackerWeaponTip, snapOffBladeLockedSlashEntries, spawnBacklashFeedback, spawnDodgeFloater, spawnWhiffFeedback, stepBladeLockedSlashEntries, stepEquipSwapState } from './equip_and_arcs.ts';
 import { beginFloorBurialRuntime, clearFloorBurialRuntime, createFloorBurialRuntime, stepFloorBurialAndPinned } from './floor_burial_runtime.ts';
 import { stepVictoryFlourishOverlay } from './flourish_overlay.ts';
-import { buildRangedSceneSnapshot, clearRangedRunnerState, computeRangedAimAngle, createRangedRunnerState, isRangedActionSettled, onRangedImpactGate, resolveLiveRangedMuzzle, resolveRangedDefaultDamageType, spawnRangedBacklashFx, stepRangedRunner, syncRangedWeaponOwnership, triggerArcaneDomeShatter } from './ranged_runner.ts';
+import { HeresyCritRuntime, buildLiveActionForRequest, computeAttackerAimRad, stepActionGlintAndAirPull, stepRecoveryOrWarpReturn, triggerClipShoveIfPresent } from './heresy_crit_runtime.ts';
+import { buildRangedSceneSnapshot, clearRangedRunnerState, createRangedRunnerState, isRangedActionSettled, onRangedImpactGate, resolveLiveRangedMuzzle, spawnRangedBacklashFx, stepRangedRunner, syncRangedWeaponOwnership, triggerArcaneDomeShatter } from './ranged_runner.ts';
 import { SecondaryMotionRuntime, type SecondaryWearState } from './secondary_motion_runtime.ts';
 import { buildBattleSceneSnapshot, injectSampleAnatomyViolations, syncChoreoPhysicsTelemetry } from './snapshot_builder.ts';
 import { type SurrenderRequestContext, type SurrenderRequestOutcome, SurrenderRuntime } from './surrender_runtime.ts';
@@ -86,8 +86,8 @@ export class BattleChoreographer {
   private defenderCue = createDefenderCueTracker(); private defenderSkid = createDefenderSkidTracker();
   private floorBurial = createFloorBurialRuntime(); private readonly ranged = createRangedRunnerState();
   private readonly secondaryMotion = new SecondaryMotionRuntime(); private readonly surrender = new SurrenderRuntime();
-  private heresyTier: HeresyVisualTier = 'none'; private readonly heresyBursts = createHeresyImpactBurstPool(); private readonly warpPreview = createEclipseWarpPreview(); private attackerWarpAlpha = 1;
-  private clipAllowFloorBurial = false; private lethalFreezePending = false;
+  private heresyTier: HeresyVisualTier = 'none'; private readonly heresyBursts = createHeresyImpactBurstPool(); private readonly heresyRuntime = new HeresyCritRuntime();
+  private clipAllowFloorBurial = false; private lethalFreezePending = false; private lethalCollapseDir: 1 | -1 = 1;
 
   constructor(config: BattleChoreographerConfig) {
     this.clock = config.clock; this.pools = config.pools;
@@ -126,13 +126,11 @@ export class BattleChoreographer {
   isSurrenderHeld(): boolean { return this.surrender.isHeld(); }
   setHeresyTier(tier: HeresyVisualTier): void { this.heresyTier = tier; }
   getHeresyTier(): HeresyVisualTier { return this.heresyTier; }
-  isWarpPreviewRunning(): boolean { return this.warpPreview.active; }
+  isWarpPreviewRunning(): boolean { return this.heresyRuntime.isPreviewRunning(); }
   playEclipseWarpPreview(): void {
     this.resetCombatState();
     const hb = this.attackerRig.getSockets().hurtbox;
-    startEclipseWarpPreview(this.warpPreview, { attackerHomeX: this.attackerHomeX, dashX: this.currentDashX, defenderHomeX: this.defenderHomeX, defenderBodyHalfW: ARCHETYPE_SPECS[this.defenderRig.getArchetypeId()].hurtboxHalfWidthPx, lanePreset: this.lanePreset, tier: this.heresyTier });
-    const first = stepEclipseWarpPreview(this.warpPreview, 0, hb.width, hb.height);
-    if (first) this.attackerWarpAlpha = first.fighterAlpha;
+    this.heresyRuntime.startPreview({ attackerHomeX: this.attackerHomeX, dashX: this.currentDashX, defenderHomeX: this.defenderHomeX, defenderBodyHalfW: ARCHETYPE_SPECS[this.defenderRig.getArchetypeId()].hurtboxHalfWidthPx, lanePreset: this.lanePreset, tier: this.heresyTier }, hb.width, hb.height);
   }
   setHeroHp(hp: number): void { this.heroHp = Math.max(0, Number.isFinite(hp) ? hp : 100); }
   getHeroHp(): number { return this.heroHp; }
@@ -199,8 +197,8 @@ export class BattleChoreographer {
     this.defenderFlinch = createFlinchTracker(); this.defenderLaunch.active = false;
     this.defenderDodge = createDodgeTracker(); this.defenderCollapse = createCollapseTracker();
     this.defenderCue = createDefenderCueTracker(); this.defenderSkid = createDefenderSkidTracker();
-    clearFloorBurialRuntime(this.floorBurial); clearRangedRunnerState(this.ranged); this.surrender.reset(); clearHeresyImpactBurstPool(this.heresyBursts); clearEclipseWarpPreview(this.warpPreview); this.attackerWarpAlpha = 1; this.clipAllowFloorBurial = false;
-    this.lethalFreezePending = false; this.defenderHp = this.defenderMaxHp; this.heroHp = 100;
+    clearFloorBurialRuntime(this.floorBurial); clearRangedRunnerState(this.ranged); this.surrender.reset(); clearHeresyImpactBurstPool(this.heresyBursts); this.heresyRuntime.reset(); this.clipAllowFloorBurial = false;
+    this.lethalFreezePending = false; this.lethalCollapseDir = 1; this.defenderHp = this.defenderMaxHp; this.heroHp = 100;
     for (const [rig, x, facing] of [[this.attackerRig, this.attackerHomeX, 1], [this.defenderRig, this.defenderHomeX, -1]] as const) {
       rig.setIKOverride(null); rig.setLegOverride(null); rig.setFacing(facing); rig.setRootX(x); rig.setAirborneLiftPx(0); rig.setCollapseProgress(0);
     }
@@ -233,22 +231,12 @@ export class BattleChoreographer {
 
   playMeleeAction(request: MeleeActionRequest): ActionScript {
     this.attackerWeapon = request.weaponId; this.resetCombatState();
-    const hTier: HeresyVisualTier = request.heresyTier ?? this.heresyTier;
-    const effReq: MeleeActionRequest = hTier !== 'none' && request.heresyTier === undefined ? { ...request, heresyTier: hTier } : request;
-    const rawScript = getScriptForVerdict(effReq.weaponId, effReq.verdict);
-    const clipSlot = verdictToClipSlot(effReq.verdict);
-    const { script, clip } = compileResolvedActionTimeline(rawScript, clipSlot !== null ? this.clipRegistry.getClip(effReq.weaponId, clipSlot) : null, (i) => isHitDodgedForAction(effReq, i));
-    const damageType: DamageType = resolveRangedDefaultDamageType(effReq.weaponId, effReq.damageType);
-    this.defenderMaxHp = Math.max(1, effReq.targetMaxHp ?? 180);
-    this.defenderHp = Math.max(1, Math.min(this.defenderMaxHp, effReq.targetHp ?? this.defenderMaxHp));
-    const defaultDmg = effReq.verdict === 'Crit' ? 68 : effReq.verdict === 'Graze' ? 14 : effReq.verdict === 'Backlash' ? 18 : 34;
-    const rawDamage = effReq.forceLethal ? Math.max(this.defenderHp + 40, effReq.totalDamage ?? defaultDmg) : (effReq.totalDamage ?? defaultDmg);
-    const dashX = resolveActionDashX(effReq.weaponId, effReq.verdict, script.dashMs, this.attackerHomeX, this.defenderHomeX, this.recomputeStandoffDashX(), this.defenderRig.getSockets().hurtbox.x, ARCHETYPE_SPECS[this.defenderRig.getArchetypeId()].hurtboxHalfWidthPx);
-    if (effReq.verdict === 'Backlash') this.camera.lockBacklash();
-    this.currentDashX = dashX;
-    this.liveAction = createLiveActionState(effReq, script, clipSlot, clip, damageType, rawDamage, dashX, getActionTotalDurationMs(script));
-    this.dispatchPhase(this.liveAction, 'windup', 0, 0, effReq.verdict === 'Backlash' ? 0 : 65, 0);
-    return script;
+    const built = buildLiveActionForRequest({ request, defaultHeresyTier: this.heresyTier, clipRegistry: this.clipRegistry, attackerHomeX: this.attackerHomeX, defenderHomeX: this.defenderHomeX, standoffDashX: this.recomputeStandoffDashX(), defenderRig: this.defenderRig });
+    this.defenderMaxHp = built.defenderMaxHp; this.defenderHp = built.defenderHp; this.currentDashX = built.dashX;
+    if (request.verdict === 'Backlash') this.camera.lockBacklash();
+    this.liveAction = built.liveAction;
+    this.dispatchPhase(this.liveAction, 'windup', 0, 0, request.verdict === 'Backlash' ? 0 : 65, 0);
+    return built.liveAction.script;
   }
 
   step(tick: ClockTick): void {
@@ -290,12 +278,11 @@ export class BattleChoreographer {
         stepIdleWeaponRig(this.defenderRig, this.defenderWeapon, relSimMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
       }
       if (idleIdx !== this.lastIdleFrameIdx) this.lastIdleFrameIdx = idleIdx;
-    } else if (this.warpPreview.active) {
-      const hb = this.attackerRig.getSockets().hurtbox;
-      const wRes = stepEclipseWarpPreview(this.warpPreview, simDt, hb.width, hb.height);
-      if (wRes) { this.attackerRig.setRootX(wRes.rootX); this.attackerRig.setFacing(wRes.facing); this.attackerWarpAlpha = wRes.fighterAlpha; if (!wRes.active) this.applyWeaponIdleStances(60); }
+    } else if (this.heresyRuntime.isPreviewRunning()) {
+      const wRes = this.heresyRuntime.applyPreviewStep(simDt, this.attackerRig, this.secondaryMotion);
+      if (wRes) { if (wRes.snappedToDest) this.prevAttackerX = wRes.rootX; if (!wRes.active) this.applyWeaponIdleStances(60); }
     } else {
-      this.swapVisualState = null; this.activeCatchDipPx = 0; this.attackerWarpAlpha = 1;
+      this.swapVisualState = null; this.activeCatchDipPx = 0; this.heresyRuntime.setAttackerAlpha(1);
       this.stepLiveAction(simDt, idleIdx);
     }
 
@@ -308,6 +295,7 @@ export class BattleChoreographer {
       collapse: this.defenderCollapse, dodgeGhosts: this.defenderDodgeGhosts,
       onCameraShake: (amp, dur) => this.camera.triggerShake(amp, dur),
       onStartCollapse: (groundedFlat) => this.startDefenderCollapse(groundedFlat),
+      attackerFacing: this.attackerRig.getFacing(),
     });
 
     this.attackerRig.step(simDt, relSimMs); this.defenderRig.step(simDt, relSimMs);
@@ -355,13 +343,13 @@ export class BattleChoreographer {
       attackerHomeX: this.attackerHomeX, defenderHomeX: this.defenderHomeX, attackerVelocityX: this.attackerVelocityX, defenderVelocityX: this.defenderVelocityX,
       attackerWeapon: this.floorBurial.hideHeldWeapon || this.surrender.isHideHeldWeapon() ? null : this.attackerWeapon, defenderWeapon: this.defenderWeapon, holsterWeapon: this.holsterWeapon,
       attackerPerspective: this.attackerPerspective, attackerCustomOrigin: this.attackerCustomOrigin, attackerSwingAngleRad: this.attackerSwingAngleRad, attackerAimRad: this.attackerAimRad,
-      attackerHitFlashHex: resolveHitFlashHex(this.attackerHitFlash), attackerRenderAlpha: this.attackerWarpAlpha, attackerSwapVisual: this.swapVisualState, attackerHolsterSwayPx: this.attackerHolsterSwayPx,
+      attackerHitFlashHex: resolveHitFlashHex(this.attackerHitFlash), attackerRenderAlpha: this.heresyRuntime.getAttackerAlpha(), attackerSwapVisual: this.swapVisualState, attackerHolsterSwayPx: this.attackerHolsterSwayPx,
       defenderHitFlashHex: resolveHitFlashHex(this.defenderHitFlash), defenderFallen: this.defenderCollapse.active && this.defenderRig.getCollapseProgress() >= 0.45,
       defenderLaunched: this.defenderLaunch.active, defenderDroppedWeapon: this.defenderDroppedWeapon, defenderDodgeGhosts: this.defenderDodgeGhosts,
       activeDefenderCue: this.defenderCue.visual, defenderSkidDistancePx: this.defenderSkid.peakDistancePx,
       defenderPancakePhase: this.defenderCue.pancake.phase, floorBurial: this.surrender.isActive() ? null : this.floorBurial.visual, pinnedWorldWeapon: this.surrender.getPinnedWeapon() ?? this.floorBurial.pinnedWeapon,
       slashArcs: this.slashArcs, activeGlint: this.activeGlint, equipGlint: this.equipGlint,
-      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.warpPreview.visual, heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
+      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.heresyRuntime.getActiveWarpVisual(), heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
       defenderHp: this.defenderHp, defenderMaxHp: this.defenderMaxHp, defenderDodge: this.defenderDodge,
       deathBeat: this.lethalFreezePending ? 'freeze' : this.defenderCollapse.beat,
       defenderFlinchActive: this.defenderFlinch.remainingMs > 0, defenderFlinchCount: this.defenderFlinch.triggerCount, triggeredGates: this.triggeredGates,
@@ -423,11 +411,9 @@ export class BattleChoreographer {
     const windupEnd = script.windupMs;
     const dashEnd = windupEnd + script.dashMs;
     const activeEnd = dashEnd + script.activeMs;
-    const atkS = this.attackerRig.getSockets();
-    const defS = this.defenderRig.getSockets();
-    this.attackerAimRad = isRangedWeaponId(request.weaponId)
-      ? computeRangedAimAngle(atkS.hand_main.x, atkS.hand_main.y, defS.hurtbox.centerX, defS.hurtbox.centerY, 1)
-      : computeMeleeAimAngle(atkS.hand_main.x, atkS.hand_main.y, defS.hurtbox.centerX, defS.hurtbox.centerY, 1);
+    const warpRes = this.heresyRuntime.applyLiveActionWarp({ act, attackerHomeX: this.attackerHomeX, attackerRig: this.attackerRig, defenderRig: this.defenderRig, defenderSkid: this.defenderSkid, secondaryMotion: this.secondaryMotion, lanePreset: this.lanePreset, defaultHeresyTier: this.heresyTier });
+    if (warpRes.snappedToDest && warpRes.overrideX !== null) this.prevAttackerX = warpRes.overrideX;
+    this.attackerAimRad = computeAttackerAimRad(request.weaponId, this.attackerRig, this.defenderRig);
     this.activeGlint = null;
     const maxDashSpan = Math.max(1, Math.abs(act.dashX - this.attackerHomeX));
     const hasClip = act.clipSlot !== null && this.clipRegistry.hasClip(request.weaponId, act.clipSlot);
@@ -451,8 +437,8 @@ export class BattleChoreographer {
     }
 
     if (act.elapsedMs < activeEnd) {
-      this.attackerRig.setRootX(isBacklash ? this.attackerHomeX : act.dashX);
-      this.camera.setLeadFromDash(isBacklash ? 0 : act.dashX - this.attackerHomeX, maxDashSpan, isPortrait, isBacklash);
+      if (warpRes.overrideX === null) this.attackerRig.setRootX(isBacklash ? this.attackerHomeX : act.dashX);
+      this.camera.setLeadFromDash(isBacklash ? 0 : this.attackerRig.getRootX() - this.attackerHomeX, maxDashSpan, isPortrait, isBacklash);
       if (hasClip) this.dispatchPhase(act, 'strike', 0, idleIdx, 0);
       this.stepActiveHits(act, act.elapsedMs - dashEnd, simDt, idleIdx, hasClip);
       return;
@@ -460,24 +446,22 @@ export class BattleChoreographer {
 
     if (act.elapsedMs < act.totalDurationMs) {
       if (!act.returningHome) { act.returningHome = true; snapOffBladeLockedSlashEntries(this.slashArcs, this.pools, this.rng); }
-      const recU = script.recoveryMs > 0 ? Math.min(1, (act.elapsedMs - activeEnd) / script.recoveryMs) : 1;
-      const res = stepCoiledBackHopReturn({
-        attackerRig: this.attackerRig, attackerHomeX: this.attackerHomeX, dashX: act.dashX, dashMs: script.dashMs,
-        request, recU, idleIdx, aimElevationRad: this.attackerAimRad,
-        pushOffDustFired: act.pushOffDustFired, landingDustFired: act.landingDustFired,
-        setPhasePose: (p, hi, ii, b) => { if (!hasClip) this.dispatchPhase(act, p, hi, ii, b); },
+      const rec = stepRecoveryOrWarpReturn({
+        act, activeEnd, hasClip, hasReturnWarp: this.heresyRuntime.hasReturnWarp(act.resolvedClip), warpReturnedHome: warpRes.returnedHome,
+        attackerRig: this.attackerRig, attackerHomeX: this.attackerHomeX, idleIdx, aimElevationRad: this.attackerAimRad,
+        onDispatchClipRecovery: (p) => this.dispatchPhase(act, p, 0, idleIdx, 0),
+        onDispatchLegacyPhase: (p, hi, ii, b) => this.dispatchPhase(act, p, hi, ii, b),
         onGroundDust: (x, c, hex) => spawnGroundDustFx(this.pools, this.rng, x, FLOOR_Y, c, hex),
       });
-      if (hasClip) this.dispatchPhase(act, 'backhop_air', 0, idleIdx, 0);
-      else { this.attackerPerspective = request.weaponId === 'gauntlets' ? 'fitted_gauntlet' : 'profile'; this.attackerSwingAngleRad *= 0.85; }
-      this.camera.setLeadFromDash(isBacklash ? 0 : this.attackerRig.getRootX() - this.attackerHomeX, maxDashSpan, isPortrait, isBacklash);
-      act.pushOffDustFired = res.pushOffDustFired; act.landingDustFired = res.landingDustFired;
-      if (res.heroReturnedHome) act.heroReturnedHome = true;
+      if (rec.resetLegacySwing) { this.attackerPerspective = request.weaponId === 'gauntlets' ? 'fitted_gauntlet' : 'profile'; this.attackerSwingAngleRad *= 0.85; }
+      if (rec.setCameraIdle) this.camera.setIdleTarget();
+      else this.camera.setLeadFromDash(isBacklash ? 0 : this.attackerRig.getRootX() - this.attackerHomeX, maxDashSpan, isPortrait, isBacklash);
       return;
     }
 
     snapOffBladeLockedSlashEntries(this.slashArcs, this.pools, this.rng);
     this.attackerRig.setRootX(this.attackerHomeX); this.attackerRig.setAirborneLiftPx(0); this.attackerRig.setLegOverride(null); this.attackerRig.setFacing(1);
+    this.heresyRuntime.reset();
     this.camera.setLeadFromDash(0, maxDashSpan, isPortrait, isBacklash);
     this.attackerAimRad = 0; this.clipTrailActive = false; this.clipAllowFloorBurial = false; clearFloorBurialRuntime(this.floorBurial); act.heroReturnedHome = true; act.returningHome = true;
     this.liveAction = null;
@@ -538,20 +522,12 @@ export class BattleChoreographer {
         this.dispatchPhase(act, 'recoil_cock', recoilIdx, idleIdx, 35);
       }
     }
-    if (!isRanged && request.verdict === 'Crit' && script.hits.length >= 2) {
-      const lastIdx = script.hits.length - 1;
-      const finalHit = script.hits[lastIdx];
-      const minGlintStart = Math.max(0, (script.hits[lastIdx - 1]?.t ?? -40) + 40);
-      const glintStart = finalHit ? Math.max(minGlintStart, finalHit.t - getFinisherGlintDurationMs(request.weaponId)) : 0;
-      if (finalHit && activeElapsed >= glintStart && activeElapsed < finalHit.t) {
-        snapOffBladeLockedSlashEntries(this.slashArcs, this.pools, this.rng);
-        if (!hasClip) this.dispatchPhase(act, 'glint', lastIdx, idleIdx, 50);
-        const g = resolveFinisherGlintAnchor(this.attackerRig, request.weaponId, this.attackerSwingAngleRad, this.attackerAimRad);
-        this.activeGlint = { x: g.x, y: g.y, progress: (activeElapsed - glintStart) / Math.max(1, finalHit.t - glintStart) };
-        act.airPullAccumMs += simDt;
-        while (act.airPullAccumMs >= 42) { act.airPullAccumMs -= 42; spawnAirPullParticle(this.pools, this.rng, g.x, g.y, act.request.heresyTier ?? this.heresyTier); }
-      }
-    }
+    this.activeGlint = stepActionGlintAndAirPull({
+      act, activeElapsed, simDt, isRanged, hasClip, attackerRig: this.attackerRig,
+      swingAngleRad: this.attackerSwingAngleRad, aimRad: this.attackerAimRad,
+      heresyTier: act.request.heresyTier ?? this.heresyTier, slashArcs: this.slashArcs,
+      pools: this.pools, rng: this.rng, onLegacyGlintPose: (lastIdx) => this.dispatchPhase(act, 'glint', lastIdx, idleIdx, 50),
+    });
     for (let i = 0; i < script.hits.length; i += 1) {
       const hit = script.hits[i];
       if (!hit || act.firedHitIndices.has(i) || activeElapsed < hit.t) continue;
@@ -588,10 +564,12 @@ export class BattleChoreographer {
     }
 
     const hTier: HeresyVisualTier = request.heresyTier ?? this.heresyTier;
+    const strikeDir = this.attackerRig.getFacing();
     if (!hasClip) this.dispatchPhase(act, request.verdict === 'Graze' ? 'graze' : 'strike', hitIndex, idleIdx, request.verdict === 'Graze' ? 0 : 16);
     if (!isRanged) {
       snapOffBladeLockedSlashEntries(this.slashArcs, this.pools, this.rng);
-      this.slashArcs.push(buildBladeLockedSlashEntry(request.weaponId, request.verdict, hitIndex, isFinalHit, this.attackerRig, this.defenderRig, this.attackerAimRad, this.attackerPerspective, hTier));
+      const styleOverride = act.resolvedClip?.hitSlashStyles?.[hitIndex];
+      this.slashArcs.push(buildBladeLockedSlashEntry(request.weaponId, request.verdict, hitIndex, isFinalHit, this.attackerRig, this.defenderRig, this.attackerAimRad, this.attackerPerspective, hTier, styleOverride));
     }
 
     const hitDodged = isHitDodgedForAction(request, hitIndex);
@@ -619,8 +597,8 @@ export class BattleChoreographer {
     if (freezeMs > 0) this.clock.triggerHitstop(freezeMs);
     if (shakePx > 0) this.camera.triggerShake(shakePx, triggerLethalNow ? 260 : isHeavyImpact ? 200 : 125);
     if (!((request.weaponId === 'bow' || request.weaponId === 'throwing_daggers') && request.verdict === 'Graze')) triggerHitFlash(this.defenderHitFlash, act.damageType, freezeMs > 0, isRapidSetupHit);
-    emitHitFeedbackFx(this.pools, this.rng, request.weaponId, request.verdict, act.damageType, hitIndex, script.hits.length, damage, isFinalHit, triggerLethalNow, this.defenderRig, this.defenderHomeX, hit.dmgWeight, hTier);
-    if (isHeresyActive(hTier)) spawnHeresyImpactBurst(this.heresyBursts, { x: this.defenderRig.getSockets().hurtbox.centerX - 3, y: this.defenderRig.getSockets().hurtbox.centerY, tier: hTier, seed: 0x1a9c + hitIndex * 37, isCritFinisher: request.verdict === 'Crit' && isFinalHit });
+    emitHitFeedbackFx(this.pools, this.rng, request.weaponId, request.verdict, act.damageType, hitIndex, script.hits.length, damage, isFinalHit, triggerLethalNow, this.defenderRig, this.defenderHomeX, hit.dmgWeight, hTier, strikeDir);
+    if (isHeresyActive(hTier)) spawnHeresyImpactBurst(this.heresyBursts, { x: this.defenderRig.getSockets().hurtbox.centerX - 3 * strikeDir, y: this.defenderRig.getSockets().hurtbox.centerY, tier: hTier, seed: 0x1a9c + hitIndex * 37, isCritFinisher: request.verdict === 'Crit' && isFinalHit });
     this.secondaryMotion.onImpactGate({ verdict: request.verdict, weaponId: request.weaponId, isFinalHit, hitDodged, attackerRig: this.attackerRig, defenderRig: this.defenderRig });
 
     if (isRanged) {
@@ -630,9 +608,10 @@ export class BattleChoreographer {
         lanePreset: this.lanePreset, defenderWeapon: this.defenderWeapon, skidTracker: this.defenderSkid, pools: this.pools, rng: this.rng,
       });
     }
-    if (applyDefenderHitReaction(this.defenderRig, this.defenderHomeX, this.defenderWeapon, request.weaponId, request.verdict, hitIndex, script.hits.length, isFinalHit, willBeDead, triggerLethalNow, hitDodged, idleIdx, this.defenderFlinch, this.defenderLaunch)) {
-      this.lethalFreezePending = true;
-    } else {
+    const handledClipShove = triggerClipShoveIfPresent(act.resolvedClip, hitIndex, triggerLethalNow, this.defenderSkid, this.defenderRig, this.defenderHomeX, this.lanePreset, this.defenderWeapon);
+    if (applyDefenderHitReaction(this.defenderRig, this.defenderHomeX, this.defenderWeapon, request.weaponId, request.verdict, hitIndex, script.hits.length, isFinalHit, willBeDead, triggerLethalNow, hitDodged, idleIdx, this.defenderFlinch, this.defenderLaunch, strikeDir)) {
+      this.lethalFreezePending = true; this.lethalCollapseDir = strikeDir;
+    } else if (!handledClipShove) {
       triggerDefenderFinisherPostEffect(this.defenderCue, this.defenderSkid, this.defenderRig, this.defenderHomeX, this.lanePreset, this.defenderWeapon, request.weaponId, request.verdict, isFinalHit, triggerLethalNow, idleIdx);
     }
     this.triggeredGates.push({ hitIndex, scriptHitT: hit.t, firedAtActionMs: act.elapsedMs, freezeMs, shakePx, impactFlash: false, damage, dodged: false, lethal: triggerLethalNow });
@@ -640,7 +619,7 @@ export class BattleChoreographer {
 
   private startDefenderCollapse(groundedFlat = false): void {
     const prevActive = this.defenderCollapse.active;
-    this.defenderDroppedWeapon = beginTragicCollapse(this.defenderCollapse, this.defenderRig, this.defenderWeapon, this.defenderDroppedWeapon, groundedFlat);
-    if (!prevActive && !groundedFlat) spawnGroundDustFx(this.pools, this.rng, this.defenderHomeX, FLOOR_Y, 8, '#9b93a8');
+    this.defenderDroppedWeapon = beginTragicCollapse(this.defenderCollapse, this.defenderRig, this.defenderWeapon, this.defenderDroppedWeapon, groundedFlat, this.lethalCollapseDir);
+    if (!prevActive && !groundedFlat) spawnGroundDustFx(this.pools, this.rng, this.defenderRig.getRootX(), FLOOR_Y, 8, '#9b93a8');
   }
 }

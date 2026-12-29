@@ -139,7 +139,7 @@ describe('ActionScript (.act) schema, Stage 2 timing seams, and registry validat
     }
   });
 
-  it('locks Stage 2 timing seams: Pinnacle 280ms inhale, tome_crit 410ms Grand Mandala finisher gap, and dedicated DoT/CC VFX/SFX IDs', () => {
+  it('locks Stage 2 timing seams: Pinnacle 280ms inhale, tome_crit 980ms Grand Mandala finisher gap, and dedicated DoT/CC VFX/SFX IDs', () => {
     const pinnacle = ENEMY_MOVE_ACTION_REGISTRY.get('pinnacle_singularity_ten_hit');
     expect(pinnacle).toBeDefined();
     expect(pinnacle!.hits).toHaveLength(10);
@@ -151,9 +151,9 @@ describe('ActionScript (.act) schema, Stage 2 timing seams, and registry validat
     expect(tomeCrit).toBeDefined();
     expect(tomeCrit!.hits).toHaveLength(3);
     const tomeFinisherGap = tomeCrit!.hits[2]!.t - tomeCrit!.hits[1]!.t;
-    expect(tomeFinisherGap).toBe(410);
-    expect(tomeFinisherGap).toBeGreaterThanOrEqual(360);
-    expect(tomeFinisherGap).toBeLessThanOrEqual(440);
+    expect(tomeFinisherGap).toBe(980);
+    expect(tomeFinisherGap).toBeGreaterThanOrEqual(940);
+    expect(tomeFinisherGap).toBeLessThanOrEqual(1020);
 
     const requiredDotAndCcIds = [
       'last_rites_revive',

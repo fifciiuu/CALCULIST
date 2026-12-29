@@ -40,6 +40,7 @@ import { MELEE_SURRENDER_CLIPS } from './melee_surrender_clips.ts';
 import { RANGED_SURRENDER_CLIPS } from './ranged_surrender_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
+import { SWORD_HERESY_CRIT_CLIP } from './sword_heresy_clip.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
 import { WAND_BACKLASH_CLIP, WAND_CLIP_SET } from './wand_clips.ts';
 
@@ -64,7 +65,6 @@ export const WEAPON_CLIP_SLOTS = [
 
 export const RESERVED_WEAPON_CLIP_SLOTS = [
   'heresy_normal',
-  'heresy_crit',
   'intro_breach',
 ] as const;
 
@@ -169,6 +169,7 @@ export const DEFAULT_WEAPON_CLIP_REGISTRY = new WeaponClipRegistry();
 DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', {
   ...SWORD_CLIP_SET,
   backlash: SWORD_BACKLASH_CLIP,
+  heresy_crit: SWORD_HERESY_CRIT_CLIP,
   surrender: MELEE_SURRENDER_CLIPS.sword,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('axe', {

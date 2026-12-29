@@ -107,17 +107,17 @@ describe('Pass 2B-R2 — Tome Registration, Pacing & Hovering Grimoire Anatomy',
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.6, 6);
     const sum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(sum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(180);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(450);
 
     const gap23 = crit.hits[2]!.t - crit.hits[1]!.t;
-    expect(gap23).toBeGreaterThanOrEqual(360);
-    expect(gap23).toBeLessThanOrEqual(440);
-    expect(TOME_CRIT_MANDALA_END_MS - TOME_CRIT_MANDALA_START_MS).toBe(390);
+    expect(gap23).toBeGreaterThanOrEqual(940);
+    expect(gap23).toBeLessThanOrEqual(1020);
+    expect(TOME_CRIT_MANDALA_END_MS - TOME_CRIT_MANDALA_START_MS).toBe(855);
     expect(crit.hits[2]!.freezeMs).toBe(220);
 
     const critReal = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critReal).toBeGreaterThanOrEqual(2820);
-    expect(critReal).toBeLessThanOrEqual(2980);
+    expect(critReal).toBeGreaterThanOrEqual(5075);
+    expect(critReal).toBeLessThanOrEqual(5250);
   });
 
   it('enforces <= 0.55 rad wrist cap, 0 AnatomyProfile violations across all 7 Tome clips, tipY <= FLOOR_Y - 2, palm-cradled Crit anchor on hand_off, closed 0.68x back holster, and Backlash rootOffsetX === 0', () => {
@@ -158,7 +158,7 @@ describe('Pass 2B-R2 — Tome Registration, Pacing & Hovering Grimoire Anatomy',
     choreo.playMeleeAction({ weaponId: 'tome', verdict: 'Crit' });
     let peakHoverLiftPx = 0;
     const nowRef = { now: 1000 };
-    stepChoreo(clock, choreo, 1500, 10, nowRef, (snap) => {
+    stepChoreo(clock, choreo, 3000, 10, nowRef, (snap) => {
       const lift = snap.ranged?.tome?.grimoire?.hoverLiftPx ?? 0;
       if (lift > peakHoverLiftPx) peakHoverLiftPx = lift;
     });
@@ -254,7 +254,7 @@ describe('Pass 2B-R2 — Oversized Seals, Runic Motes, Standing Recoil & Upward 
     let mandalaDiamSeen = 0;
     let maxCritRecoil = 0;
 
-    stepChoreo(clock, choreo, 3400, 10, nowRef, (snap) => {
+    stepChoreo(clock, choreo, 5600, 10, nowRef, (snap) => {
       expect(snap.attacker.x).toBeGreaterThanOrEqual(PORTRAIT_RUNWAY_BOUNDS.minX);
       expect(snap.attacker.x).toBeLessThanOrEqual(PORTRAIT_RUNWAY_BOUNDS.maxX);
       expect(snap.attacker.x).toBeLessThanOrEqual(PORTRAIT_HERO_X + 0.01);
@@ -391,7 +391,7 @@ describe('Pass 2B-R2 — Grounded Failures, Overhead desperate_guard_break, Tele
       let sawSilverGhosts = false;
       let peakJoltLift = 0;
 
-      stepChoreo(clock, choreo, 3400, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 5600, 10, { now: 1000 }, (snap) => {
         if (snap.activeDefenderCue?.kind === 'desperate_guard_break') {
           sawGuardBreak = true;
           if (snap.activeDefenderCue.emitsCrackingWardPane) sawWardPane = true;
@@ -425,7 +425,7 @@ describe('Pass 2B-R2 — Grounded Failures, Overhead desperate_guard_break, Tele
       });
       choreo.playMeleeAction({ weaponId: 'tome', verdict: 'Crit' });
       let peakSkid = 0;
-      stepChoreo(clock, choreo, 3400, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 5600, 10, { now: 1000 }, (snap) => {
         if (snap.defenderSkidDistancePx > peakSkid) peakSkid = snap.defenderSkidDistancePx;
       });
       expect(peakSkid).toBeGreaterThanOrEqual(minPx);
@@ -440,7 +440,7 @@ describe('Pass 2B-R2 — Grounded Failures, Overhead desperate_guard_break, Tele
     dodgeChoreo.playMeleeAction({ weaponId: 'tome', verdict: 'Crit', forceDodge: true });
     let dodgePeakLift = 0;
     let dodgePeakSkid = 0;
-    stepChoreo(dodgeClock, dodgeChoreo, 3400, 10, { now: 1000 }, (snap) => {
+    stepChoreo(dodgeClock, dodgeChoreo, 5600, 10, { now: 1000 }, (snap) => {
       if (snap.defender.airborneLiftPx > dodgePeakLift) dodgePeakLift = snap.defender.airborneLiftPx;
       if (snap.defenderSkidDistancePx > dodgePeakSkid) dodgePeakSkid = snap.defenderSkidDistancePx;
     });

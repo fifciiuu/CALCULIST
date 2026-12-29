@@ -44,10 +44,10 @@ export {
 export const ASTRAL_ORB_NORMAL_FLIGHT_MS = 400;
 export const ASTRAL_ORB_GRAZE_FLIGHT_MS = 340;
 export const ASTRAL_ORB_WHIFF_FLIGHT_MS = 290;
-export const ASTRAL_ORB_COMET_FLIGHT_MS = 200;
-export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS = 480;
-export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS = 880;
-export const ASTRAL_ORB_CRIT_COLLAPSE_DURATION_MS = 280;
+export const ASTRAL_ORB_COMET_FLIGHT_MS = 280;
+export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS = 980;
+export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS = 1940;
+export const ASTRAL_ORB_CRIT_COLLAPSE_DURATION_MS = 420;
 export const ASTRAL_ORB_NORMAL_RECOIL_IMPULSE_PX_S = 52;
 export const ASTRAL_ORB_CRIT_RECOIL_IMPULSE_PX_S = 64;
 
@@ -196,8 +196,8 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       isCritOverdrive = true;
       const overheadX = rootX + Math.max(ASTRAL_ORB_TORSO_CLEARANCE_PX, 6) * facing;
       const overheadY = computeOrbSafeOverheadY(lanePreset, head.y - 14, 8);
-      if (liveAction.elapsedMs < 160) {
-        const u = clamp01(liveAction.elapsedMs / 160);
+      if (liveAction.elapsedMs < 220) {
+        const u = clamp01(liveAction.elapsedMs / 220);
         targetX = palmTargetX + (overheadX - palmTargetX) * u;
         targetY = palmTargetY + (overheadY - palmTargetY) * u;
       } else if (!state.reformStartedForAction) {
@@ -374,8 +374,8 @@ function stepAstralOrbCritChoreography(
   const splitCenterX = attackerRig.getRootX() + 6 * facing;
   const splitCenterY = computeOrbSafeOverheadY(lanePreset, attackerRig.getSockets().head.y - 14, 10);
 
-  if (liveAction.elapsedMs >= 160 && activeElapsed < ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS) {
-    const spread = 10.5 * clamp01((liveAction.elapsedMs - 160) / 150);
+  if (liveAction.elapsedMs >= 220 && activeElapsed < ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS) {
+    const spread = 10.5 * clamp01((liveAction.elapsedMs - 220) / 220);
     const rot = (liveAction.elapsedMs / 1000) * 3.8 * facing;
     for (let idx = 0; idx < 3; idx += 1) {
       if (idx < 2 && state.launchedHits.has(idx)) continue;
@@ -414,7 +414,7 @@ function stepAstralOrbCritChoreography(
   const starOverheadY = computeOrbSafeOverheadY(lanePreset, defHb.y - 16, 10);
   if (activeElapsed >= ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS && activeElapsed < ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS) {
     const inhaleElapsed = activeElapsed - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS;
-    const streakU = clamp01(inhaleElapsed / 85);
+    const streakU = clamp01(inhaleElapsed / 140);
     const curX = splitCenterX + (starX - splitCenterX) * (1 - (1 - streakU) * (1 - streakU));
     const curY = Math.max(safeCeil + 8, splitCenterY + (starOverheadY - splitCenterY) * streakU);
     state.collapsingStar = {

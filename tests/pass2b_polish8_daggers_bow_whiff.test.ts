@@ -212,12 +212,12 @@ describe('Pass 2B-POLISH-8 — 3. Bow Agile Rapid Re-Reach Draw & Physical Strin
       const restMidY = bw.gripY - Math.sin(bw.aimAngleRad) * BOW_BRACE_OFFSET_PX;
       const gap = Math.hypot(bw.handMainX - restMidX, bw.handMainY - restMidY);
       const t = s.actionElapsedMs;
-      if (t >= 60 && t <= 130) minGapShot1Reach = Math.min(minGapShot1Reach, gap);
-      if (t >= 310 && t <= 390) minGapShot2Reach = Math.min(minGapShot2Reach, gap);
-      if (t >= 500 && t <= 585) minGapShot3Reach = Math.min(minGapShot3Reach, gap);
-      if (t <= 280) maxShot1Draw = Math.max(maxShot1Draw, bw.draw);
-      if (t >= 350 && t <= 460) maxShot2Draw = Math.max(maxShot2Draw, bw.draw);
-      if (t >= 550 && t <= 830) maxShot3Draw = Math.max(maxShot3Draw, bw.draw);
+      if (t >= 110 && t <= 190) minGapShot1Reach = Math.min(minGapShot1Reach, gap);
+      if (t >= 620 && t <= 720) minGapShot2Reach = Math.min(minGapShot2Reach, gap);
+      if (t >= 1090 && t <= 1190) minGapShot3Reach = Math.min(minGapShot3Reach, gap);
+      if (t <= 540) maxShot1Draw = Math.max(maxShot1Draw, bw.draw);
+      if (t >= 670 && t <= 970) maxShot2Draw = Math.max(maxShot2Draw, bw.draw);
+      if (t >= 1140 && t <= 1880) maxShot3Draw = Math.max(maxShot3Draw, bw.draw);
       const hooked = bw.stringHooked === true;
       if (hooked && !prevHooked) hookEngageCount += 1;
       prevHooked = hooked;

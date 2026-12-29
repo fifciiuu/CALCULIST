@@ -17,6 +17,7 @@ export interface WeaponDefinition {
   readonly hasCritOutline2px: boolean;
   readonly normalScript: ActionScript;
   readonly critScript: ActionScript;
+  readonly heresyCritScript?: ActionScript | undefined;
   readonly grazeScript: ActionScript;
   readonly whiffScript: ActionScript;
   readonly backlashScript: ActionScript;
@@ -75,6 +76,53 @@ const SWORD_CRIT: ActionScript = {
       impactFlash: true,
       dmgWeight: 0.45,
       vfxId: 'slash_chain',
+      sfxId: 'sword_crit',
+    },
+  ],
+};
+
+export const SWORD_HERESY_CRIT: ActionScript = {
+  id: 'sword_heresy_crit',
+  windupMs: 280,
+  dashMs: 260,
+  activeMs: 3780,
+  recoveryMs: 460,
+  isContinuousRanged: false,
+  hits: [
+    {
+      t: 180,
+      freezeMs: 95,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'slash_horizontal',
+      sfxId: 'sword_slash',
+    },
+    {
+      t: 900,
+      freezeMs: 115,
+      shakePx: 4,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'slash_chain',
+      sfxId: 'sword_slash',
+    },
+    {
+      t: 1840,
+      freezeMs: 150,
+      shakePx: 5,
+      impactFlash: false,
+      dmgWeight: 0.25,
+      vfxId: 'slash_chain',
+      sfxId: 'sword_slash',
+    },
+    {
+      t: 3200,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.45,
+      vfxId: 'impact_crit',
       sfxId: 'sword_crit',
     },
   ],
@@ -484,21 +532,12 @@ const WAND_NORMAL: ActionScript = {
 
 const WAND_CRIT: ActionScript = {
   id: 'wand_crit',
-  windupMs: 200,
+  windupMs: 360,
   dashMs: 0,
-  activeMs: 1400,
-  recoveryMs: 540,
+  activeMs: 2770,
+  recoveryMs: 960,
   isContinuousRanged: true,
   hits: [
-    {
-      t: 200,
-      freezeMs: 70,
-      shakePx: 2,
-      impactFlash: false,
-      dmgWeight: 0.15,
-      vfxId: 'wand_bolt',
-      sfxId: 'wand_cast',
-    },
     {
       t: 340,
       freezeMs: 70,
@@ -509,7 +548,16 @@ const WAND_CRIT: ActionScript = {
       sfxId: 'wand_cast',
     },
     {
-      t: 840,
+      t: 740,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 1660,
       freezeMs: 220,
       shakePx: 5,
       impactFlash: true,
@@ -572,14 +620,14 @@ const TOME_NORMAL: ActionScript = {
 
 const TOME_CRIT: ActionScript = {
   id: 'tome_crit',
-  windupMs: 240,
+  windupMs: 420,
   dashMs: 0,
-  activeMs: 1620,
-  recoveryMs: 680,
+  activeMs: 3150,
+  recoveryMs: 1220,
   isContinuousRanged: true,
   hits: [
     {
-      t: 260,
+      t: 400,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -588,7 +636,7 @@ const TOME_CRIT: ActionScript = {
       sfxId: 'tome_chime',
     },
     {
-      t: 440,
+      t: 850,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -597,7 +645,7 @@ const TOME_CRIT: ActionScript = {
       sfxId: 'tome_volley',
     },
     {
-      t: 850,
+      t: 1830,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -660,14 +708,14 @@ const BOW_NORMAL: ActionScript = {
 
 const BOW_CRIT: ActionScript = {
   id: 'bow_crit',
-  windupMs: 220,
+  windupMs: 420,
   dashMs: 0,
-  activeMs: 1460,
-  recoveryMs: 880,
+  activeMs: 2980,
+  recoveryMs: 1420,
   isContinuousRanged: false,
   hits: [
     {
-      t: 300,
+      t: 380,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -676,7 +724,7 @@ const BOW_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 480,
+      t: 810,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -685,7 +733,7 @@ const BOW_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 920,
+      t: 1780,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -768,14 +816,14 @@ const DAGGERS_NORMAL: ActionScript = {
 
 const DAGGERS_CRIT: ActionScript = {
   id: 'throwing_daggers_crit',
-  windupMs: 180,
+  windupMs: 360,
   dashMs: 0,
-  activeMs: 1380,
-  recoveryMs: 680,
+  activeMs: 2770,
+  recoveryMs: 1160,
   isContinuousRanged: false,
   hits: [
     {
-      t: 200,
+      t: 320,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -784,7 +832,7 @@ const DAGGERS_CRIT: ActionScript = {
       sfxId: 'dagger_throw',
     },
     {
-      t: 330,
+      t: 710,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -793,7 +841,7 @@ const DAGGERS_CRIT: ActionScript = {
       sfxId: 'dagger_throw',
     },
     {
-      t: 730,
+      t: 1610,
       freezeMs: 220,
       shakePx: 5,
       impactFlash: true,
@@ -876,14 +924,14 @@ const ORB_NORMAL: ActionScript = {
 
 const ORB_CRIT: ActionScript = {
   id: 'astral_orb_crit',
-  windupMs: 320,
+  windupMs: 520,
   dashMs: 0,
-  activeMs: 1480,
-  recoveryMs: 990,
+  activeMs: 3210,
+  recoveryMs: 1460,
   isContinuousRanged: true,
   hits: [
     {
-      t: 310,
+      t: 440,
       freezeMs: 45,
       shakePx: 3,
       impactFlash: false,
@@ -892,7 +940,7 @@ const ORB_CRIT: ActionScript = {
       sfxId: 'orb_pulse',
     },
     {
-      t: 480,
+      t: 910,
       freezeMs: 45,
       shakePx: 3,
       impactFlash: false,
@@ -901,7 +949,7 @@ const ORB_CRIT: ActionScript = {
       sfxId: 'orb_pulse',
     },
     {
-      t: 880,
+      t: 1940,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -973,6 +1021,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: SWORD_NORMAL,
     critScript: SWORD_CRIT,
+    heresyCritScript: SWORD_HERESY_CRIT,
     grazeScript: SWORD_GRAZE,
     whiffScript: SWORD_WHIFF,
     backlashScript: SHARED_BACKLASH,
@@ -1115,7 +1164,11 @@ export const WEAPONS_BY_ID: Readonly<Record<WeaponId, WeaponDefinition>> =
   );
 
 export const WEAPON_ACTION_SCRIPTS: readonly ActionScript[] = [
-  ...WEAPONS.flatMap((w) => [w.normalScript, w.critScript, w.grazeScript, w.whiffScript]),
+  ...WEAPONS.flatMap((w) =>
+    w.heresyCritScript
+      ? [w.normalScript, w.critScript, w.heresyCritScript, w.grazeScript, w.whiffScript]
+      : [w.normalScript, w.critScript, w.grazeScript, w.whiffScript],
+  ),
   SHARED_BACKLASH,
   BOW_BACKLASH,
   DAGGERS_BACKLASH,

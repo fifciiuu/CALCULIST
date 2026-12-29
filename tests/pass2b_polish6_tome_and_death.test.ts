@@ -317,7 +317,7 @@ describe('Pass 2B-POLISH-6 — 3. Grand Mandala Contrast Over Cyan Hit-Flash, Oc
     choreo.playMeleeAction({ weaponId: 'tome', verdict: 'Crit', damageType: 'MAGIC', targetHp: 600, targetMaxHp: 600 });
 
     let checkedLiveSlam = false;
-    stepChoreo(clock, choreo, 1600, 8, { now: 1000 }, (s) => {
+    stepChoreo(clock, choreo, 2900, 8, { now: 1000 }, (s) => {
       if (checkedLiveSlam || s.defender.hitFlashHex !== '#3fd2e8' || s.ranged?.tome?.mandala?.phase !== 'slam') return;
       checkedLiveSlam = true;
       const liveComp = new DualBufferCompositor({ createCanvas: null });
@@ -478,7 +478,7 @@ describe('Pass 2B-POLISH-6 — 4. Supine Standing Enemy Death Collapse (All 5 Sk
       let lastActionSnap: BattleSceneSnapshot | null = null;
       let firstReadySnap: BattleSceneSnapshot | null = null;
 
-      stepChoreo(clock, choreo, 4400, 12, tRef, (s) => {
+      stepChoreo(clock, choreo, 5800, 12, tRef, (s) => {
         if (s.actionRunning) lastActionSnap = s;
         else if (lastActionSnap !== null && firstReadySnap === null) firstReadySnap = s;
         const f = s.defender.frame;

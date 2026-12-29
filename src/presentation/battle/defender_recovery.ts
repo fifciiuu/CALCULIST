@@ -44,6 +44,7 @@ export interface ThreeBeatGetUpApplyResult {
 
 export interface DefenderSkidTracker {
   active: boolean; elapsedMs: number; params: CoulombSkidParams | null;
+  startX: number; holdAtEnd: boolean;
   returning: boolean; returnElapsedMs: number; returnDurationMs: number;
   fromOffsetX: number; currentOffsetX: number; traveledPx: number;
   lastDustStepIndex: number; peakDistancePx: number; digInDustFired: boolean;
@@ -66,7 +67,8 @@ const scratchIdleRig = new SkeletonRig({ archetypeId: 'Humanoid', rootX: 0, faci
 
 export function createDefenderSkidTracker(): DefenderSkidTracker {
   return {
-    active: false, elapsedMs: 0, params: null, returning: false, returnElapsedMs: 0, returnDurationMs: 0,
+    active: false, elapsedMs: 0, params: null, startX: 0, holdAtEnd: false,
+    returning: false, returnElapsedMs: 0, returnDurationMs: 0,
     fromOffsetX: 0, currentOffsetX: 0, traveledPx: 0, lastDustStepIndex: -1, peakDistancePx: 0, digInDustFired: false,
     sampleScratch: { offsetX: 0, offsetY: 0, vx: 0, vy: 0, phase: 'settled', bootDigInActive: false, decelerationPxS2: 0, totalDurationMs: 0 },
   };
@@ -180,20 +182,32 @@ export function sampleReturnStrideLocomotion(
   };
 }
 
+export interface BidirectionalSkidOptions {
+  readonly startX?: number | undefined;
+  readonly boundX?: number | undefined;
+  readonly direction?: 1 | -1 | undefined;
+  readonly holdAtEnd?: boolean | undefined;
+}
+
 export function triggerDefenderCoulombSkid(
   tracker: DefenderSkidTracker, defenderRig: SkeletonRig, defenderHomeX: number,
   lanePreset: LanePreset, defenderWeapon: WeaponId | null, pushImpulsePxS: number = SWORD_CRIT_FINISHER_PUSH_IMPULSE,
+  options?: BidirectionalSkidOptions,
 ): void {
   const arch = defenderRig.getArchetypeId();
+  const direction: 1 | -1 = options?.direction ?? 1;
+  const startX = options?.startX ?? defenderHomeX;
+  const boundX = options?.boundX ?? getArenaRightBound(lanePreset);
   const params = solveCoulombSkidParams({
     archetype: arch, totalMassKg: computeTotalMassKg(arch, 'medium', defenderWeapon ?? undefined),
-    pushImpulsePxS, tier: 'crit', surfaceId: 'ashlar_stone', startX: defenderHomeX,
-    boundX: getArenaRightBound(lanePreset), direction: 1, bodyHalfWidthPx: ARCHETYPE_SPECS[arch].hurtboxHalfWidthPx,
+    pushImpulsePxS, tier: 'crit', surfaceId: 'ashlar_stone', startX,
+    boundX, direction, bodyHalfWidthPx: ARCHETYPE_SPECS[arch].hurtboxHalfWidthPx,
   });
   tracker.active = true; tracker.elapsedMs = 0; tracker.params = params;
+  tracker.startX = startX; tracker.holdAtEnd = options?.holdAtEnd === true;
   tracker.returning = false; tracker.returnElapsedMs = 0; tracker.returnDurationMs = 0;
-  tracker.fromOffsetX = 0; tracker.currentOffsetX = 0; tracker.traveledPx = 0;
-  tracker.lastDustStepIndex = -1; tracker.peakDistancePx = params.totalDistancePx; tracker.digInDustFired = false;
+  tracker.fromOffsetX = startX - defenderHomeX; tracker.currentOffsetX = startX - defenderHomeX; tracker.traveledPx = 0;
+  tracker.lastDustStepIndex = -1; tracker.peakDistancePx = Math.max(tracker.peakDistancePx, params.totalDistancePx); tracker.digInDustFired = false;
 }
 
 export function stepDefenderCoulombSkid(
@@ -205,13 +219,14 @@ export function stepDefenderCoulombSkid(
   if (!tracker.returning) {
     tracker.elapsedMs += simDtMs;
     const sample = sampleCoulombSkid(tracker.params, tracker.elapsedMs, tracker.sampleScratch);
-    tracker.currentOffsetX = sample.offsetX;
-    defenderRig.setRootX(defenderHomeX + sample.offsetX);
+    const worldX = tracker.startX + sample.offsetX;
+    tracker.currentOffsetX = worldX - defenderHomeX;
+    defenderRig.setRootX(worldX);
     if (sample.bootDigInActive && !tracker.digInDustFired) {
       tracker.digInDustFired = true;
-      onGroundDust(defenderHomeX + sample.offsetX, 6, '#c6d4e1');
+      onGroundDust(worldX, 6, '#c6d4e1');
     }
-    if (sample.phase === 'settled' && canStartReturn) {
+    if (sample.phase === 'settled' && canStartReturn && !tracker.holdAtEnd) {
       tracker.returning = true; tracker.returnElapsedMs = 0; tracker.fromOffsetX = tracker.currentOffsetX;
       tracker.traveledPx = 0; tracker.lastDustStepIndex = -1;
       tracker.returnDurationMs = computeReturnStrideDurationMs(defenderRig.getArchetypeId(), Math.abs(tracker.fromOffsetX));

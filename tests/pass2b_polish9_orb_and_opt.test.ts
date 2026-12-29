@@ -365,7 +365,7 @@ describe('Pass 2B-POLISH-9 — 2. Hitstop Micro-Creep Motes, Dark-Ink Collapsing
       const safeCeil = getSafeCeilingY(lane);
       let checkedOverlay = false;
       let minStarY = Number.POSITIVE_INFINITY;
-      stepChoreo(clock, choreo, 1800, 8, { now: 1000 }, (s) => {
+      stepChoreo(clock, choreo, 3000, 8, { now: 1000 }, (s) => {
         const star = s.ranged?.astralOrb?.collapsingStar;
         if (star) minStarY = Math.min(minStarY, star.y);
         if (checkedOverlay || s.defender.hitFlashHex !== cyanHex || star?.phase !== 'collapse') return;

@@ -274,6 +274,14 @@ export class SecondaryMotionPool {
     }
   }
 
+  snapChainToRest(h: number, anchorX: number, anchorY: number, facing: FacingDirection): void {
+    if (h < 0 || h >= TOTAL_SECONDARY_CHAIN_SLOTS || this.chainActive[h] !== 1) return;
+    this.chainInitAnchorX[h] = sanitizeFinite(anchorX, this.chainAnchorX[h] ?? 0);
+    this.chainInitAnchorY[h] = Math.min(this.floorY, sanitizeFinite(anchorY, this.chainAnchorY[h] ?? this.floorY));
+    this.chainFacing[h] = facing < 0 ? -1 : 1;
+    this.initChainNodesRest(h);
+  }
+
   private pinChainToLiveAnchor(h: number): void {
     const start = this.chainStartSlot[h] ?? 0;
     const count = this.chainNodeCount[h] ?? 0;

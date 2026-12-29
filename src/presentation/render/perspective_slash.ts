@@ -31,6 +31,7 @@ export type PerspectiveSlashPlane =
   | 'diagonal_down'
   | 'diagonal_up'
   | 'horizontal_z'
+  | 'sword_vertical_cleave'
   | 'axe_diag_down'
   | 'axe_diag_up'
   | 'axe_vertical_crush'
@@ -87,6 +88,16 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
     radiusScale: 1.44,
     bandPx: 11,
     nearSign: 1,
+  },
+  sword_vertical_cleave: {
+    plane: 'sword_vertical_cleave',
+    perspectiveTiltRad: 1.54,
+    depthSquash: 0.36,
+    startThetaRad: -2.92,
+    endThetaRad: 0.38,
+    radiusScale: 1.24,
+    bandPx: 12,
+    nearSign: -1,
   },
   axe_diag_down: {
     plane: 'axe_diag_down',
@@ -169,6 +180,7 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
     style === 'sword_horiz' ||
     style === 'sword_backhand' ||
     style === 'sword_deep_cleave' ||
+    style === 'sword_vertical_cleave' ||
     style === 'axe_diag_down' ||
     style === 'axe_diag_up' ||
     style === 'axe_cleave' ||
@@ -182,6 +194,7 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
 export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): PerspectiveSlashGeometry {
   if (style === 'sword_backhand') return PERSPECTIVE_SWING_SPECS.diagonal_up;
   if (style === 'sword_deep_cleave') return PERSPECTIVE_SWING_SPECS.horizontal_z;
+  if (style === 'sword_vertical_cleave') return PERSPECTIVE_SWING_SPECS.sword_vertical_cleave;
   if (style === 'axe_diag_down') return PERSPECTIVE_SWING_SPECS.axe_diag_down;
   if (style === 'axe_diag_up') return PERSPECTIVE_SWING_SPECS.axe_diag_up;
   if (style === 'axe_cleave') return PERSPECTIVE_SWING_SPECS.axe_vertical_crush;
@@ -264,7 +277,10 @@ export function renderPerspectiveSlash(
   const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
   const steps = Math.max(108, Math.ceil(safeRadius * arcSpan * 2.7));
   const leadCut = p * 0.42;
-  const maxFloorY = geom.plane === 'axe_vertical_crush' ? INTERNAL_FLOOR_Y + toPx(offsetY) : Number.POSITIVE_INFINITY;
+  const maxFloorY =
+    geom.plane === 'axe_vertical_crush' || geom.plane === 'sword_vertical_cleave'
+      ? INTERNAL_FLOOR_Y + toPx(offsetY)
+      : Number.POSITIVE_INFINITY;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
@@ -385,16 +401,18 @@ export function renderPerspectiveSlash(
   if (heresyOn) {
     const rimStart = samplePerspectiveEllipsePoint(ox, oy, facing, safeRadius + 2, geom.startThetaRad + (geom.endThetaRad - geom.startThetaRad) * 0.52, tilt, geom.depthSquash, scaledBandPx, 1, fade, geom.nearSign);
     const rimEnd = samplePerspectiveEllipsePoint(ox, oy, facing, safeRadius + 2, geom.endThetaRad - 0.12, tilt, geom.depthSquash, scaledBandPx, 1, fade, geom.nearSign);
-    drawObsidianHotTipGlow(compositor, rimEnd.x, rimEnd.y, 0.78 * fade, 2);
+    const clampedEndY = Math.min(maxFloorY, rimEnd.y);
+    drawObsidianHotTipGlow(compositor, rimEnd.x, clampedEndY, 0.78 * fade, 2, maxFloorY);
     renderHeresyArcCrackle(compositor, {
       mode: 'local',
       originX: (rimStart.x - toPx(offsetX)) / RENDER_SCALE,
-      originY: (rimStart.y - toPx(offsetY)) / RENDER_SCALE,
+      originY: (Math.min(maxFloorY, rimStart.y) - toPx(offsetY)) / RENDER_SCALE,
       targetX: (rimEnd.x - toPx(offsetX)) / RENDER_SCALE,
-      targetY: (rimEnd.y - toPx(offsetY)) / RENDER_SCALE,
+      targetY: (clampedEndY - toPx(offsetY)) / RENDER_SCALE,
       tier: heresyTier,
       seed: 0x51a5 + snapPx(arc.originX),
       simTimeMs: p * 140,
+      lifeProgress: 0.08 + p * 0.92,
       alpha: fade,
       offsetX,
       offsetY,

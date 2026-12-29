@@ -440,7 +440,7 @@ describe('Pass 2B-SURR-2 — 4. Ranged pendingSurrender Queue & Strict Lethal Pr
       let settledAtHomeOnStart = false;
       let wasRunningSurr = false;
 
-      stepChoreo(clock, choreo, 5200, 10, tRef, (s) => {
+      stepChoreo(clock, choreo, 8000, 10, tRef, (s) => {
         if (s.actionRunning && s.pendingSurrender && s.triggeredGates.length > 0) sawHitWhileQueued = true;
         if (s.actionRunning && s.surrenderRunning) interruptedAction = true;
         if (!wasRunningSurr && s.surrenderRunning) {

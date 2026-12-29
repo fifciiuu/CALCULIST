@@ -1,6 +1,8 @@
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import type { DefenderCue } from '../physics/physics_types.ts';
 import type { AnchorTrack, VerdictClipKey, WeaponCue } from './clips/clip_contracts.ts';
+import type { FacingDirection } from './skeleton_types.ts';
+import type { SlashArcStyle } from './slash_fx.ts';
 import type { WeaponPerspectiveState } from './weapon_states.ts';
 
 export const WEAPON_CLIP_PHASES = [
@@ -59,6 +61,33 @@ export interface ClipContactHold {
   readonly bypassBridgeMs: number;
 }
 
+export interface ClipWarpCue {
+  readonly kind: 'crossup' | 'return';
+  readonly startMs: number;
+  readonly durationMs: number;
+  readonly fromTarget: 'dash' | 'home' | 'crossup';
+  readonly toTarget: 'dash' | 'home' | 'crossup';
+  readonly fromFacing: FacingDirection;
+  readonly toFacing: FacingDirection;
+  readonly seed: number;
+}
+
+export interface ClipGlintWindow {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly airPullIntervalMs?: number | undefined;
+}
+
+export interface ClipShoveCue {
+  readonly hitIndex: number;
+  readonly direction: 1 | -1;
+  readonly desktopTargetPx: number;
+  readonly portraitTargetPx: number;
+  readonly returnToHome?: boolean | undefined;
+  readonly reserveCrossupRoom?: boolean | undefined;
+  readonly holdAfterSkid?: boolean | undefined;
+}
+
 export interface WeaponAnimClip {
   readonly id: string;
   readonly durationMs: number;
@@ -68,6 +97,10 @@ export interface WeaponAnimClip {
   readonly anchorTrack?: AnchorTrack | undefined;
   readonly defenderCues?: readonly DefenderCue[] | undefined;
   readonly contactHolds?: readonly ClipContactHold[] | undefined;
+  readonly warpCues?: readonly ClipWarpCue[] | undefined;
+  readonly glintWindows?: readonly ClipGlintWindow[] | undefined;
+  readonly shoveCues?: readonly ClipShoveCue[] | undefined;
+  readonly hitSlashStyles?: readonly SlashArcStyle[] | undefined;
 }
 
 export interface SampledWeaponAnimClip {

@@ -27,6 +27,7 @@ export type SlashArcStyle =
   | 'sword_horiz'
   | 'sword_backhand'
   | 'sword_deep_cleave'
+  | 'sword_vertical_cleave'
   | 'axe_chop'
   | 'axe_diag_down'
   | 'axe_diag_up'
@@ -363,6 +364,7 @@ export function renderMeleeSlashArc(
       tier: heresyTier,
       seed: 0x67ea + snapPx(arc.originX),
       simTimeMs: p * 150,
+      lifeProgress: 0.08 + p * 0.92,
       alpha: fade,
       offsetX,
       offsetY,

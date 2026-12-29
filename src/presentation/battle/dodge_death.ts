@@ -115,6 +115,7 @@ export interface TragicCollapseTracker {
   lastPoseBeat: string;
   groundedFlatLocked: boolean;
   lockedRootX: number;
+  collapseDir?: 1 | -1 | undefined;
 }
 
 export function createDodgeTracker(): ProgressiveDodgeTracker {
@@ -176,6 +177,7 @@ export function createCollapseTracker(): TragicCollapseTracker {
     lastPoseBeat: '',
     groundedFlatLocked: false,
     lockedRootX: 0,
+    collapseDir: 1,
   };
 }
 
@@ -400,10 +402,16 @@ export function stepTragicCollapse(
   const kneeEnd = reelEnd + DEATH_KNEE_DROP_MS;
   const hangEnd = kneeEnd + DEATH_SLUMP_HANG_MS;
 
+  const anchorX = collapse.lockedRootX !== 0 ? collapse.lockedRootX : homeX;
+  const dir: 1 | -1 = collapse.collapseDir ?? 1;
+  const reelSpan = dir < 0 ? Math.min(20, Math.max(8, Math.abs(anchorX - homeX) * 0.65)) : 6;
+  const kneeRest = dir < 0 ? reelSpan + 2.5 : 4.5;
+
   if (t < reelEnd) {
     collapse.beat = 'reel';
     const u = t / reelEnd;
-    rig.setRootX(homeX + Math.sin(u * Math.PI * 0.5) * 6);
+    rig.setRootX(anchorX + dir * Math.sin(u * Math.PI * 0.5) * reelSpan);
+    collapse.elapsedMs = t;
     rig.setCollapseProgress(u * 0.12);
     if (collapse.lastPoseBeat !== 'reel') {
       collapse.lastPoseBeat = 'reel';
@@ -416,7 +424,7 @@ export function stepTragicCollapse(
     collapse.beat = 'kneel_hang';
     const u = (t - reelEnd) / DEATH_KNEE_DROP_MS;
     const eased = u * u;
-    rig.setRootX(homeX + 6 - u * 1.5);
+    rig.setRootX(anchorX + dir * (reelSpan + (kneeRest - reelSpan) * u));
     rig.setCollapseProgress(0.12 + eased * 0.36);
     if (collapse.lastPoseBeat !== 'kneel') {
       collapse.lastPoseBeat = 'kneel';
@@ -425,7 +433,7 @@ export function stepTragicCollapse(
     }
     if (!collapse.kneelDustFired && u >= 0.85) {
       collapse.kneelDustFired = true;
-      onGroundDust(homeX + 4, 6, '#9b93a8');
+      onGroundDust(anchorX + dir * kneeRest, 6, '#9b93a8');
     }
     return;
   }
@@ -434,7 +442,7 @@ export function stepTragicCollapse(
     collapse.beat = 'kneel_hang';
     const hangU = (t - kneeEnd) / DEATH_SLUMP_HANG_MS;
     const tremor = Math.sin(hangU * Math.PI * 6) * 0.55;
-    rig.setRootX(homeX + 4.5 + tremor);
+    rig.setRootX(anchorX + dir * kneeRest + tremor);
     rig.setCollapseProgress(0.48 + hangU * 0.04);
     return;
   }
@@ -442,7 +450,7 @@ export function stepTragicCollapse(
   collapse.beat = 'flat';
   const fallU = Math.min(1, (t - hangEnd) / DEATH_FLAT_FALL_MS);
   const easedFall = fallU * fallU;
-  rig.setRootX(homeX + 4.5 + easedFall * 2.0);
+  rig.setRootX(anchorX + dir * (kneeRest + easedFall * 2.0));
   rig.setCollapseProgress(0.52 + easedFall * 0.48);
   if (collapse.lastPoseBeat !== 'flat') {
     collapse.lastPoseBeat = 'flat';
@@ -451,7 +459,7 @@ export function stepTragicCollapse(
   }
   if (!collapse.flatDustFired && fallU >= 0.92) {
     collapse.flatDustFired = true;
-    onGroundDust(homeX + 6, 14, '#c6d4e1');
+    onGroundDust(anchorX + dir * (kneeRest + 2.0), 14, '#c6d4e1');
     onCameraShake(3, 120);
   }
 }
@@ -520,9 +528,11 @@ export function beginTragicCollapse(
   defenderWeapon: WeaponId | null,
   currentDropped: DroppedWeaponState | null,
   startGroundedFlat = false,
+  collapseDir: 1 | -1 = 1,
 ): DroppedWeaponState | null {
   if (collapse.active) return currentDropped;
   collapse.active = true;
+  collapse.collapseDir = collapseDir;
   if (startGroundedFlat) {
     collapse.groundedFlatLocked = true;
     collapse.lockedRootX = rig.getRootX();
@@ -541,7 +551,7 @@ export function beginTragicCollapse(
     collapse.lockedRootX = rig.getRootX();
     collapse.elapsedMs = 0;
     collapse.beat = 'reel';
-    rig.setCollapseOrientation('supine');
+    rig.setCollapseOrientation(collapseDir < 0 ? 'prone' : 'supine');
   }
   if (defenderWeapon && !currentDropped) {
     const hand = rig.getSockets().hand_main;

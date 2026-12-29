@@ -9,10 +9,10 @@ import type { WeaponPerspectiveState } from '../weapon_states.ts';
 export const TOME_IDLE_ANGLE_RAD = -0.28;
 export const TOME_IDLE_ELBOW_FLEX_RAD = 0.68;
 export const TOME_NORMAL_CAST_ANGLE_RAD = -0.04;
-export const TOME_CRIT_MANDALA_START_MS = 680;
-export const TOME_CRIT_MANDALA_END_MS = 1070;
-export const TOME_CRIT_GUARD_BREAK_START_MS = 930;
-export const TOME_CRIT_GUARD_BREAK_DURATION_MS = 165;
+export const TOME_CRIT_MANDALA_START_MS = 1370;
+export const TOME_CRIT_MANDALA_END_MS = 2225;
+export const TOME_CRIT_GUARD_BREAK_START_MS = 1910;
+export const TOME_CRIT_GUARD_BREAK_DURATION_MS = 330;
 export const TOME_VICTORY_DURATION_MS = 2000;
 export const TOME_BACKLASH_DURATION_MS = 780;
 
@@ -163,7 +163,7 @@ export const TOME_NORMAL_CLIP: WeaponAnimClip = {
 export const TOME_CRIT_CLIP: WeaponAnimClip = {
   id: 'tome_crit',
   verdictKey: 'crit',
-  durationMs: 2540,
+  durationMs: 4790,
   weaponCues: [{ tMs: 0, mainSlot: 'tome', swapSpeed: 'standard', swapFx: 'none' }],
   defenderCues: [
     {
@@ -178,23 +178,24 @@ export const TOME_CRIT_CLIP: WeaponAnimClip = {
   anchorTrack: {
     keyframes: [
       { tMs: 0, laneT: 0 },
-      { tMs: 2540, laneT: 0 },
+      { tMs: 4790, laneT: 0 },
     ],
   },
   keyframes: [
     tomeIdleAnchorKf(0, 'anticipation'),
-    tomeKf({ tMs: 220, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 2.1, torsoLeanRad: -0.05, headNodRad: -0.02, weaponAngleRad: -0.42, elbowFlexRad: 0.94, wristOffsetRad: -0.08, offHandLocalX: 14.2, offHandLocalY: -17.0, trailActive: false, clothSwayBias: 1.0 }),
-    tomeKf({ tMs: 320, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.8, pelvisDropPx: 2.0, torsoLeanRad: 0.14, headNodRad: 0.02, weaponAngleRad: -0.18, elbowFlexRad: 0.5, wristOffsetRad: 0.06, offHandLocalX: 15.0, offHandLocalY: -17.2, trailActive: true, clothSwayBias: -1.4 }),
-    tomeKf({ tMs: 420, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.4, pelvisDropPx: 2.2, torsoLeanRad: -0.02, headNodRad: 0.01, weaponAngleRad: -0.34, elbowFlexRad: 0.88, wristOffsetRad: -0.06, offHandLocalX: 14.2, offHandLocalY: -16.8, trailActive: false, clothSwayBias: 0.8 }),
-    tomeKf({ tMs: 500, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.9, pelvisDropPx: 2.0, torsoLeanRad: 0.16, headNodRad: 0.04, weaponAngleRad: 0.08, elbowFlexRad: 0.46, wristOffsetRad: 0.09, offHandLocalX: 15.2, offHandLocalY: -16.4, trailActive: true, clothSwayBias: -1.5 }),
-    tomeKf({ tMs: TOME_CRIT_MANDALA_START_MS, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.8, pelvisDropPx: 2.5, torsoLeanRad: -0.07, headNodRad: -0.08, weaponAngleRad: -0.66, elbowFlexRad: 0.78, wristOffsetRad: -0.06, offHandLocalX: 14.6, offHandLocalY: -17.4, trailActive: false, clothSwayBias: 1.5 }),
-    tomeKf({ tMs: 880, phase: 'anticipation', easing: 'linear', rootOffsetX: -1.0, pelvisDropPx: 2.65, torsoLeanRad: -0.09, headNodRad: -0.1, weaponAngleRad: -0.74, elbowFlexRad: 0.72, wristOffsetRad: -0.06, offHandLocalX: 14.8, offHandLocalY: -17.6, trailActive: false, clothSwayBias: 2.0 }),
+    tomeKf({ tMs: 380, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 2.1, torsoLeanRad: -0.05, headNodRad: -0.02, weaponAngleRad: -0.44, elbowFlexRad: 0.96, wristOffsetRad: -0.08, offHandLocalX: 14.2, offHandLocalY: -17.0, trailActive: false, clothSwayBias: 1.0 }),
+    tomeKf({ tMs: 560, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.8, pelvisDropPx: 2.0, torsoLeanRad: 0.14, headNodRad: 0.02, weaponAngleRad: -0.18, elbowFlexRad: 0.5, wristOffsetRad: 0.06, offHandLocalX: 15.0, offHandLocalY: -17.2, trailActive: true, clothSwayBias: -1.4 }),
+    tomeKf({ tMs: 820, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.45, pelvisDropPx: 2.2, torsoLeanRad: -0.03, headNodRad: 0.01, weaponAngleRad: -0.36, elbowFlexRad: 0.9, wristOffsetRad: -0.06, offHandLocalX: 14.2, offHandLocalY: -16.8, trailActive: false, clothSwayBias: 0.85 }),
+    tomeKf({ tMs: 1010, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 0.9, pelvisDropPx: 2.0, torsoLeanRad: 0.16, headNodRad: 0.04, weaponAngleRad: 0.08, elbowFlexRad: 0.46, wristOffsetRad: 0.09, offHandLocalX: 15.2, offHandLocalY: -16.4, trailActive: true, clothSwayBias: -1.5 }),
+    tomeKf({ tMs: TOME_CRIT_MANDALA_START_MS, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.65, pelvisDropPx: 2.4, torsoLeanRad: -0.05, headNodRad: -0.06, weaponAngleRad: -0.58, elbowFlexRad: 0.82, wristOffsetRad: -0.06, offHandLocalX: 14.6, offHandLocalY: -17.2, trailActive: false, clothSwayBias: 1.35 }),
+    tomeKf({ tMs: 1660, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.9, pelvisDropPx: 2.58, torsoLeanRad: -0.08, headNodRad: -0.09, weaponAngleRad: -0.69, elbowFlexRad: 0.76, wristOffsetRad: -0.06, offHandLocalX: 14.8, offHandLocalY: -17.5, trailActive: false, clothSwayBias: 1.85 }),
+    tomeKf({ tMs: 1960, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.1, pelvisDropPx: 2.72, torsoLeanRad: -0.1, headNodRad: -0.11, weaponAngleRad: -0.78, elbowFlexRad: 0.68, wristOffsetRad: -0.06, offHandLocalX: 15.0, offHandLocalY: -17.8, trailActive: false, clothSwayBias: 2.25 }),
     tomeKf({ tMs: TOME_CRIT_MANDALA_END_MS, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 0.4, pelvisDropPx: 2.55, torsoLeanRad: 0.1, headNodRad: -0.04, weaponAngleRad: -0.36, elbowFlexRad: 0.56, wristOffsetRad: 0.02, offHandLocalX: 15.2, offHandLocalY: -17.0, trailActive: true, clothSwayBias: -1.4 }),
-    tomeKf({ tMs: 1110, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: -0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.08, weaponAngleRad: 0.24, elbowFlexRad: 0.46, wristOffsetRad: 0.12, offHandLocalX: 15.0, offHandLocalY: -16.4, trailActive: true, clothSwayBias: 2.5 }),
-    tomeKf({ tMs: 1340, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 2.55, torsoLeanRad: -0.05, headNodRad: -0.02, weaponAngleRad: 0.08, elbowFlexRad: 0.58, wristOffsetRad: 0.05, offHandLocalX: 14.4, offHandLocalY: -16.6, trailActive: false, clothSwayBias: 1.8 }),
-    tomeKf({ tMs: 1740, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 2.05, torsoLeanRad: 0.04, headNodRad: 0.02, weaponAngleRad: -0.14, elbowFlexRad: 0.64, wristOffsetRad: -0.02, offHandLocalX: 14.2, offHandLocalY: -16.4, trailActive: false, clothSwayBias: 0.7 }),
-    tomeKf({ tMs: 2140, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.9, torsoLeanRad: 0.06, headNodRad: 0.03, weaponAngleRad: -0.22, elbowFlexRad: 0.66, wristOffsetRad: -0.04, offHandLocalX: 14.1, offHandLocalY: -16.3, trailActive: false, allowFullExtension: false, clothSwayBias: 0.25 }),
-    tomeIdleAnchorKf(2540, 'land', 'easeOutQuad'),
+    tomeKf({ tMs: 2265, phase: 'contact', easing: 'easeOutExpo', rootOffsetX: -0.5, pelvisDropPx: 2.9, torsoLeanRad: 0.2, headNodRad: 0.08, weaponAngleRad: 0.24, elbowFlexRad: 0.46, wristOffsetRad: 0.12, offHandLocalX: 15.0, offHandLocalY: -16.4, trailActive: true, clothSwayBias: 2.5 }),
+    tomeKf({ tMs: 2760, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 2.55, torsoLeanRad: -0.05, headNodRad: -0.02, weaponAngleRad: 0.08, elbowFlexRad: 0.58, wristOffsetRad: 0.05, offHandLocalX: 14.4, offHandLocalY: -16.6, trailActive: false, clothSwayBias: 1.8 }),
+    tomeKf({ tMs: 3460, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 2.05, torsoLeanRad: 0.04, headNodRad: 0.02, weaponAngleRad: -0.14, elbowFlexRad: 0.64, wristOffsetRad: -0.02, offHandLocalX: 14.2, offHandLocalY: -16.4, trailActive: false, clothSwayBias: 0.7 }),
+    tomeKf({ tMs: 4120, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0, pelvisDropPx: 1.9, torsoLeanRad: 0.06, headNodRad: 0.03, weaponAngleRad: -0.22, elbowFlexRad: 0.66, wristOffsetRad: -0.04, offHandLocalX: 14.1, offHandLocalY: -16.3, trailActive: false, allowFullExtension: false, clothSwayBias: 0.25 }),
+    tomeIdleAnchorKf(4790, 'land', 'easeOutQuad'),
   ],
 };
 

@@ -8,10 +8,10 @@ import type { WeaponPerspectiveState } from '../weapon_states.ts';
 
 export const BOW_IDLE_ANGLE_RAD = -0.14;
 export const BOW_DRAW_ANGLE_RAD = -0.12;
-export const BOW_CRIT_DRAW_START_MS = 480;
-export const BOW_CRIT_RELEASE_MS = 830;
-export const BOW_CRIT_SIDESTEP_START_MS = 930;
-export const BOW_CRIT_SIDESTEP_DURATION_MS = 210;
+export const BOW_CRIT_DRAW_START_MS = 1110;
+export const BOW_CRIT_RELEASE_MS = 1880;
+export const BOW_CRIT_SIDESTEP_START_MS = 1840;
+export const BOW_CRIT_SIDESTEP_DURATION_MS = 320;
 export const BOW_VICTORY_DURATION_MS = 1950;
 export const BOW_BACKLASH_DURATION_MS = 820;
 
@@ -156,7 +156,7 @@ export const BOW_NORMAL_CLIP: WeaponAnimClip = {
 export const BOW_CRIT_CLIP: WeaponAnimClip = {
   id: 'bow_crit',
   verdictKey: 'crit',
-  durationMs: 2560,
+  durationMs: 4820,
   weaponCues: [{ tMs: 0, mainSlot: 'bow', swapSpeed: 'standard', swapFx: 'none' }],
   defenderCues: [
     {
@@ -171,25 +171,28 @@ export const BOW_CRIT_CLIP: WeaponAnimClip = {
   anchorTrack: {
     keyframes: [
       { tMs: 0, laneT: 0 },
-      { tMs: 2560, laneT: 0 },
+      { tMs: 4820, laneT: 0 },
     ],
   },
   keyframes: [
     bowIdleAnchorKf(0, 'anticipation'),
-    bowKf({ tMs: 90, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.25, pelvisDropPx: 2.0, torsoLeanRad: 0.04, headNodRad: 0.02, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.23, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.32 }),
-    bowKf({ tMs: 258, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.6, pelvisDropPx: 2.05, torsoLeanRad: -0.06, headNodRad: 0.0, frontShAngRad: -0.76, elbowFlexRad: 2.24, bowArmPitchRad: 0.2, bowElbowFlexRad: 0.15, trailActive: false, expressiveSwing: true, clothSwayBias: 1.0 }),
-    bowKf({ tMs: 290, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: -0.9, pelvisDropPx: 2.1, torsoLeanRad: -0.09, headNodRad: -0.01, frontShAngRad: -0.92, elbowFlexRad: 2.06, bowArmPitchRad: 0.18, bowElbowFlexRad: 0.15, trailActive: true, expressiveSwing: true, clothSwayBias: 1.4 }),
-    bowKf({ tMs: 355, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.2, pelvisDropPx: 2.05, torsoLeanRad: 0.03, headNodRad: 0.02, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.22, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.28 }),
-    bowKf({ tMs: 445, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.65, pelvisDropPx: 2.1, torsoLeanRad: -0.06, headNodRad: 0.0, frontShAngRad: -0.78, elbowFlexRad: 2.26, bowArmPitchRad: 0.19, bowElbowFlexRad: 0.14, trailActive: false, expressiveSwing: true, clothSwayBias: 1.05 }),
-    bowKf({ tMs: 476, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: -0.9, pelvisDropPx: 2.15, torsoLeanRad: -0.09, headNodRad: -0.01, frontShAngRad: -0.94, elbowFlexRad: 2.08, bowArmPitchRad: 0.17, bowElbowFlexRad: 0.14, trailActive: true, expressiveSwing: true, clothSwayBias: 1.45 }),
-    bowKf({ tMs: 550, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.25, pelvisDropPx: 2.1, torsoLeanRad: 0.03, headNodRad: 0.01, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.2, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.34 }),
-    bowKf({ tMs: 685, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.1, pelvisDropPx: 2.3, torsoLeanRad: -0.1, headNodRad: -0.03, frontShAngRad: -0.84, elbowFlexRad: 2.3, bowArmPitchRad: 0.16, bowElbowFlexRad: 0.14, trailActive: false, expressiveSwing: true, clothSwayBias: 1.65 }),
-    bowKf({ tMs: 815, phase: 'anticipation', easing: 'linear', rootOffsetX: -1.3, pelvisDropPx: 2.45, torsoLeanRad: -0.12, headNodRad: -0.04, frontShAngRad: -0.9, elbowFlexRad: 2.34, bowArmPitchRad: 0.14, bowElbowFlexRad: 0.13, trailActive: false, expressiveSwing: true, clothSwayBias: 2.2 }),
+    bowKf({ tMs: 150, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.25, pelvisDropPx: 2.0, torsoLeanRad: 0.04, headNodRad: 0.02, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.23, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.32 }),
+    bowKf({ tMs: 360, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.45, pelvisDropPx: 2.05, torsoLeanRad: -0.03, headNodRad: 0.0, frontShAngRad: -0.34, elbowFlexRad: 1.98, bowArmPitchRad: 0.21, bowElbowFlexRad: 0.32, trailActive: false, clothSwayBias: 0.72 }),
+    bowKf({ tMs: 520, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.65, pelvisDropPx: 2.1, torsoLeanRad: -0.06, headNodRad: 0.0, frontShAngRad: -0.78, elbowFlexRad: 2.26, bowArmPitchRad: 0.2, bowElbowFlexRad: 0.15, trailActive: false, expressiveSwing: true, clothSwayBias: 1.05 }),
+    bowKf({ tMs: 560, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: -0.9, pelvisDropPx: 2.1, torsoLeanRad: -0.09, headNodRad: -0.01, frontShAngRad: -0.94, elbowFlexRad: 2.06, bowArmPitchRad: 0.18, bowElbowFlexRad: 0.15, trailActive: true, expressiveSwing: true, clothSwayBias: 1.45 }),
+    bowKf({ tMs: 670, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.2, pelvisDropPx: 2.05, torsoLeanRad: 0.03, headNodRad: 0.02, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.22, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.28 }),
+    bowKf({ tMs: 825, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.48, pelvisDropPx: 2.08, torsoLeanRad: -0.03, headNodRad: 0.0, frontShAngRad: -0.36, elbowFlexRad: 1.98, bowArmPitchRad: 0.2, bowElbowFlexRad: 0.3, trailActive: false, clothSwayBias: 0.76 }),
+    bowKf({ tMs: 950, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.68, pelvisDropPx: 2.12, torsoLeanRad: -0.06, headNodRad: 0.0, frontShAngRad: -0.8, elbowFlexRad: 2.28, bowArmPitchRad: 0.19, bowElbowFlexRad: 0.14, trailActive: false, expressiveSwing: true, clothSwayBias: 1.1 }),
+    bowKf({ tMs: 995, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: -0.92, pelvisDropPx: 2.15, torsoLeanRad: -0.09, headNodRad: -0.01, frontShAngRad: -0.95, elbowFlexRad: 2.08, bowArmPitchRad: 0.17, bowElbowFlexRad: 0.14, trailActive: true, expressiveSwing: true, clothSwayBias: 1.5 }),
+    bowKf({ tMs: 1140, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -0.25, pelvisDropPx: 2.1, torsoLeanRad: 0.03, headNodRad: 0.01, frontShAngRad: 1.12, elbowFlexRad: 0.44, bowArmPitchRad: 0.2, bowElbowFlexRad: 1.66, trailActive: false, clothSwayBias: 0.34 }),
+    bowKf({ tMs: 1420, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.95, pelvisDropPx: 2.25, torsoLeanRad: -0.08, headNodRad: -0.02, frontShAngRad: -0.78, elbowFlexRad: 2.26, bowArmPitchRad: 0.17, bowElbowFlexRad: 0.15, trailActive: false, expressiveSwing: true, clothSwayBias: 1.45 }),
+    bowKf({ tMs: 1660, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.2, pelvisDropPx: 2.38, torsoLeanRad: -0.11, headNodRad: -0.03, frontShAngRad: -0.86, elbowFlexRad: 2.32, bowArmPitchRad: 0.15, bowElbowFlexRad: 0.14, trailActive: false, expressiveSwing: true, clothSwayBias: 1.95 }),
+    bowKf({ tMs: 1860, phase: 'anticipation', easing: 'linear', rootOffsetX: -1.35, pelvisDropPx: 2.5, torsoLeanRad: -0.13, headNodRad: -0.04, frontShAngRad: -0.92, elbowFlexRad: 2.35, bowArmPitchRad: 0.14, bowElbowFlexRad: 0.13, trailActive: false, expressiveSwing: true, clothSwayBias: 2.35 }),
     bowKf({ tMs: BOW_CRIT_RELEASE_MS + 18, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: -1.5, pelvisDropPx: 2.4, torsoLeanRad: -0.15, headNodRad: -0.06, frontShAngRad: -1.04, elbowFlexRad: 2.1, bowArmPitchRad: 0.12, bowElbowFlexRad: 0.13, trailActive: true, expressiveSwing: true, clothSwayBias: 2.8 }),
-    bowKf({ tMs: 1140, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: -1.0, pelvisDropPx: 2.2, torsoLeanRad: -0.1, headNodRad: -0.03, frontShAngRad: -0.86, elbowFlexRad: 1.94, bowArmPitchRad: 0.18, bowElbowFlexRad: 0.16, trailActive: false, clothSwayBias: 2.0 }),
-    bowKf({ tMs: 1580, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: -0.4, pelvisDropPx: 2.05, torsoLeanRad: -0.02, headNodRad: 0.0, frontShAngRad: -0.34, elbowFlexRad: 1.66, bowArmPitchRad: 0.26, bowElbowFlexRad: 0.22, trailActive: false, clothSwayBias: 0.9 }),
-    bowKf({ tMs: 2080, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 1.95, torsoLeanRad: 0.03, headNodRad: 0.01, frontShAngRad: 0.04, elbowFlexRad: 1.44, bowArmPitchRad: 0.32, bowElbowFlexRad: 0.26, trailActive: false, clothSwayBias: 0.3 }),
-    bowIdleAnchorKf(2560, 'land', 'easeOutQuad'),
+    bowKf({ tMs: 2320, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: -1.0, pelvisDropPx: 2.2, torsoLeanRad: -0.1, headNodRad: -0.03, frontShAngRad: -0.86, elbowFlexRad: 1.94, bowArmPitchRad: 0.18, bowElbowFlexRad: 0.16, trailActive: false, clothSwayBias: 2.0 }),
+    bowKf({ tMs: 3140, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: -0.4, pelvisDropPx: 2.05, torsoLeanRad: -0.02, headNodRad: 0.0, frontShAngRad: -0.34, elbowFlexRad: 1.66, bowArmPitchRad: 0.26, bowElbowFlexRad: 0.22, trailActive: false, clothSwayBias: 0.9 }),
+    bowKf({ tMs: 4020, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.1, pelvisDropPx: 1.95, torsoLeanRad: 0.03, headNodRad: 0.01, frontShAngRad: 0.04, elbowFlexRad: 1.44, bowArmPitchRad: 0.32, bowElbowFlexRad: 0.26, trailActive: false, clothSwayBias: 0.3 }),
+    bowIdleAnchorKf(4820, 'land', 'easeOutQuad'),
   ],
 };
 

@@ -155,6 +155,31 @@ function buildCuePose(
     };
   }
 
+  if (cue.kind === 'panic_backpedal') {
+    const u = sample.normalizedT;
+    const whipEnv = u < 0.38 ? Math.sin((u / 0.38) * Math.PI * 0.5) : 1 - (u - 0.38) * 0.32;
+    const stepWave = Math.sin(u * Math.PI * 2.5);
+    const isHeavy = sample.archetypeAdapter === 'colossal_single_knee_brace' || sample.archetypeAdapter === 'clockwork_shield_plate';
+    if (sample.archetypeAdapter === 'hover_ward_pane') { frontSh = 0.52; frontEl = 1.04; backSh = 0.92; backEl = 0.96; }
+    else if (isHeavy) { frontSh = 0.34; frontEl = 1.12; backSh = 0.78; backEl = 1.08; }
+    else { frontSh = 0.48; frontEl = 1.26; backSh = 0.96; backEl = 1.24; }
+    return {
+      ...basePose,
+      rootOffsetX: localX,
+      pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx * 1.4,
+      hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY * 0.5 : 0,
+      torsoLeanRad: basePose.torsoLeanRad + (isHeavy ? 0.14 : 0.24) * whipEnv,
+      headNodRad: -0.34 * whipEnv,
+      frontShoulderRad: frontSh + stepWave * 0.16,
+      frontElbowFlexRad: frontEl,
+      backShoulderRad: backSh - stepWave * 0.16,
+      backElbowFlexRad: backEl,
+      frontFootOffsetX: basePose.frontFootOffsetX + (isHeavy ? 1.8 : 3.2) * Math.max(0, stepWave),
+      backFootOffsetX: basePose.backFootOffsetX - (isHeavy ? 2.0 : 3.8) * Math.max(0, -stepWave),
+      clothSwayBias: 2.0 * whipEnv,
+    };
+  }
+
   if (cue.kind === 'failed_sidestep') {
     const uIn = Math.min(1, sample.normalizedT / 0.35);
     const ease = uIn * uIn * (3 - 2 * uIn);
@@ -276,6 +301,7 @@ export function stepActiveDefenderCues(
   idleIdx: number,
   pools: RenderPools,
   rng: SeededRng,
+  attackerFacing: 1 | -1 = 1,
 ): boolean {
   if (!cues || cues.length === 0) {
     tracker.active = false;
@@ -294,7 +320,12 @@ export function stepActiveDefenderCues(
       matchCue = c;
       break;
     }
-    if (c && c.kind === 'failed_sidestep' && actionElapsedMs >= c.tMs + c.durationMs && actionElapsedMs < c.tMs + c.durationMs + 40) {
+    if (
+      c &&
+      (c.kind === 'failed_sidestep' || c.kind === 'panic_backpedal') &&
+      actionElapsedMs >= c.tMs + c.durationMs &&
+      actionElapsedMs < c.tMs + c.durationMs + 40
+    ) {
       matchIndex = i;
       matchCue = c;
       sampleElapsedMs = c.tMs + c.durationMs;
@@ -323,7 +354,9 @@ export function stepActiveDefenderCues(
   const arch = defenderRig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[arch];
   const facing = defenderRig.getFacing();
-  const sample = sampleDefenderCue(matchCue, sampleElapsedMs, arch, facing, undefined, tracker.sampleScratch);
+  const isCrossupRetreat = attackerFacing === -1 && (matchCue.kind === 'panic_backpedal' || matchCue.kind === 'failed_sidestep');
+  const sampleFacing: 1 | -1 = isCrossupRetreat ? 1 : facing;
+  const sample = sampleDefenderCue(matchCue, sampleElapsedMs, arch, sampleFacing, undefined, tracker.sampleScratch);
   const basePose = defenderWeapon && isMeleeWeaponId(defenderWeapon)
     ? evaluateMeleeStancePose(arch, defenderWeapon, idleIdx)
     : evaluateIdleFramePose(arch, idleIdx);
@@ -392,7 +425,7 @@ export function stepActiveDefenderCues(
       }
     } else if (!tracker.dustFired) {
       tracker.dustFired = true;
-      spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+      spawnGroundDustFx(pools, rng, defenderRig.getRootX() || defenderHomeX, FLOOR_Y, 4, '#9b93a8');
     }
   }
 
@@ -454,6 +487,7 @@ export interface DefenderLifecycleInput {
   readonly dodgeGhosts: DodgeGhostState[];
   readonly onCameraShake: (ampPx: number, durationMs: number) => void;
   readonly onStartCollapse: (groundedFlat?: boolean) => void;
+  readonly attackerFacing?: 1 | -1 | undefined;
 }
 
 export function triggerDefenderFinisherPostEffect(
@@ -518,6 +552,7 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
       input.idleIdx,
       input.pools,
       input.rng,
+      input.attackerFacing ?? 1,
     );
     if (cueActive && !input.launch.active) clearFlinchTracker(input.flinch);
   } else {

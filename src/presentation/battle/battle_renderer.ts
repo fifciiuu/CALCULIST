@@ -501,7 +501,10 @@ export function renderBattleScene(
   const drewCustomFlourish =
     snapshot.victoryFlourishRunning &&
     renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
-  if (!drewCustomFlourish && snapshot.activeGlint && !snapshot.activeDefenderCue?.active) {
+  const suppressGlintForClash =
+    snapshot.activeDefenderCue?.active === true &&
+    (snapshot.activeDefenderCue.kind === 'x_guard_clash' || snapshot.activeDefenderCue.kind === 'desperate_guard_break');
+  if (!drewCustomFlourish && snapshot.activeGlint && !suppressGlintForClash) {
     if (isHeresyActive(snapshot.heresyTier)) {
       renderHeresyFinisherGlint(compositor, snapshot.activeGlint.x, snapshot.activeGlint.y, snapshot.activeGlint.progress, snapshot.heresyTier, worldX, worldY, snapshot.simTimeMs ?? snapshot.actionElapsedMs);
     } else {

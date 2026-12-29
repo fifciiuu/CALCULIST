@@ -429,7 +429,7 @@ export function renderBowArrow(
   }
   paintArrowCore(compositor, tipPxX, tipPxY, arrow.angleRad, len, arrow.isHeavyCrit, arrow.isCritOverdrive, 1.0, profile, null, heresyTier);
   if (hOn) {
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: arrow.x, originY: arrow.y, targetX: arrow.x - Math.cos(arrow.angleRad) * 14, targetY: arrow.y - Math.sin(arrow.angleRad) * 14, tier: heresyTier, seed: 0xb00a, simTimeMs: arrow.progress * 260, forkCount: 2, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: arrow.x, originY: arrow.y, targetX: arrow.x - Math.cos(arrow.angleRad) * 14, targetY: arrow.y - Math.sin(arrow.angleRad) * 14, tier: heresyTier, seed: 0xb00a, simTimeMs: arrow.progress * 260, lifeProgress: 0.06 + arrow.progress * 0.72, forkCount: 2, offsetX: ox, offsetY: oy });
   }
 }
 

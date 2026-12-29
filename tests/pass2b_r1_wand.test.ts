@@ -110,12 +110,13 @@ describe('Pass 2B-R1 — Wand Registration, Pacing & Law 1 Caster Silhouette', (
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.7, 6);
     const sum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(sum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(140);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(400);
+    expect(crit.hits[2]!.t - crit.hits[1]!.t).toBe(920);
     expect(crit.hits[2]!.freezeMs).toBe(220);
-    expect(WAND_CRIT_VORTEX_END_MS - WAND_CRIT_VORTEX_START_MS).toBe(390);
+    expect(WAND_CRIT_VORTEX_END_MS - WAND_CRIT_VORTEX_START_MS).toBe(720);
     const critReal = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critReal).toBeGreaterThanOrEqual(2420);
-    expect(critReal).toBeLessThanOrEqual(2580);
+    expect(critReal).toBeGreaterThanOrEqual(4375);
+    expect(critReal).toBeLessThanOrEqual(4550);
   });
 
   it('enforces Law 1 Wand grip rail (0 handle forward of hand_main, muzzle at tip), <= 0.65 rad wrist lock, 0 AnatomyProfile violations, wrist-brace, tipY <= FLOOR_Y - 2, and Backlash rootOffsetX === 0', () => {
@@ -159,7 +160,7 @@ describe('Pass 2B-R1 — Wand Registration, Pacing & Law 1 Caster Silhouette', (
     const idleOff = rig.getSockets().hand_off;
     const idleDist = Math.hypot(idleOff.x - idleMain.x, idleOff.y - idleMain.y);
 
-    const vortexSample = sampleAnimClip(WAND_CRIT_CLIP, 780);
+    const vortexSample = sampleAnimClip(WAND_CRIT_CLIP, Math.floor((WAND_CRIT_VORTEX_START_MS + WAND_CRIT_VORTEX_END_MS) * 0.5));
     applySampledClipToRig(rig, 'wand', vortexSample, 0, 0);
     const vortexMain = rig.getSockets().hand_main;
     const vortexOff = rig.getSockets().hand_off;
@@ -252,7 +253,7 @@ describe('Pass 2B-R1 — Standing Cast, Newton Recoil, Impact-Gate Parity & Upwa
     let sawVortex = false;
     let sawBeam = false;
     let sawTargetRings = false;
-    stepChoreo(clock, choreo, 3200, 10, nowRef, (snap) => {
+    stepChoreo(clock, choreo, 4800, 10, nowRef, (snap) => {
       expect(snap.attacker.x).toBeGreaterThanOrEqual(PORTRAIT_RUNWAY_BOUNDS.minX);
       expect(snap.attacker.x).toBeLessThanOrEqual(PORTRAIT_RUNWAY_BOUNDS.maxX);
       expect(snap.attacker.x).toBeLessThanOrEqual(PORTRAIT_HERO_X + 0.01);
@@ -291,7 +292,7 @@ describe('Pass 2B-R1 — Standing Cast, Newton Recoil, Impact-Gate Parity & Upwa
       let minAimRad = Infinity;
       let maxLift = 0;
       let peakBeamDy = Infinity;
-      stepChoreo(clock, choreo, 2600, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 4800, 10, { now: 1000 }, (snap) => {
         if (snap.ranged && snap.ranged.aimAngleRad < minAimRad) minAimRad = snap.ranged.aimAngleRad;
         if (snap.attacker.airborneLiftPx > maxLift) maxLift = snap.attacker.airborneLiftPx;
         if (snap.ranged?.beamBolt && snap.ranged.beamBolt.progress <= 0.35) {
@@ -403,7 +404,7 @@ describe('Pass 2B-R1 — Grounded Magic Failures, Crit failed_sidestep & Dome-No
       let sawSilverDome = false;
       const nowRef = { now: 1000 };
 
-      stepChoreo(clock, choreo, 2900, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 4800, 10, nowRef, (snap) => {
         if (snap.activeDefenderCue?.kind === 'failed_sidestep') {
           sawSidestep = true;
           if (snap.activeDefenderCue.emitsSilverGhosts) sawSilverGhost = true;
@@ -430,7 +431,7 @@ describe('Pass 2B-R1 — Grounded Magic Failures, Crit failed_sidestep & Dome-No
       });
       choreo.playMeleeAction({ weaponId: 'wand', verdict: 'Crit' });
       let peakSkid = 0;
-      stepChoreo(clock, choreo, 2900, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 4800, 10, { now: 1000 }, (snap) => {
         if (snap.defenderSkidDistancePx > peakSkid) peakSkid = snap.defenderSkidDistancePx;
       });
       expect(peakSkid).toBeGreaterThanOrEqual(minPx);

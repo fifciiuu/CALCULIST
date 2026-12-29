@@ -156,7 +156,7 @@ export function renderGauntletKnuckleCone(
     renderHeresyArcCrackle(compositor, {
       mode: 'local', originX: input.originX, originY: input.originY,
       targetX: input.originX + dx * 15, targetY: input.originY + dy * 15,
-      tier: heresyTier, seed: 0xfa57 + snapPx(input.originX), simTimeMs: p * 120,
+      tier: heresyTier, seed: 0xfa57 + snapPx(input.originX), simTimeMs: p * 120, lifeProgress: 0.08 + p * 0.92,
       alpha: fade, offsetX: input.offsetX, offsetY: input.offsetY,
     });
     return;
@@ -257,7 +257,7 @@ export function renderGauntletUppercutArc(
     renderHeresyArcCrackle(compositor, {
       mode: 'local', originX: input.originX, originY: input.originY,
       targetX: input.originX, targetY: input.originY - 22,
-      tier: heresyTier, seed: 0x099e + snapPx(input.originX), simTimeMs: p * 160,
+      tier: heresyTier, seed: 0x099e + snapPx(input.originX), simTimeMs: p * 160, lifeProgress: 0.08 + p * 0.92,
       alpha: fade, offsetX: input.offsetX, offsetY: input.offsetY,
     });
     return;

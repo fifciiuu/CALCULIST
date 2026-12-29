@@ -68,7 +68,13 @@ export function resolveSlashStyle(weaponId: WeaponId, verdict: MeleeVerdict, hit
   return verdict === 'Crit' && hitIndex >= 3 ? 'gauntlet_uppercut' : 'gauntlet_jab';
 }
 
-export function computeHitHeightOffsetY(weaponId: WeaponId, verdict: MeleeVerdict, hitIndex: number): number {
+export function computeHitHeightOffsetY(
+  weaponId: WeaponId,
+  verdict: MeleeVerdict,
+  hitIndex: number,
+  styleOverride?: SlashArcStyle,
+): number {
+  if (styleOverride === 'sword_vertical_cleave') return -6;
   if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
   if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
@@ -312,6 +318,7 @@ export function emitHitFeedbackFx(
   defenderHomeX: number,
   dmgWeight = 1,
   heresyTier: HeresyVisualTier = 'none',
+  strikeDir: 1 | -1 = 1,
 ): void {
   const defSockets = defenderRig.getSockets();
   const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
@@ -328,16 +335,16 @@ export function emitHitFeedbackFx(
     targetArchetype: defenderRig.getArchetypeId(),
     dmgWeight,
     isFinalHit,
-    originX: defSockets.hurtbox.centerX - 3,
+    originX: defSockets.hurtbox.centerX - 3 * strikeDir,
     originY: defSockets.hurtbox.centerY + offsetY * 0.4,
-    dirX: 1,
+    dirX: strikeDir,
     dirY: risingBias ? -0.62 : -0.24,
     floorY: FLOOR_Y,
   });
   spawnImpactSparksFx(
     pools,
     rng,
-    defSockets.hurtbox.centerX - 4,
+    defSockets.hurtbox.centerX - 4 * strikeDir,
     defSockets.hurtbox.centerY + offsetY * 0.4,
     verdict === 'Crit' && isFinalHit ? 18 : verdict === 'Graze' ? 6 : 11,
     sparkColor,
@@ -345,6 +352,9 @@ export function emitHitFeedbackFx(
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );
+  if (weaponId === 'sword' && verdict === 'Crit' && isFinalHit && isHeresyActive(heresyTier)) {
+    spawnGroundDustFx(pools, rng, defenderRig.getRootX(), FLOOR_Y, 12, '#c6d4e1');
+  }
   if ((weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets') && verdict === 'Graze') {
     for (let s = 0; s < 4; s += 1) {
       pools.spawnCombatFx({

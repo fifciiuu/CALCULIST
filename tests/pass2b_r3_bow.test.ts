@@ -114,16 +114,16 @@ describe('Pass 2B-R3 — Bow Registration, Pacing, Coupled Flex & Anatomy', () =
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.64, 6);
     const sum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(sum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(180);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(430);
 
     const gap23 = crit.hits[2]!.t - crit.hits[1]!.t;
-    expect(gap23).toBeGreaterThanOrEqual(360);
-    expect(gap23).toBeLessThanOrEqual(440);
+    expect(gap23).toBeGreaterThanOrEqual(920);
+    expect(gap23).toBeLessThanOrEqual(1020);
     expect(crit.hits[2]!.freezeMs).toBe(220);
 
     const critReal = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critReal).toBeGreaterThanOrEqual(2820);
-    expect(critReal).toBeLessThanOrEqual(2980);
+    expect(critReal).toBeGreaterThanOrEqual(5075);
+    expect(critReal).toBeLessThanOrEqual(5260);
   });
 
   it('enforces <= 0.42 rad wrist cap, 0 AnatomyProfile violations across all 7 Bow clips, tipY <= FLOOR_Y - 2, quadratic limb flex, V-string anchor, ~90ms arrow summon, 0.68x holster, and Backlash rootOffsetX === 0', () => {
@@ -285,7 +285,7 @@ describe('Pass 2B-R3 — Standing Ballistic Flight, Impact Gate Parity, Upward B
       let maxLift = 0;
       let arrowEndY = ARENA_FLOOR_Y;
       const nowRef = { now: 1000 };
-      stepChoreo(clock, choreo, 1500, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 2800, 10, nowRef, (snap) => {
         const aim = snap.ranged?.bow?.weapon?.aimAngleRad ?? 0;
         if (aim < minAim) minAim = aim;
         if (snap.attacker.frame.airborneLiftPx > maxLift) maxLift = snap.attacker.frame.airborneLiftPx;
@@ -393,7 +393,7 @@ describe('Pass 2B-R3 — 100% Physical Failures, Crit Pin Twang, 5-Skeleton fail
       choreo.playMeleeAction({ weaponId: 'bow', verdict: 'Crit' });
       let sawFailedSidestep = false;
       const nowRef = { now: 1000 };
-      stepChoreo(clock, choreo, 1500, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 2800, 10, nowRef, (snap) => {
         if (snap.activeDefenderCue?.kind === 'failed_sidestep') {
           sawFailedSidestep = true;
           expect(snap.defender.dodgeGhosts).toHaveLength(0);
@@ -418,7 +418,7 @@ describe('Pass 2B-R3 — 100% Physical Failures, Crit Pin Twang, 5-Skeleton fail
       let sawCritOutlinePixel = false;
       const nowRef = { now: 1000 };
 
-      stepChoreo(clock, choreo, 3200, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 5600, 10, nowRef, (snap) => {
         const bow = snap.ranged?.bow;
         if ((bow?.weapon?.broadheadGlintProgress ?? 0) > 0.2) sawBroadheadGlint = true;
         if (bow?.arrows.some((a) => a.isHeavyCrit)) {
@@ -457,7 +457,7 @@ describe('Pass 2B-R3 — 100% Physical Failures, Crit Pin Twang, 5-Skeleton fail
       choreo.playMeleeAction({ weaponId: 'bow', verdict: 'Crit', forceDodge: true });
       let sawPinnedOnDodge = false;
       const nowRef = { now: 1000 };
-      stepChoreo(clock, choreo, 3100, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 5600, 10, nowRef, (snap) => {
         if (snap.ranged?.bow?.pinnedArrow !== null && snap.ranged?.bow?.pinnedArrow !== undefined) {
           sawPinnedOnDodge = true;
         }

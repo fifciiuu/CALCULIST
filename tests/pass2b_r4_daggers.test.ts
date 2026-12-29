@@ -121,16 +121,16 @@ describe('Pass 2B-R4 — Throwing Daggers Registration, Pacing, Summon & Anatomy
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.64, 6);
     const sum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(sum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(130);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(390);
 
     const gap23 = crit.hits[2]!.t - crit.hits[1]!.t;
-    expect(gap23).toBeGreaterThanOrEqual(360);
-    expect(gap23).toBeLessThanOrEqual(440);
+    expect(gap23).toBeGreaterThanOrEqual(860);
+    expect(gap23).toBeLessThanOrEqual(940);
     expect(crit.hits[2]!.freezeMs).toBe(220);
 
     const critReal = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critReal).toBeGreaterThanOrEqual(2520);
-    expect(critReal).toBeLessThanOrEqual(2680);
+    expect(critReal).toBeGreaterThanOrEqual(4550);
+    expect(critReal).toBeLessThanOrEqual(4750);
   });
 
   it('enforces <= 0.65 rad wrist cap, 0 AnatomyProfile violations across all 7 clips, tipY <= FLOOR_Y - 2, ~60ms summon condensation, tucked Crit lift below safeCeilingY, 0.68x twin crossed holster, and Backlash rootOffsetX === 0', () => {
@@ -180,7 +180,7 @@ describe('Pass 2B-R4 — Throwing Daggers Registration, Pacing, Summon & Anatomy
       const safeCeilingY = lanePreset === 'portrait' ? PORTRAIT_DEFAULT_CROP_Y + 34 : 36;
       const nowRef = { now: 1000 };
 
-      stepChoreo(clock, choreo, 1100, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 1600, 10, nowRef, (snap) => {
         const dw = snap.ranged?.daggers?.weapon;
         if (dw && dw.mainSummonProgress > 0.1 && dw.mainSummonProgress < 0.92) sawSummonCondense = true;
         if (snap.attacker.frame.airborneLiftPx > maxLiftPx) maxLiftPx = snap.attacker.frame.airborneLiftPx;
@@ -297,7 +297,7 @@ describe('Pass 2B-R4 — Standing Straight-Line Ballistics, Motion Blur, Impact 
       let maxLift = 0;
       let endY = ARENA_FLOOR_Y;
       const nowRef = { now: 1000 };
-      stepChoreo(clock, choreo, 1400, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 2600, 10, nowRef, (snap) => {
         const aim = snap.ranged?.aimAngleRad ?? 0;
         if (aim < minAim) minAim = aim;
         if (snap.attacker.frame.airborneLiftPx > maxLift) maxLift = snap.attacker.frame.airborneLiftPx;
@@ -402,7 +402,7 @@ describe('Pass 2B-R4 — 100% Physical Failures, Crit Heavy Blade + failed_sides
       choreo.playMeleeAction({ weaponId: 'throwing_daggers', verdict: 'Crit' });
       let sawFailedSidestep = false;
       const nowRef = { now: 1000 };
-      stepChoreo(clock, choreo, 1400, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 2600, 10, nowRef, (snap) => {
         if (snap.activeDefenderCue?.kind === 'failed_sidestep') {
           sawFailedSidestep = true;
           expect(snap.defender.dodgeGhosts).toHaveLength(0);
@@ -426,7 +426,7 @@ describe('Pass 2B-R4 — 100% Physical Failures, Crit Heavy Blade + failed_sides
       const outlineAbgr = hexToAbgr(DAGGERS_CRIT_OUTLINE_HEX);
       const nowRef = { now: 1000 };
 
-      stepChoreo(clock, choreo, 2900, 10, nowRef, (snap) => {
+      stepChoreo(clock, choreo, 5100, 10, nowRef, (snap) => {
         const heavy = snap.ranged?.daggers?.projectiles.find((p) => p.isHeavyCrit);
         if (heavy) {
           sawHeavyBlade = true;

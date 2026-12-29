@@ -191,7 +191,7 @@ export function renderTomeSeal(
   compositor.blendPixel(cx, cy, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hotCol, flicker);
   if (hOn) {
     drawObsidianRimGlowRing(compositor, cx, cy, Math.max(4, innerR * 0.8), outerR + toSize(4.5), heresyTier, 0.48 * flicker);
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: seal.x, originY: seal.y, radiusPx: seal.diameterPx * 0.55, tier: heresyTier, seed: 0x70e5, simTimeMs: seal.spinRad * 90, forkCount: 2, alpha: flicker, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: seal.x, originY: seal.y, radiusPx: seal.diameterPx * 0.55, tier: heresyTier, seed: 0x70e5, simTimeMs: seal.spinRad * 90, lifeProgress: 0.06 + seal.progress * 0.72, forkCount: 2, alpha: flicker, offsetX: ox, offsetY: oy });
     return;
   }
   compositor.drawQuantizedGlow(cx, cy, outerR + toSize(4), glowHex, (overdrive ? 0.44 : 0.36) * flicker, 3);
@@ -327,7 +327,7 @@ export function renderTomeMandala(
     drawObsidianCrimsonDisc(compositor, cx, cy, Math.max(5, innerR * 0.92), heresyTier, fade, false);
     compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, OBSIDIAN_CRIMSON_ABGR.voidCore, fade);
     drawObsidianRimGlowRing(compositor, cx, cy, Math.max(4, innerR), outerR + toSize(6), heresyTier, (mandala.phase === 'slam' ? 0.44 : 0.52) * fade);
-    renderHeresyArcCrackle(compositor, { mode: 'radial', originX: mandala.x, originY: mandala.y, radiusPx: mandala.diameterPx * 0.56, tier: heresyTier, seed: 0x70a4, simTimeMs: mandala.spinRad * 85, alpha: fade, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'radial', originX: mandala.x, originY: mandala.y, radiusPx: mandala.diameterPx * 0.56, tier: heresyTier, seed: 0x70a4, simTimeMs: mandala.spinRad * 85, lifeProgress: mandala.phase === 'bloom' ? 0.04 + p * 0.68 : 0.52 + p * 0.48, alpha: fade, offsetX: ox, offsetY: oy });
     if (mandala.phase === 'bloom' && p >= 0.36) {
       renderHeresyFinisherGlint(compositor, mandala.x, mandala.y, clamp01((p - 0.36) / 0.64), heresyTier, ox, oy, p * 400);
     }

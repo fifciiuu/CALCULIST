@@ -281,7 +281,7 @@ describe('Pass 2B-POLISH-5 — 3. Wider Muzzle-Welded Crit Beam, Curved (==== Fl
       let maxChargeLean = -Infinity;
       let minChargeLean = Infinity;
 
-      stepChoreo(clock, choreo, 2700, 8, { now: 1000 }, (s) => {
+      stepChoreo(clock, choreo, 4700, 8, { now: 1000 }, (s) => {
         const t = s.actionElapsedMs;
         if (t >= WAND_CRIT_VORTEX_START_MS && t <= WAND_CRIT_VORTEX_END_MS) {
           const lean = s.attacker.frame.pose.torsoLeanRad;

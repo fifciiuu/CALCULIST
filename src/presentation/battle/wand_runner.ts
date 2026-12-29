@@ -26,10 +26,10 @@ export const WAND_NORMAL_RECOIL_IMPULSE_PX_S = 54;
 export const WAND_CRIT_BEAM_RECOIL_IMPULSE_PX_S = 62;
 export const WAND_CRIT_DESKTOP_BEAM_IMPULSE = 141;
 export const WAND_CRIT_PORTRAIT_BEAM_IMPULSE = 99;
-export const WAND_CRIT_VORTEX_ACTIVE_START_MS = 390;
-export const WAND_CRIT_VORTEX_ACTIVE_END_MS = 780;
-export const WAND_CRIT_BEAM_RELEASE_ACTIVE_MS = 780;
-export const WAND_CRIT_BEAM_DURATION_MS = 380;
+export const WAND_CRIT_VORTEX_ACTIVE_START_MS = 860;
+export const WAND_CRIT_VORTEX_ACTIVE_END_MS = 1580;
+export const WAND_CRIT_BEAM_RELEASE_ACTIVE_MS = 1580;
+export const WAND_CRIT_BEAM_DURATION_MS = 560;
 export const WAND_BACKLASH_SWELL_START_MS = 60;
 export const WAND_BACKLASH_DETONATE_MS = 250;
 export const WAND_BACKLASH_BLAST_DURATION_MS = 230;
@@ -195,7 +195,7 @@ function resolveWandHitLaunchWindow(
     return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'wand_bolt' };
   }
   if (verdict === 'Crit' && hitIndex < 2) {
-    const flight = hitIndex === 0 ? 160 : 140;
+    const flight = hitIndex === 0 ? 240 : 220;
     return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'wand_spark' };
   }
   return null;

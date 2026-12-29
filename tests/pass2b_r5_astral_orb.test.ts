@@ -125,17 +125,17 @@ describe('Pass 2B-R5 — Astral Orb Registration, Complete 10-Weapon Roster & Pa
     expect(crit.hits[2]!.dmgWeight).toBeCloseTo(0.6, 6);
     const weightSum = crit.hits.reduce((acc, h) => acc + h.dmgWeight, 0);
     expect(Math.abs(weightSum - 1.0)).toBeLessThanOrEqual(1e-6);
-    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(170);
+    expect(crit.hits[1]!.t - crit.hits[0]!.t).toBe(470);
 
     const gap23 = crit.hits[2]!.t - crit.hits[1]!.t;
-    expect(gap23).toBeGreaterThanOrEqual(360);
-    expect(gap23).toBeLessThanOrEqual(440);
-    expect(ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS).toBe(400);
+    expect(gap23).toBeGreaterThanOrEqual(980);
+    expect(gap23).toBeLessThanOrEqual(1080);
+    expect(ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS).toBe(960);
     expect(crit.hits[2]!.freezeMs).toBe(220);
 
     const critReal = getActionTotalDurationMs(crit) + crit.hits.reduce((s, h) => s + h.freezeMs, 0);
-    expect(critReal).toBeGreaterThanOrEqual(3000);
-    expect(critReal).toBeLessThanOrEqual(3220);
+    expect(critReal).toBeGreaterThanOrEqual(5425);
+    expect(critReal).toBeLessThanOrEqual(5600);
   });
 
   it('enforces <= 0.55 rad wrist cap, 0 AnatomyProfile violations across all 7 clips, tipY <= FLOOR_Y - 2, and backlash rootOffsetX === 0', () => {
@@ -275,7 +275,7 @@ describe('Pass 2B-R5 — 3-Shard Split Crit, Safe Ceiling, Overhead Brace & Grav
         let sawFloatingWardPane = false;
         let minOverheadVisualY = ARENA_FLOOR_Y;
 
-        stepChoreo(clock, choreo, 3400, 10, { now: 1000 }, (snap) => {
+        stepChoreo(clock, choreo, 5900, 10, { now: 1000 }, (snap) => {
           const orbScene = snap.ranged?.astralOrb;
           if (orbScene) {
             if (orbScene.critShards.length >= 3) sawThreeSplitShards = true;
@@ -337,7 +337,7 @@ describe('Pass 2B-R5 — 3-Shard Split Crit, Safe Ceiling, Overhead Brace & Grav
       choreo.playMeleeAction({ weaponId: 'astral_orb', verdict: 'Crit', damageType: 'MAGIC' });
       let peakCollapse = 0;
       let maxHeadDropPx = 0;
-      stepChoreo(clock, choreo, 3400, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 5900, 10, { now: 1000 }, (snap) => {
         peakCollapse = Math.max(peakCollapse, snap.defender.collapseProgress);
         maxHeadDropPx = Math.max(maxHeadDropPx, snap.defender.frame.sockets.head.y - idleHeadY);
       });
@@ -357,7 +357,7 @@ describe('Pass 2B-R5 — 3-Shard Split Crit, Safe Ceiling, Overhead Brace & Grav
     });
     dodgeChoreo.playMeleeAction({ weaponId: 'astral_orb', verdict: 'Crit', damageType: 'MAGIC', forceDodge: true });
     let maxDodgeCollapse = 0;
-    stepChoreo(dodgeClock, dodgeChoreo, 3400, 10, { now: 1000 }, (snap) => {
+    stepChoreo(dodgeClock, dodgeChoreo, 5900, 10, { now: 1000 }, (snap) => {
       maxDodgeCollapse = Math.max(maxDodgeCollapse, snap.defender.collapseProgress);
     });
     expect(maxDodgeCollapse).toBe(0);

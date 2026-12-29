@@ -275,6 +275,7 @@ export function renderSpearThrustFx(
       tier: heresyTier,
       seed: 0x59ea + snapPx(input.originX),
       simTimeMs: p * 140,
+      lifeProgress: 0.08 + p * 0.92,
       alpha: fade,
       offsetX: input.offsetX,
       offsetY: input.offsetY,

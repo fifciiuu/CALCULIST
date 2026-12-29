@@ -271,7 +271,7 @@ export function renderRangedProjectile(
     compositor.putPixel(tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip);
     drawObsidianHotTipGlow(compositor, tipX, tipY, 0.68, 1);
     drawObsidianRimGlowRing(compositor, sx, sy, Math.max(2, headRy - 1.5), toSize(isHeavyBolt ? 12 : 10), heresyTier, isHeavyBolt ? 0.48 : 0.54);
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: proj.x, originY: proj.y, targetX: proj.x - cosA * 12, targetY: proj.y - sinA * 12, tier: heresyTier, seed: 0x0a11, simTimeMs: proj.progress * 300, forkCount: 2, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: proj.x, originY: proj.y, targetX: proj.x - cosA * 12, targetY: proj.y - sinA * 12, tier: heresyTier, seed: 0x0a11, simTimeMs: proj.progress * 300, lifeProgress: 0.06 + proj.progress * 0.72, forkCount: 2, offsetX: ox, offsetY: oy });
   } else {
     compositor.drawQuantizedGlow(sx, sy, toSize(isHeavyBolt ? 13 : 11), glowHex, isHeavyBolt ? 0.46 : 0.54, 3);
     compositor.drawQuantizedGlow(sx - cosA * 8, sy - sinA * 8, toSize(isHeavyBolt ? 7 : 6), glowHex, 0.24, 2);
@@ -393,8 +393,8 @@ export function renderRangedBeamBolt(
   if (hOn) {
     drawObsidianRimGlowSegment(compositor, x0, y0, x1, y1, coreHalfPx + 1, outerHalfPx + toSize(4), heresyTier, 0.52 * alpha * Math.max(0.3, widthFactor));
     const rimOff = (outerHalfPx + 2.5) / RENDER_SCALE;
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX + nx * rimOff, originY: beam.startY + ny * rimOff, targetX: geom.tipLogicalX + nx * rimOff, targetY: geom.tipLogicalY + ny * rimOff, tier: heresyTier, seed: 0xbea3, simTimeMs: beam.progress * 320, forkCount: 1, alpha, offsetX: ox, offsetY: oy });
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX - nx * rimOff, originY: beam.startY - ny * rimOff, targetX: geom.tipLogicalX - nx * rimOff, targetY: geom.tipLogicalY - ny * rimOff, tier: heresyTier, seed: 0xbea9, simTimeMs: beam.progress * 320, forkCount: heresyTier === 'arch_heresy' ? 2 : 1, alpha, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX + nx * rimOff, originY: beam.startY + ny * rimOff, targetX: geom.tipLogicalX + nx * rimOff, targetY: geom.tipLogicalY + ny * rimOff, tier: heresyTier, seed: 0xbea3, simTimeMs: beam.progress * 320, lifeProgress: 0.1 + beam.progress * 0.9, forkCount: 1, alpha, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX - nx * rimOff, originY: beam.startY - ny * rimOff, targetX: geom.tipLogicalX - nx * rimOff, targetY: geom.tipLogicalY - ny * rimOff, tier: heresyTier, seed: 0xbea9, simTimeMs: beam.progress * 320, lifeProgress: 0.1 + beam.progress * 0.9, forkCount: heresyTier === 'arch_heresy' ? 2 : 1, alpha, offsetX: ox, offsetY: oy });
   }
   for (let i = 0; i <= 7; i += 1) {
     const gx = x0 + (dx * i) / 7;

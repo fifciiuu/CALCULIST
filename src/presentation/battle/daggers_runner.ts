@@ -30,8 +30,8 @@ import { computeBacklashFloaterY, spawnAirPullParticle, spawnGroundDustFx } from
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
 export const DAGGERS_NORMAL_FLIGHT_MS = 220;
-export const DAGGERS_CRIT_FAN_FLIGHT_MS = 160;
-export const DAGGERS_CRIT_HEAVY_FLIGHT_MS = 190;
+export const DAGGERS_CRIT_FAN_FLIGHT_MS = 210;
+export const DAGGERS_CRIT_HEAVY_FLIGHT_MS = 240;
 export const DAGGERS_GRAZE_FLIGHT_MS = 190;
 export const DAGGERS_WHIFF_FLIGHT_MS = 230;
 export const DAGGERS_WHIFF_GROUND_FADE_MS = 220;
@@ -40,8 +40,8 @@ export const DAGGERS_NORMAL_RECOIL_IMPULSE_PX_S = 36;
 export const DAGGERS_CRIT_HEAVY_RECOIL_IMPULSE_PX_S = 44;
 export const DAGGERS_CRIT_DESKTOP_SKID_IMPULSE = 128;
 export const DAGGERS_CRIT_PORTRAIT_SKID_IMPULSE = 90;
-export const DAGGERS_CRIT_GLINT_START_ACTIVE_MS = 390;
-export const DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS = 540;
+export const DAGGERS_CRIT_GLINT_START_ACTIVE_MS = 960;
+export const DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS = 1370;
 
 interface ActiveDaggerProjectile {
   readonly hitIndex: number; readonly kind: DaggerProjectileKind;
@@ -235,28 +235,28 @@ function evaluateDaggersHandVisual(
     };
   }
 
-  const offReleased = activeElapsed >= 40 && activeElapsed < 580;
-  const offSummon = activeElapsed < 40
+  const offReleased = activeElapsed >= 110 && activeElapsed < 1100;
+  const offSummon = activeElapsed < 110
     ? 1
-    : activeElapsed >= 580 ? clamp01((activeElapsed - 580) / DAGGERS_SUMMON_CONDENSE_MS) : 0;
+    : activeElapsed >= 1100 ? clamp01((activeElapsed - 1100) / DAGGERS_SUMMON_CONDENSE_MS) : 0;
 
   let mainVisible = true; let mainSummon = 1; let mainIsHeavyCrit = false; let heavyGlintProgress = 0;
-  if (activeElapsed < 170) {
+  if (activeElapsed < 500) {
     mainSummon = 1; mainVisible = true;
-  } else if (activeElapsed < 345) {
+  } else if (activeElapsed < 790) {
     mainVisible = false; mainSummon = 0;
   } else if (activeElapsed < DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
-    mainIsHeavyCrit = true; mainSummon = clamp01((activeElapsed - 345) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
+    mainIsHeavyCrit = true; mainSummon = clamp01((activeElapsed - 790) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
     if (activeElapsed >= DAGGERS_CRIT_GLINT_START_ACTIVE_MS) {
       heavyGlintProgress = clamp01((activeElapsed - DAGGERS_CRIT_GLINT_START_ACTIVE_MS) / (DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS - DAGGERS_CRIT_GLINT_START_ACTIVE_MS));
     }
-  } else if (activeElapsed < 960) {
+  } else if (activeElapsed < 2050) {
     mainVisible = false; mainSummon = 0;
   } else {
-    mainSummon = clamp01((activeElapsed - 960) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
+    mainSummon = clamp01((activeElapsed - 2050) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
   }
-  const offAimPhase = activeElapsed >= 340 && activeElapsed < 620;
-  const offReturnT = activeElapsed >= 620 ? clamp01((activeElapsed - 620) / 380) : 0;
+  const offAimPhase = activeElapsed >= 780 && activeElapsed < 1460;
+  const offReturnT = activeElapsed >= 1460 ? clamp01((activeElapsed - 1460) / 520) : 0;
   return {
     mainVisible, offVisible: !offReleased && offSummon > 0.02,
     mainAngleRad: mainIsHeavyCrit ? aimAngleRad - 0.26 : weaponAngleRad,

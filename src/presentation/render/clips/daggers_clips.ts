@@ -6,12 +6,12 @@ import type {
 } from '../anim_clip.ts';
 import type { WeaponPerspectiveState } from '../weapon_states.ts';
 
-export const DAGGERS_CRIT_TUCK_START_MS = 155;
-export const DAGGERS_CRIT_TUCK_END_MS = 525;
-export const DAGGERS_CRIT_CROUCH_START_MS = 525;
-export const DAGGERS_CRIT_HEAVY_RELEASE_MS = 720;
-export const DAGGERS_CRIT_SIDESTEP_START_MS = 680;
-export const DAGGERS_CRIT_SIDESTEP_DURATION_MS = 200;
+export const DAGGERS_CRIT_TUCK_START_MS = 310;
+export const DAGGERS_CRIT_TUCK_END_MS = 1020;
+export const DAGGERS_CRIT_CROUCH_START_MS = 1020;
+export const DAGGERS_CRIT_HEAVY_RELEASE_MS = 1730;
+export const DAGGERS_CRIT_SIDESTEP_START_MS = 1610;
+export const DAGGERS_CRIT_SIDESTEP_DURATION_MS = 320;
 export const DAGGERS_VICTORY_DURATION_MS = 1800;
 export const DAGGERS_BACKLASH_DURATION_MS = 800;
 export const DAGGERS_IDLE_MAIN_ANGLE_RAD = Math.PI * 0.5 - (0.16 + 1.18) - 0.28;
@@ -167,7 +167,7 @@ export const DAGGERS_NORMAL_CLIP: WeaponAnimClip = {
 export const DAGGERS_CRIT_CLIP: WeaponAnimClip = {
   id: 'throwing_daggers_crit',
   verdictKey: 'crit',
-  durationMs: 2240,
+  durationMs: 4290,
   weaponCues: [{ tMs: 0, mainSlot: 'throwing_daggers', swapSpeed: 'standard', swapFx: 'none' }],
   defenderCues: [
     {
@@ -182,21 +182,24 @@ export const DAGGERS_CRIT_CLIP: WeaponAnimClip = {
   anchorTrack: {
     keyframes: [
       { tMs: 0, laneT: 0 },
-      { tMs: 2240, laneT: 0 },
+      { tMs: 4290, laneT: 0 },
     ],
   },
   keyframes: [
     daggerIdleAnchorKf(0, 'anticipation'),
-    daggerKf({ tMs: 125, phase: 'crouch', easing: 'easeInQuad', rootOffsetX: -2.2, pelvisDropPx: 5.0, torsoLeanRad: 0.42, headNodRad: 0.14, frontShAngRad: -0.46, elbowFlexRad: 1.98, offHandLocalX: 7.4, offHandLocalY: -17.4, trailActive: false, clothSwayBias: 1.2 }),
-    daggerKf({ tMs: 220, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 4.6, pelvisDropPx: 0.9, torsoLeanRad: 0.46, headNodRad: 0.16, frontShAngRad: -0.68, elbowFlexRad: 2.04, offHandLocalX: 16.4, offHandLocalY: -21.4, trailActive: true, expressiveSwing: true, clothSwayBias: -2.1 }),
-    daggerKf({ tMs: 350, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 6.8, pelvisDropPx: 0.8, torsoLeanRad: 0.36, headNodRad: 0.1, frontShAngRad: 1.24, elbowFlexRad: 0.34, wristOffsetRad: 0.12, offHandLocalX: 1.8, offHandLocalY: -19.6, trailActive: true, expressiveSwing: true, clothSwayBias: -2.6 }),
-    daggerKf({ tMs: 525, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: -1.4, pelvisDropPx: 5.4, torsoLeanRad: 0.32, headNodRad: 0.08, frontShAngRad: -0.78, elbowFlexRad: 2.08, offHandLocalX: 13.8, offHandLocalY: -19.4, trailActive: false, clothSwayBias: 1.8 }),
-    daggerKf({ tMs: 695, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -2.0, pelvisDropPx: 5.4, torsoLeanRad: -0.22, headNodRad: -0.02, frontShAngRad: -1.26, elbowFlexRad: 2.18, offHandLocalX: 14.4, offHandLocalY: -19.8, trailActive: false, clothSwayBias: 2.4 }),
+    daggerKf({ tMs: 260, phase: 'crouch', easing: 'easeInQuad', rootOffsetX: -2.2, pelvisDropPx: 5.0, torsoLeanRad: 0.42, headNodRad: 0.14, frontShAngRad: -0.46, elbowFlexRad: 1.98, offHandLocalX: 7.4, offHandLocalY: -17.4, trailActive: false, clothSwayBias: 1.2 }),
+    daggerKf({ tMs: 470, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 4.8, pelvisDropPx: 0.9, torsoLeanRad: 0.46, headNodRad: 0.16, frontShAngRad: -0.68, elbowFlexRad: 2.04, offHandLocalX: 16.4, offHandLocalY: -21.4, trailActive: true, expressiveSwing: true, clothSwayBias: -2.1 }),
+    daggerKf({ tMs: 680, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 6.2, pelvisDropPx: 0.85, torsoLeanRad: 0.4, headNodRad: 0.12, frontShAngRad: -0.58, elbowFlexRad: 1.92, offHandLocalX: 10.6, offHandLocalY: -20.6, trailActive: false, clothSwayBias: -1.8 }),
+    daggerKf({ tMs: 860, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 6.8, pelvisDropPx: 0.8, torsoLeanRad: 0.36, headNodRad: 0.1, frontShAngRad: 1.24, elbowFlexRad: 0.34, wristOffsetRad: 0.12, offHandLocalX: 1.8, offHandLocalY: -19.6, trailActive: true, expressiveSwing: true, clothSwayBias: -2.6 }),
+    daggerKf({ tMs: DAGGERS_CRIT_CROUCH_START_MS, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: -1.3, pelvisDropPx: 5.3, torsoLeanRad: 0.32, headNodRad: 0.08, frontShAngRad: -0.76, elbowFlexRad: 2.06, offHandLocalX: 13.8, offHandLocalY: -19.4, trailActive: false, clothSwayBias: 1.75 }),
+    daggerKf({ tMs: 1260, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: -1.75, pelvisDropPx: 5.55, torsoLeanRad: -0.02, headNodRad: 0.03, frontShAngRad: -1.04, elbowFlexRad: 2.12, offHandLocalX: 14.2, offHandLocalY: -19.6, trailActive: false, clothSwayBias: 2.05 }),
+    daggerKf({ tMs: 1495, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -2.0, pelvisDropPx: 5.65, torsoLeanRad: -0.18, headNodRad: -0.01, frontShAngRad: -1.2, elbowFlexRad: 2.16, offHandLocalX: 14.4, offHandLocalY: -19.8, trailActive: false, clothSwayBias: 2.3 }),
+    daggerKf({ tMs: 1705, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -2.15, pelvisDropPx: 5.5, torsoLeanRad: -0.24, headNodRad: -0.03, frontShAngRad: -1.28, elbowFlexRad: 2.2, offHandLocalX: 14.5, offHandLocalY: -19.9, trailActive: false, clothSwayBias: 2.5 }),
     daggerKf({ tMs: DAGGERS_CRIT_HEAVY_RELEASE_MS + 25, phase: 'swingArc', easing: 'easeOutExpo', rootOffsetX: 2.6, pelvisDropPx: 3.4, torsoLeanRad: 0.44, headNodRad: 0.08, frontShAngRad: 1.32, elbowFlexRad: 0.28, wristOffsetRad: 0.14, offHandLocalX: 0.8, offHandLocalY: -18.2, trailActive: true, expressiveSwing: true, clothSwayBias: -3.0 }),
-    daggerKf({ tMs: 980, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 1.4, pelvisDropPx: 3.3, torsoLeanRad: 0.32, headNodRad: 0.06, frontShAngRad: 0.94, elbowFlexRad: 0.62, wristOffsetRad: 0.02, offHandLocalX: 5.2, offHandLocalY: -19.2, trailActive: false, clothSwayBias: -1.8 }),
-    daggerKf({ tMs: 1420, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.45, pelvisDropPx: 3.2, torsoLeanRad: 0.24, headNodRad: 0.05, frontShAngRad: 0.5, elbowFlexRad: 0.94, wristOffsetRad: -0.14, offHandLocalX: 10.0, offHandLocalY: -21.0, trailActive: false, clothSwayBias: -0.45 }),
-    daggerKf({ tMs: 1840, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.12, pelvisDropPx: 3.13, torsoLeanRad: 0.21, headNodRad: 0.05, frontShAngRad: 0.26, elbowFlexRad: 1.12, wristOffsetRad: -0.24, offHandLocalX: 12.8, offHandLocalY: -21.9, trailActive: false, allowFullExtension: false, clothSwayBias: 0.08 }),
-    daggerIdleAnchorKf(2240, 'land', 'easeOutQuad'),
+    daggerKf({ tMs: 2120, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 1.4, pelvisDropPx: 3.3, torsoLeanRad: 0.32, headNodRad: 0.06, frontShAngRad: 0.94, elbowFlexRad: 0.62, wristOffsetRad: 0.02, offHandLocalX: 5.2, offHandLocalY: -19.2, trailActive: false, clothSwayBias: -1.8 }),
+    daggerKf({ tMs: 2860, phase: 'followThrough', easing: 'easeInOutCubic', rootOffsetX: 0.45, pelvisDropPx: 3.2, torsoLeanRad: 0.24, headNodRad: 0.05, frontShAngRad: 0.5, elbowFlexRad: 0.94, wristOffsetRad: -0.14, offHandLocalX: 10.0, offHandLocalY: -21.0, trailActive: false, clothSwayBias: -0.45 }),
+    daggerKf({ tMs: 3600, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: 0.12, pelvisDropPx: 3.13, torsoLeanRad: 0.21, headNodRad: 0.05, frontShAngRad: 0.26, elbowFlexRad: 1.12, wristOffsetRad: -0.24, offHandLocalX: 12.8, offHandLocalY: -21.9, trailActive: false, allowFullExtension: false, clothSwayBias: 0.08 }),
+    daggerIdleAnchorKf(4290, 'land', 'easeOutQuad'),
   ],
 };
 

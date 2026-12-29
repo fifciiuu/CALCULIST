@@ -521,11 +521,11 @@ export function stepDefenderReactionState(ctx: DefenderReactionContext, simDt: n
 
     if (sample.soleFrictionDust && !flinch.soleDustFired) {
       flinch.soleDustFired = true;
-      ctx.onGroundDust(homeX + sample.rearBootOffsetX, 4, '#9b93a8');
+      ctx.onGroundDust(rig.getRootX() + sample.rearBootOffsetX, 4, '#9b93a8');
     }
     if (sample.heelStompDust && !flinch.heelDustFired) {
       flinch.heelDustFired = true;
-      ctx.onGroundDust(homeX + sample.rearBootOffsetX, 6, '#c6d4e1');
+      ctx.onGroundDust(rig.getRootX() + sample.rearBootOffsetX, 6, '#c6d4e1');
     }
 
     if (flinch.remainingMs <= 0) {

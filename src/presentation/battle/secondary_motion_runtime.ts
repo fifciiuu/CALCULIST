@@ -177,6 +177,24 @@ export class SecondaryMotionRuntime {
     if (this.ambientPhysics) this.pool.injectShockwaveImpulse(originX, originY, strength, radiusPx);
   }
 
+  snapFighterToRig(fighterIndex: FighterSlotIndex, rig: SkeletonRig): void {
+    const slot = this.slots[fighterIndex];
+    const frame = rig.getSolvedFrame();
+    if (slot.archetypeId !== frame.archetype.id) this.registerFighterChains(slot, frame);
+    slot.snapshot.facing = frame.facing;
+    slot.hasPrev = false;
+    slot.blurSample.echoCount = 0;
+    slot.blurSample.speedPxS = 0;
+    for (let i = 0; i < slot.chains.length; i += 1) {
+      const ch = slot.chains[i];
+      if (!ch) continue;
+      computeAnchor(frame, ch.role, this.anchorScratch);
+      ch.anchorX = this.anchorScratch.x; ch.anchorY = this.anchorScratch.y;
+      this.pool.snapChainToRest(ch.handle, this.anchorScratch.x, this.anchorScratch.y, frame.facing);
+    }
+    this.syncChainReadouts();
+  }
+
   onImpactGate(input: {
     readonly verdict: MeleeVerdict; readonly weaponId: WeaponId; readonly isFinalHit: boolean;
     readonly hitDodged: boolean; readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
