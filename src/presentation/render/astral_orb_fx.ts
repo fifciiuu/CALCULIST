@@ -74,15 +74,15 @@ export interface AstralOrbImpactBurstVisual {
   readonly isCritOverdrive: boolean; readonly isHorizontalStarFlare: boolean;
 }
 export interface AstralOrbSmokeCurlVisual { readonly x: number; readonly y: number; readonly progress: number; }
+export interface AstralOrbReformVisual {
+  readonly x: number; readonly y: number; readonly progress: number; readonly isCritOverdrive: boolean;
+}
 export interface AstralOrbSceneSnapshot {
-  readonly orb: AstralOrbWeaponVisual | null;
-  readonly spheres: readonly AstralOrbGravitySphereVisual[];
-  readonly critShards: readonly AstralOrbCritShardVisual[];
-  readonly collapsingStar: AstralOrbCollapsingStarVisual | null;
-  readonly impactBursts: readonly AstralOrbImpactBurstVisual[];
-  readonly cosmicMotes: readonly AstralOrbCosmicMoteVisual[];
-  readonly backlashPulse: AstralOrbBacklashPulseVisual | null;
-  readonly smokeCurl: AstralOrbSmokeCurlVisual | null;
+  readonly orb: AstralOrbWeaponVisual | null; readonly spheres: readonly AstralOrbGravitySphereVisual[];
+  readonly critShards: readonly AstralOrbCritShardVisual[]; readonly collapsingStar: AstralOrbCollapsingStarVisual | null;
+  readonly impactBursts: readonly AstralOrbImpactBurstVisual[]; readonly cosmicMotes: readonly AstralOrbCosmicMoteVisual[];
+  readonly backlashPulse: AstralOrbBacklashPulseVisual | null; readonly smokeCurl: AstralOrbSmokeCurlVisual | null;
+  readonly reform?: AstralOrbReformVisual | null | undefined;
 }
 export interface AstralOrbWeaponRenderOptions {
   readonly sockets: SkeletonSockets; readonly facing: FacingDirection; readonly biomeRimHex: string;
@@ -95,8 +95,7 @@ export interface AstralOrbWeaponRenderOptions {
   readonly holsterSwayPx?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
 }
 export interface AstralOrbFlourishFxInput {
-  readonly elapsedMs: number; readonly durationMs: number;
-  readonly centerX: number; readonly centerY: number; readonly facing: FacingDirection;
+  readonly elapsedMs: number; readonly durationMs: number; readonly centerX: number; readonly centerY: number; readonly facing: FacingDirection;
 }
 export interface AstralOrbTriShardSample {
   readonly shardIndex: 0 | 1 | 2; readonly x: number; readonly y: number;
@@ -154,9 +153,7 @@ function drawOrbDustRingHalf(
   }
 }
 
-export function renderAstralOrbWeapon(
-  compositor: DualBufferCompositor, options: AstralOrbWeaponRenderOptions,
-): void {
+export function renderAstralOrbWeapon(compositor: DualBufferCompositor, options: AstralOrbWeaponRenderOptions): void {
   const oxPx = toPx(options.offsetX ?? 0); const oyPx = toPx(options.offsetY ?? 0);
   const opacity = options.opacity ?? 1;
   if (opacity <= 0.02) return;
@@ -165,16 +162,10 @@ export function renderAstralOrbWeapon(
   const glowMixHex = options.glowMixHex ?? null; const glowMixAmount = options.glowMixAmount ?? 0;
 
   if (options.slot === 'back_holster') {
-    const holster = options.sockets.back_holster;
-    const sway = options.holsterSwayPx ?? 0;
-    const hx = holster.x - 3 * options.facing + sway;
-    const hy = holster.y + 3 + Math.abs(sway) * 0.25;
-    resetWeaponBuffer();
-    rasterizeAstralOrbState(BACK_HOLSTER_SCALE, true, false, false);
-    flushWeaponBuffer(
-      compositor, toPx(hx) + oxPx, toPx(hy) + oyPx, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS,
-      hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
-    );
+    const holster = options.sockets.back_holster; const sway = options.holsterSwayPx ?? 0;
+    const hx = holster.x - 3 * options.facing + sway; const hy = holster.y + 3 + Math.abs(sway) * 0.25;
+    resetWeaponBuffer(); rasterizeAstralOrbState(BACK_HOLSTER_SCALE, true, false, false);
+    flushWeaponBuffer(compositor, toPx(hx) + oxPx, toPx(hy) + oyPx, options.facing, options.biomeRimHex, BACK_HOLSTER_BRIGHTNESS, hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount);
     return;
   }
 
@@ -184,16 +175,11 @@ export function renderAstralOrbWeapon(
   const sx = toPx(options.customOriginX ?? orb?.x ?? (hand.x + 2.8 * options.facing)) + oxPx;
   const sy = toPx(options.customOriginY ?? orb?.y ?? (hand.y - 4.2)) + oyPx;
   const overdrive = orb?.isCritOverdrive === true || options.isCritOverdrive === true;
-  const backlash = orb?.isBacklashFlare === true;
-  const phaseRad = orb?.phaseRad ?? 0;
+  const backlash = orb?.isBacklashFlare === true; const phaseRad = orb?.phaseRad ?? 0;
 
   if (!ghostTint && opacity > 0.35) drawOrbDustRingHalf(compositor, sx, sy, phaseRad, true, overdrive, backlash, opacity);
-  resetWeaponBuffer();
-  rasterizeAstralOrbState(1.0, false, overdrive, backlash);
-  flushWeaponBuffer(
-    compositor, sx, sy, options.facing, options.biomeRimHex, 1.0,
-    hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
-  );
+  resetWeaponBuffer(); rasterizeAstralOrbState(1.0, false, overdrive, backlash);
+  flushWeaponBuffer(compositor, sx, sy, options.facing, options.biomeRimHex, 1.0, hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount);
   if (!ghostTint && opacity > 0.35) {
     drawOrbDustRingHalf(compositor, sx, sy, phaseRad, false, overdrive, backlash, opacity);
     const glowInt = orb?.glowIntensity ?? 0.38;
@@ -514,13 +500,48 @@ export function renderAstralOrbSmokeCurl(
   }
 }
 
+export function renderAstralOrbReformCondensation(
+  compositor: DualBufferCompositor, reform: AstralOrbReformVisual, ox = 0, oy = 0,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  const p = clamp01(reform.progress);
+  if (p <= 0.01 || p >= 0.995) return;
+  const cx = toPx(reform.x) + toPx(ox); const cy = toPx(reform.y) + toPx(oy);
+  const pal = resolveSlashPalette(profile, reform.isCritOverdrive ? 'hero_overdrive' : 'base');
+  const rimCol = hexToAbgr(reform.isCritOverdrive ? pal.rimHex : ASTRAL_ORB_BASE_PALETTE.coreHex);
+  const dustCol = hexToAbgr(reform.isCritOverdrive ? '#bae6fd' : ASTRAL_ORB_BASE_PALETTE.dustHex);
+  const hotCol = hexToAbgr(reform.isCritOverdrive ? '#ffffff' : ASTRAL_ORB_BASE_PALETTE.hotHex);
+  const glowHex = reform.isCritOverdrive ? pal.glowHex : ASTRAL_ORB_BASE_PALETTE.glowHex;
+  if (p < 0.65) {
+    const u = clamp01(p / 0.65); const ease = u * u;
+    const ringR = Math.max(3, (11.2 - ease * 8.0) * RENDER_SCALE);
+    drawInkBackedEllipse(compositor, cx, cy, ringR, ringR * 0.88, hotCol, rimCol, dustCol, 0.45 + 0.55 * u, u * 3.8);
+    const moteDist = (13.5 * (1 - ease) + 1.4) * RENDER_SCALE;
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2 + u * 2.8;
+      const mx = snapPx(cx + Math.cos(a) * moteDist); const my = snapPx(cy + Math.sin(a) * moteDist * 0.82);
+      const sz = i % 2 === 0 ? 2 : 1;
+      compositor.fillRectAlpha(mx - 1, my - 1, sz + 2, sz + 2, INK_ABGR, 0.92);
+      compositor.fillRectAlpha(mx, my, sz, sz, i % 2 === 0 ? hotCol : dustCol, 1);
+    }
+    if (u > 0.35) drawInkPixelCircle(compositor, cx, cy, Math.max(2, (1.4 + u * 2.1) * RENDER_SCALE), rimCol, dustCol, hotCol, u);
+    compositor.drawQuantizedGlow(cx, cy, toSize(6 + u * 5), glowHex, (0.22 + u * 0.28), 2);
+    return;
+  }
+  const su = clamp01((p - 0.65) / 0.35); const fade = clamp01(1 - su * su);
+  const pulseR = (4.8 + su * 6.2) * RENDER_SCALE;
+  drawInkBackedEllipse(compositor, cx, cy, pulseR, pulseR * 0.85, hotCol, rimCol, dustCol, fade * 0.9);
+  drawInkBackedCross(compositor, cx, cy, Math.max(3, (7.5 - su * 4.2) * RENDER_SCALE), Math.max(3, (7.5 - su * 4.2) * RENDER_SCALE), hotCol, fade);
+  compositor.drawQuantizedGlow(cx, cy, toSize(9 + su * 3), glowHex, 0.44 * fade, 2);
+}
+
 export function renderAstralOrbBattleLayer(
   compositor: DualBufferCompositor, orbScene: AstralOrbSceneSnapshot | null | undefined, ox = 0, oy = 0,
-  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
-  skipImpactOverlay = false,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, skipImpactOverlay = false,
 ): void {
   if (!orbScene) return;
   if (orbScene.smokeCurl) renderAstralOrbSmokeCurl(compositor, orbScene.smokeCurl, ox, oy);
+  if (orbScene.reform) renderAstralOrbReformCondensation(compositor, orbScene.reform, ox, oy, profile);
   for (let i = 0; i < orbScene.cosmicMotes.length; i += 1) { const m = orbScene.cosmicMotes[i]; if (m) renderAstralOrbCosmicMote(compositor, m, ox, oy, profile); }
   for (let i = 0; i < orbScene.spheres.length; i += 1) { const s = orbScene.spheres[i]; if (s) renderAstralOrbGravitySphere(compositor, s, ox, oy); }
   for (let i = 0; i < orbScene.critShards.length; i += 1) { const sh = orbScene.critShards[i]; if (sh) renderAstralOrbCritShard(compositor, sh, ox, oy, profile); }
@@ -530,8 +551,7 @@ export function renderAstralOrbBattleLayer(
 }
 
 export function renderAstralOrbImpactOverlay(
-  compositor: DualBufferCompositor, orbScene: AstralOrbSceneSnapshot | null | undefined, ox = 0, oy = 0,
-  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, orbScene: AstralOrbSceneSnapshot | null | undefined, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
 ): void {
   if (!orbScene) return;
   if (orbScene.collapsingStar) renderAstralOrbCollapsingStar(compositor, orbScene.collapsingStar, ox, oy, profile);
@@ -546,16 +566,12 @@ export function sampleAstralOrbTriShards(input: AstralOrbFlourishFxInput): reado
   const orbitScale = inSnapIn ? Math.pow(1 - snapU, 2) : clamp01(elapsed / 160);
   const rx = 14.5 * orbitScale; const ry = 9.5 * orbitScale;
   const baseAngle = (elapsed / 1000) * Math.PI * 3.1 * input.facing;
-
   const result: AstralOrbTriShardSample[] = [];
   for (let i = 0; i < ASTRAL_ORB_FLOURISH_SHARD_COUNT; i += 1) {
     const phase = baseAngle + (i * Math.PI * 2) / 3;
     const x = input.centerX + Math.cos(phase) * rx; const y = input.centerY + Math.sin(phase) * ry;
     const trail: AstralOrbTrailPoint[] = [];
-    for (let k = 4; k >= 1; k -= 1) {
-      const tp = phase - k * 0.24 * input.facing;
-      trail.push({ x: input.centerX + Math.cos(tp) * rx, y: input.centerY + Math.sin(tp) * ry });
-    }
+    for (let k = 4; k >= 1; k -= 1) { const tp = phase - k * 0.24 * input.facing; trail.push({ x: input.centerX + Math.cos(tp) * rx, y: input.centerY + Math.sin(tp) * ry }); }
     trail.push({ x, y });
     result.push({ shardIndex: i as 0 | 1 | 2, x, y, angleRad: phase + Math.PI * 0.5 * input.facing, scale: inSnapIn ? 0.75 * (1 - snapU * 0.4) : 0.78, trail });
   }
@@ -568,70 +584,45 @@ export function sampleAstralOrbSnapLockBurst(input: AstralOrbFlourishFxInput): r
   const u = clamp01((elapsed - ASTRAL_ORB_FLOURISH_SNAP_MS) / (ASTRAL_ORB_FLOURISH_BURST_END_MS - ASTRAL_ORB_FLOURISH_SNAP_MS));
   const fade = clamp01(1 - u * u);
   if (fade <= 0.04) return [];
-  const prevU = Math.max(0, u - 0.14);
-  const result: AstralOrbSnapSparkSample[] = [];
+  const prevU = Math.max(0, u - 0.14); const result: AstralOrbSnapSparkSample[] = [];
   for (let i = 0; i < ASTRAL_ORB_FLOURISH_SPARK_COUNT; i += 1) {
-    const isCardinal = i % 2 === 0;
-    const ang = (i / ASTRAL_ORB_FLOURISH_SPARK_COUNT) * Math.PI * 2;
-    const dist = (isCardinal ? 16 : 10.5) * Math.sin(u * Math.PI * 0.55);
-    const prevDist = (isCardinal ? 16 : 10.5) * Math.sin(prevU * Math.PI * 0.55);
-    result.push({
-      x: input.centerX + Math.cos(ang) * dist, y: input.centerY + Math.sin(ang) * dist,
-      prevX: input.centerX + Math.cos(ang) * prevDist, prevY: input.centerY + Math.sin(ang) * prevDist,
-      colorHex: isCardinal ? '#ecfccb' : '#84cc16', glowHex: ASTRAL_ORB_BASE_PALETTE.glowHex,
-      alpha: clamp01(fade * (isCardinal ? 1.0 : 0.88)),
-    });
+    const isCardinal = i % 2 === 0; const ang = (i / ASTRAL_ORB_FLOURISH_SPARK_COUNT) * Math.PI * 2;
+    const dist = (isCardinal ? 16 : 10.5) * Math.sin(u * Math.PI * 0.55); const prevDist = (isCardinal ? 16 : 10.5) * Math.sin(prevU * Math.PI * 0.55);
+    result.push({ x: input.centerX + Math.cos(ang) * dist, y: input.centerY + Math.sin(ang) * dist, prevX: input.centerX + Math.cos(ang) * prevDist, prevY: input.centerY + Math.sin(ang) * prevDist, colorHex: isCardinal ? '#ecfccb' : '#84cc16', glowHex: ASTRAL_ORB_BASE_PALETTE.glowHex, alpha: clamp01(fade * (isCardinal ? 1.0 : 0.88)) });
   }
   return result;
 }
 
-export function renderAstralOrbFlourishFx(
-  compositor: DualBufferCompositor, input: AstralOrbFlourishFxInput, offsetX = 0, offsetY = 0,
-): void {
+export function renderAstralOrbFlourishFx(compositor: DualBufferCompositor, input: AstralOrbFlourishFxInput, offsetX = 0, offsetY = 0): void {
   const elapsed = Number.isFinite(input.elapsedMs) ? input.elapsedMs : -1;
   const duration = Math.max(1, Number.isFinite(input.durationMs) ? input.durationMs : ASTRAL_ORB_FLOURISH_DURATION_MS);
   if (elapsed < 0 || elapsed > duration) return;
-
-  const oxPx = toPx(offsetX); const oyPx = toPx(offsetY);
-  const shards = sampleAstralOrbTriShards(input);
+  const oxPx = toPx(offsetX); const oyPx = toPx(offsetY); const shards = sampleAstralOrbTriShards(input);
   if (shards.length === 3) {
-    for (let i = 0; i < 3; i += 1) {
-      const a = shards[i]!; const b = shards[(i + 1) % 3]!;
-      compositor.drawLineAlpha(toPx(a.x) + oxPx, toPx(a.y) + oyPx, toPx(b.x) + oxPx, toPx(b.y) + oyPx, ORB_MID, 0.42);
-    }
+    for (let i = 0; i < 3; i += 1) { const a = shards[i]!; const b = shards[(i + 1) % 3]!; compositor.drawLineAlpha(toPx(a.x) + oxPx, toPx(a.y) + oyPx, toPx(b.x) + oxPx, toPx(b.y) + oyPx, ORB_MID, 0.42); }
     for (let i = 0; i < shards.length; i += 1) {
       const sh = shards[i]!;
       for (let t = 0; t < sh.trail.length - 1; t += 1) {
-        const p0 = sh.trail[t]!; const p1 = sh.trail[t + 1]!;
-        const x0 = toPx(p0.x) + oxPx; const y0 = toPx(p0.y) + oyPx;
-        const x1 = toPx(p1.x) + oxPx; const y1 = toPx(p1.y) + oyPx;
-        const frac = (t + 1) / sh.trail.length;
+        const p0 = sh.trail[t]!; const p1 = sh.trail[t + 1]!; const frac = (t + 1) / sh.trail.length;
+        const x0 = toPx(p0.x) + oxPx; const y0 = toPx(p0.y) + oyPx; const x1 = toPx(p1.x) + oxPx; const y1 = toPx(p1.y) + oyPx;
         compositor.drawLineAlpha(x0, y0 + 1, x1, y1 + 1, INK_ABGR, frac * 0.8);
         compositor.drawLineAlpha(x0, y0, x1, y1, frac > 0.55 ? ORB_HOT : ORB_CORE, frac);
       }
       drawGeometricShard(compositor, toPx(sh.x) + oxPx, toPx(sh.y) + oyPx, sh.angleRad, sh.scale, ORB_CORE, ORB_DUST, ORB_HOT, ASTRAL_ORB_BASE_PALETTE.glowHex, 1);
     }
   }
-
   const sparks = sampleAstralOrbSnapLockBurst(input);
   if (sparks.length > 0) {
     const u = clamp01((elapsed - ASTRAL_ORB_FLOURISH_SNAP_MS) / (ASTRAL_ORB_FLOURISH_BURST_END_MS - ASTRAL_ORB_FLOURISH_SNAP_MS));
-    const fade = clamp01(1 - u * u);
-    const cx = toPx(input.centerX) + oxPx; const cy = toPx(input.centerY) + oyPx;
-    const rayLen = toSize(16 * Math.sin(Math.min(1, u * 1.45) * Math.PI * 0.5) * fade, 6);
-    const innerRay = Math.max(2, snapPx(rayLen * 0.45));
+    const fade = clamp01(1 - u * u); const cx = toPx(input.centerX) + oxPx; const cy = toPx(input.centerY) + oyPx;
+    const rayLen = toSize(16 * Math.sin(Math.min(1, u * 1.45) * Math.PI * 0.5) * fade, 6); const innerRay = Math.max(2, snapPx(rayLen * 0.45));
     drawInkBackedCross(compositor, cx, cy, rayLen, rayLen, ORB_CORE, fade);
     compositor.drawLineAlpha(cx - innerRay, cy, cx + innerRay, cy, ORB_HOT, fade);
     compositor.drawLineAlpha(cx, cy - innerRay, cx, cy + innerRay, ORB_HOT, fade);
     compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, OVERDRIVE_CORE, fade);
-    // 2-pass ink-backed sparks so adjacent ink never erases bright cores
+    for (let i = 0; i < sparks.length; i += 1) { const sp = sparks[i]!; compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx + 1, toPx(sp.x) + oxPx, toPx(sp.y) + oyPx + 1, INK_ABGR, sp.alpha * 0.9); }
     for (let i = 0; i < sparks.length; i += 1) {
-      const sp = sparks[i]!;
-      compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx + 1, toPx(sp.x) + oxPx, toPx(sp.y) + oyPx + 1, INK_ABGR, sp.alpha * 0.9);
-    }
-    for (let i = 0; i < sparks.length; i += 1) {
-      const sp = sparks[i]!;
-      const sx = toPx(sp.x) + oxPx; const sy = toPx(sp.y) + oyPx;
+      const sp = sparks[i]!; const sx = toPx(sp.x) + oxPx; const sy = toPx(sp.y) + oyPx;
       compositor.drawLineAlpha(toPx(sp.prevX) + oxPx, toPx(sp.prevY) + oyPx, sx, sy, hexToAbgr(sp.colorHex), sp.alpha);
       if (i % 2 === 0) compositor.drawQuantizedGlow(sx, sy, toSize(5), sp.glowHex, 0.36 * sp.alpha, 2);
     }

@@ -204,7 +204,8 @@ export function stepDefenderBriefFloorCrush(
     return true;
   }
 
-  const ru = Math.min(1, crush.elapsedMs / AXE_BRIEF_CRUSH_RECOVER_MS);
+  const recoverMs = arch === 'FloatingCaster' ? 240 : AXE_BRIEF_CRUSH_RECOVER_MS;
+  const ru = Math.min(1, crush.elapsedMs / recoverMs);
   const fromPose = crush.startPose ?? evaluateDefenderReactionPose(arch, poseKind, idleIdx);
   const res = applyThreeBeatGetUpFrame(defenderRig, ru, crush.targetCollapse, fromPose, defenderWeapon, idleIdx);
   if (!crush.riseDustFired && ru >= 0.4 && !ARCHETYPE_SPECS[arch].isFloating) {
@@ -308,11 +309,13 @@ export function stepDefenderFloorSlamPancake(
   }
 
   const totalRiseMs =
-    arch === 'ColossalPinnacle'
-      ? 360
-      : arch === 'HeavyBrute'
-        ? 370
-        : GREATSWORD_PANCAKE_RISE_TOTAL_MS;
+    arch === 'FloatingCaster'
+      ? 240
+      : arch === 'ColossalPinnacle'
+        ? 360
+        : arch === 'HeavyBrute'
+          ? 370
+          : GREATSWORD_PANCAKE_RISE_TOTAL_MS;
   const p = Math.min(1, pancake.elapsedMs / totalRiseMs);
   pancake.phase =
     p < 0.42 && arch !== 'ColossalPinnacle' && arch !== 'HeavyBrute' ? 'kneel_rise' : 'stand_up';

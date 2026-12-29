@@ -125,6 +125,7 @@ export interface TomeStepContext {
   readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
   readonly simDtMs: number; readonly simTimeMs: number; readonly victoryFlourishElapsedMs: number;
   readonly whiffDistanceT: number; readonly grazeDistanceT: number;
+  readonly isEquipped?: boolean | undefined; readonly suppressAmbientMotes?: boolean | undefined;
   readonly pools: RenderPools; readonly rng: SeededRng;
   readonly onTriggerRecoil: (tier: 'normal' | 'crit', impulsePxS: number) => void;
 }
@@ -204,7 +205,7 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   const muzzleX = state.spring.x + 4.5 * facing;
   const muzzleY = state.spring.y - 1.5;
 
-  if (bookState === 'open' && simDtMs > 0) {
+  if (ctx.isEquipped !== false && !ctx.suppressAmbientMotes && bookState === 'open' && simDtMs > 0) {
     state.bookMoteAccumMs += simDtMs;
     const interval = flutterActive ? 88 : 175;
     if (state.bookMoteAccumMs >= interval) {

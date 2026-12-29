@@ -16,10 +16,10 @@ export const TOTAL_SECONDARY_NODE_SLOTS = MAX_SECONDARY_FIGHTERS * MAX_SECONDARY
 export const MAX_CHAINS_PER_FIGHTER = 8;
 export const TOTAL_SECONDARY_CHAIN_SLOTS = MAX_SECONDARY_FIGHTERS * MAX_CHAINS_PER_FIGHTER;
 
-export const VERLET_CLOTH_FPS = 12;
-export const VERLET_CLOTH_STEP_MS = 1000 / VERLET_CLOTH_FPS;
-export const VERLET_CLOTH_STEP_SEC = 1 / VERLET_CLOTH_FPS;
-export const VERLET_CLOTH_MICROSTEPS_PER_TICK = SECONDARY_MICRO_STEP_HZ / VERLET_CLOTH_FPS;
+export const VERLET_CLOTH_FPS = SECONDARY_MICRO_STEP_HZ;
+export const VERLET_CLOTH_STEP_MS = SECONDARY_MICRO_STEP_MS;
+export const VERLET_CLOTH_STEP_SEC = SECONDARY_MICRO_STEP_SEC;
+export const VERLET_CLOTH_MICROSTEPS_PER_TICK = 1;
 export const CLOTH_CHAIN_NODE_COUNT = 4;
 
 export const SECONDARY_Z_LAYERS = ['back_cape', 'front_scarf'] as const;
@@ -143,7 +143,6 @@ export class SecondaryMotionPool {
   private readonly fighterChainsUsed = new Uint8Array(MAX_SECONDARY_FIGHTERS);
 
   private microAccumulatorMs = 0;
-  private microStepsUntilCloth = VERLET_CLOTH_MICROSTEPS_PER_TICK;
   private microStepCount = 0;
   private clothStepCount = 0;
 
@@ -263,9 +262,63 @@ export class SecondaryMotionPool {
 
   setChainAnchor(h: number, anchorX: number, anchorY: number, facing?: FacingDirection): void {
     if (h < 0 || h >= TOTAL_SECONDARY_CHAIN_SLOTS || this.chainActive[h] !== 1) return;
-    this.chainAnchorX[h] = sanitizeFinite(anchorX, this.chainAnchorX[h] ?? 0);
-    this.chainAnchorY[h] = Math.min(this.floorY, sanitizeFinite(anchorY, this.chainAnchorY[h] ?? this.floorY));
+    const ax = sanitizeFinite(anchorX, this.chainAnchorX[h] ?? 0);
+    const ay = Math.min(this.floorY, sanitizeFinite(anchorY, this.chainAnchorY[h] ?? this.floorY));
+    const prevAx = this.chainAnchorX[h] ?? ax;
+    const prevAy = this.chainAnchorY[h] ?? ay;
+    this.chainAnchorX[h] = ax;
+    this.chainAnchorY[h] = ay;
     if (facing !== undefined) this.chainFacing[h] = facing < 0 ? -1 : 1;
+    if (this.chainKind[h] !== KIND_PENDULUM && (Math.abs(ax - prevAx) > 1e-6 || Math.abs(ay - prevAy) > 1e-6)) {
+      this.pinChainToLiveAnchor(h);
+    }
+  }
+
+  private pinChainToLiveAnchor(h: number): void {
+    const start = this.chainStartSlot[h] ?? 0;
+    const count = this.chainNodeCount[h] ?? 0;
+    if (count < 2) return;
+    const ax = this.chainAnchorX[h] ?? 0;
+    const ay = Math.min(this.floorY, this.chainAnchorY[h] ?? this.floorY);
+    const facing = (this.chainFacing[h] ?? 1) < 0 ? -1 : 1;
+    const maxStep = MAX_NODE_SPEED_PX_S * SECONDARY_MICRO_STEP_SEC;
+
+    this.nodeX[start] = ax; this.nodeY[start] = ay;
+    this.nodePrevX[start] = ax; this.nodePrevY[start] = ay;
+
+    for (let i = 1; i < count; i += 1) {
+      const aSlot = start + i - 1; const bSlot = start + i;
+      const restLen = this.nodeRestLen[bSlot] ?? 5;
+      const x1 = this.nodeX[aSlot] ?? ax; const y1 = this.nodeY[aSlot] ?? ay;
+      let x2 = this.nodeX[bSlot] ?? x1; let y2 = this.nodeY[bSlot] ?? y1;
+      const dx = x2 - x1; const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      if (dist > restLen) {
+        const inv = 1 / dist;
+        let nx = x1 + dx * inv * restLen;
+        let ny = Math.min(this.floorY, y1 + dy * inv * restLen);
+        if (ny < y1 && Math.abs(nx - x1) < restLen * 0.45) {
+          ny = Math.min(this.floorY, y1 + restLen * 0.35);
+          nx = x1 - facing * Math.sqrt(Math.max(0, restLen * restLen - (ny - y1) * (ny - y1)));
+        }
+        const corrX = nx - x2; const corrY = ny - y2;
+        x2 = nx; y2 = ny;
+        this.nodePrevX[bSlot] = (this.nodePrevX[bSlot] ?? x2) + corrX * 0.9;
+        this.nodePrevY[bSlot] = Math.min(this.floorY, (this.nodePrevY[bSlot] ?? y2) + corrY * 0.9);
+      } else if (dist < 1e-5) {
+        x2 = x1 - facing * 0.5; y2 = Math.min(this.floorY, y1 + restLen * 0.5);
+      }
+      if (y2 > this.floorY) y2 = this.floorY;
+      const vx = x2 - (this.nodePrevX[bSlot] ?? x2);
+      const vy = y2 - (this.nodePrevY[bSlot] ?? y2);
+      const vMag = Math.hypot(vx, vy);
+      if (vMag > maxStep && vMag > 1e-6) {
+        const s = maxStep / vMag;
+        this.nodePrevX[bSlot] = x2 - vx * s;
+        this.nodePrevY[bSlot] = Math.min(this.floorY, y2 - vy * s);
+      }
+      this.nodeX[bSlot] = x2; this.nodeY[bSlot] = y2;
+    }
   }
 
   setChainWearState(h: number, wearState: SecondaryWearState): void {
@@ -336,7 +389,6 @@ export class SecondaryMotionPool {
 
   private resetCounters(): void {
     this.microAccumulatorMs = 0;
-    this.microStepsUntilCloth = VERLET_CLOTH_MICROSTEPS_PER_TICK;
     this.microStepCount = 0;
     this.clothStepCount = 0;
   }
@@ -353,27 +405,19 @@ export class SecondaryMotionPool {
     const windY = clamp(sanitizeFinite(options.windY ?? 0, 0), -600, 600);
     this.microAccumulatorMs += rawDt * (options.inHitstop === true ? HITSTOP_CREEP_SCALE : 1);
 
-    // Lock 12 FPS Verlet cloth cadence to every 10th 1/120s micro-step for 30-144 Hz parity
+    // Smooth native-Hz 1/120s Verlet cloth, ribbon & pendulum stepping for 30-144 Hz parity
     while (this.microAccumulatorMs + STEP_EPSILON_MS >= SECONDARY_MICRO_STEP_MS) {
       this.microAccumulatorMs -= SECONDARY_MICRO_STEP_MS;
       if (this.microAccumulatorMs < 0) this.microAccumulatorMs = 0;
       this.microStepCount += 1;
+      this.clothStepCount += 1;
 
       for (let c = 0; c < TOTAL_SECONDARY_CHAIN_SLOTS; c += 1) {
         if (this.chainActive[c] !== 1) continue;
-        if (this.chainKind[c] === KIND_RIBBON) this.stepVerletChain(c, SECONDARY_MICRO_STEP_SEC, windX, windY, 3, false);
-        else if (this.chainKind[c] === KIND_PENDULUM) this.stepPendulumChain(c, SECONDARY_MICRO_STEP_SEC, windX, windY);
-      }
-
-      this.microStepsUntilCloth -= 1;
-      if (this.microStepsUntilCloth <= 0) {
-        this.microStepsUntilCloth = VERLET_CLOTH_MICROSTEPS_PER_TICK;
-        this.clothStepCount += 1;
-        for (let c = 0; c < TOTAL_SECONDARY_CHAIN_SLOTS; c += 1) {
-          if (this.chainActive[c] === 1 && this.chainKind[c] === KIND_CLOTH) {
-            this.stepVerletChain(c, VERLET_CLOTH_STEP_SEC, windX, windY, 4, true);
-          }
-        }
+        const kind = this.chainKind[c];
+        if (kind === KIND_CLOTH) this.stepVerletChain(c, SECONDARY_MICRO_STEP_SEC, windX, windY, 5, true);
+        else if (kind === KIND_RIBBON) this.stepVerletChain(c, SECONDARY_MICRO_STEP_SEC, windX, windY, 3, false);
+        else if (kind === KIND_PENDULUM) this.stepPendulumChain(c, SECONDARY_MICRO_STEP_SEC, windX, windY);
       }
     }
   }
@@ -393,16 +437,17 @@ export class SecondaryMotionPool {
 
     const massInv = isCloth && wear === WEAR_TATTERED ? 1.48 : isCloth && wear === WEAR_DISHEVELED ? 1.15 : 1.0;
     const windMult = isCloth && wear === WEAR_TATTERED ? 1.72 : isCloth && wear === WEAR_DISHEVELED ? 1.2 : 1.0;
-    const drag = isCloth && wear === WEAR_TATTERED ? clamp(baseDamp * 0.97, 0.5, 0.99) : baseDamp;
+    const clothStepDamp = Math.pow(clamp(baseDamp, 0.5, 0.995), 0.1);
+    const drag = isCloth ? (wear === WEAR_TATTERED ? clamp(clothStepDamp * 0.996, 0.9, 0.998) : clothStepDamp) : baseDamp;
 
-    this.nodePrevX[start] = this.nodeX[start] ?? ax; this.nodePrevY[start] = this.nodeY[start] ?? ay;
+    this.nodePrevX[start] = ax; this.nodePrevY[start] = ay;
     this.nodeX[start] = ax; this.nodeY[start] = ay;
     this.nodeImpX[start] = 0; this.nodeImpY[start] = 0;
     this.nodeHemSplitX[start] = 0; this.nodeHemSplitY[start] = 0;
 
     const dtSq = dt * dt;
     const maxStepDist = MAX_NODE_SPEED_PX_S * dt;
-    const flutterBase = (isCloth ? this.clothStepCount : this.microStepCount) * 1.15 + h * 1.7;
+    const flutterBase = this.microStepCount * 0.115 + h * 1.7;
 
     for (let i = 1; i < count; i += 1) {
       const slot = start + i;
@@ -445,15 +490,32 @@ export class SecondaryMotionPool {
         else { x1 += dx * diff * 0.45; y1 += dy * diff * 0.45; x2 -= dx * diff * 0.55; y2 -= dy * diff * 0.55; }
 
         if (y1 > this.floorY) y1 = this.floorY;
-        if (y2 > this.floorY) {
+        if (y2 >= this.floorY - 1e-3) {
           y2 = this.floorY;
           const curDx = x2 - x1; const curDy = y2 - y1;
-          if (Math.hypot(curDx, curDy) < restLen * 0.92 && Math.abs(curDy) < restLen * 0.5) {
+          if ((Math.hypot(curDx, curDy) < restLen * 0.92 || curDx * facing > 0.25) && Math.abs(curDy) < restLen * 0.55) {
             const horiz = Math.sqrt(Math.max(0, restLen * restLen - curDy * curDy));
-            x2 = x1 + (Math.abs(curDx) > 0.25 ? (curDx >= 0 ? 1 : -1) : -facing) * horiz;
+            x2 = x1 - facing * horiz;
           }
         }
         this.nodeX[aSlot] = x1; this.nodeY[aSlot] = y1; this.nodeX[bSlot] = x2; this.nodeY[bSlot] = y2;
+      }
+    }
+
+    // Final unidirectional root-to-tip clamp ensuring 0.00px root weld and bounded stretch
+    this.nodeX[start] = ax; this.nodeY[start] = ay;
+    for (let i = 1; i < count; i += 1) {
+      const aSlot = start + i - 1; const bSlot = start + i;
+      const restLen = this.nodeRestLen[bSlot] ?? 5;
+      const x1 = this.nodeX[aSlot] ?? ax; const y1 = this.nodeY[aSlot] ?? ay;
+      let x2 = this.nodeX[bSlot] ?? x1; let y2 = this.nodeY[bSlot] ?? y1;
+      const dx = x2 - x1; const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy);
+      if (dist > restLen * 1.02 && dist > 1e-5) {
+        const s = (restLen * 1.02) / dist;
+        x2 = x1 + dx * s;
+        y2 = Math.min(this.floorY, y1 + dy * s);
+        this.nodeX[bSlot] = x2; this.nodeY[bSlot] = y2;
       }
     }
 

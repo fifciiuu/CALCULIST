@@ -11,6 +11,7 @@ import type {
 } from '../presentation/battle/battle_types.ts';
 import { createNeutralCameraSnapshot } from '../presentation/battle/camera.ts';
 import { BattleChoreographer } from '../presentation/battle/choreographer.ts';
+import type { SecondaryWearState } from '../presentation/battle/secondary_motion_runtime.ts';
 import { ClockDriver } from '../presentation/clock_driver.ts';
 import {
   DEFAULT_PHYSICS_TUNING_SCALES,
@@ -67,6 +68,8 @@ export interface DevLabSnapshot {
   readonly railHidden: boolean;
   readonly showGizmos: boolean;
   readonly physicsHudEnabled: boolean;
+  readonly ambientPhysics: boolean;
+  readonly wearOverride: SecondaryWearState | null;
   readonly physicsTelemetry: Readonly<PhysicsTelemetryFrame>;
   readonly simTimeMs: number;
   readonly timeScale: number;
@@ -93,6 +96,8 @@ export interface DevLabController {
   setRailHidden(hidden: boolean): void;
   setGizmos(enabled: boolean): void;
   setPhysicsHud(enabled: boolean): void;
+  setAmbientPhysics(enabled: boolean): void;
+  setWearOverride(wear: SecondaryWearState | null): void;
   setPhysicsTuning(patch: Partial<PhysicsTuningScales>): void;
   resetPhysicsTuning(): void;
   triggerViolationTest(): void;
@@ -138,6 +143,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   let railHidden = false;
   let showGizmos = false;
   let physicsHudEnabled = false;
+  let ambientPhysics = true;
+  let wearOverride: SecondaryWearState | null = null;
   let violationTestActive = false;
   let biomeIndex = 0;
   let ambientAccumulatorMs = 0;
@@ -190,6 +197,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onToggleRail: () => setRailHidden(!railHidden),
     onToggleGizmos: () => setGizmos(!showGizmos),
     onTogglePhysicsHud: () => setPhysicsHud(!physicsHudEnabled),
+    onToggleAmbientPhysics: () => setAmbientPhysics(!ambientPhysics),
+    onCycleWearPreview: () => setWearOverride(wearOverride === null ? 'tattered' : wearOverride === 'tattered' ? 'disheveled' : wearOverride === 'disheveled' ? 'complete' : null),
     onCycleBiome: () => setBiomeIndex((biomeIndex + 1) % BIOMES.length),
     onCycleBufferView: () => {
       const curr = compositor.getDebugView();
@@ -254,6 +263,10 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     ui.btnHideRail.classList.toggle('is-active', railHidden);
     ui.btnGizmos.classList.toggle('is-active', showGizmos);
     ui.btnPhysicsHud.classList.toggle('is-active', physicsHudEnabled);
+    setButtonLabel(ui.btnAmbientPhys, ambientPhysics ? 'AMB PHYS: ON' : 'AMB PHYS: OFF');
+    ui.btnAmbientPhys.classList.toggle('is-active', ambientPhysics);
+    setButtonLabel(ui.btnWearPreview, wearOverride === null ? 'WEAR: AUTO' : wearOverride === 'tattered' ? 'WEAR: TATT' : wearOverride === 'disheveled' ? 'WEAR: WORN' : 'WEAR: FULL');
+    ui.btnWearPreview.classList.toggle('is-active', wearOverride !== null);
     physDrawer.sync(physicsHudEnabled, choreographer.getPhysicsTuningScales(), choreographer.getPhysicsTelemetry(), violationTestActive);
 
     const biome = BIOMES[biomeIndex] ?? BIOMES[0];
@@ -385,6 +398,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (enabled) ui.rail.scrollTop = ui.rail.scrollHeight;
     renderFrame();
   }
+  function setAmbientPhysics(enabled: boolean): void { ambientPhysics = enabled; choreographer.setAmbientPhysics(enabled); syncUiState(); renderFrame(); }
+  function setWearOverride(wear: SecondaryWearState | null): void { wearOverride = wear; choreographer.setWearOverride(wear); syncUiState(); renderFrame(); }
   function setPhysicsTuning(patch: Partial<PhysicsTuningScales>): void { choreographer.setPhysicsTuningScales(patch); syncUiState(); renderFrame(); }
   function resetPhysicsTuning(): void { violationTestActive = false; choreographer.clearInjectedViolations(); choreographer.setPhysicsTuningScales(DEFAULT_PHYSICS_TUNING_SCALES); syncUiState(); renderFrame(); }
   function triggerViolationTest(): void { violationTestActive = true; choreographer.injectAnatomyViolationTest(); syncUiState(); renderFrame(); }
@@ -518,6 +533,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'Period') { setPaused(true); stepManualMs(16); return; }
     if (code === 'KeyP') { setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'); return; }
     if (code === 'KeyY') { setPhysicsHud(!physicsHudEnabled); return; }
+    if (code === 'KeyA') { setAmbientPhysics(!ambientPhysics); return; }
     if (code === 'KeyF') { setRailHidden(!railHidden); }
   };
 
@@ -561,49 +577,15 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     setShowHolster,
     setLanePreset,
     setRailHidden,
-    setGizmos,
-    setPhysicsHud,
-    setPhysicsTuning,
-    resetPhysicsTuning,
-    triggerViolationTest,
-    clearViolationTest,
-    setBiomeIndex,
-    setBufferView,
-    setPaused,
-    setTimeScale,
-    playStrike,
-    playVictoryFlourish,
-    swapEquip,
-    resetBench,
-    stepManualMs,
-    scrubActionMs,
-    renderNow: renderFrame,
+    setGizmos, setPhysicsHud, setAmbientPhysics, setWearOverride, setPhysicsTuning, resetPhysicsTuning, triggerViolationTest, clearViolationTest,
+    setBiomeIndex, setBufferView, setPaused, setTimeScale, playStrike, playVictoryFlourish, swapEquip, resetBench, stepManualMs, scrubActionMs, renderNow: renderFrame,
     getSnapshot(): DevLabSnapshot {
       const biome = BIOMES[biomeIndex] ?? BIOMES[0];
       return {
-        mode,
-        weaponId,
-        verdict,
-        targetArchetype,
-        attackerArchetype,
-        damageType,
-        forceDodge,
-        forceLethal,
-        showHolster,
-        lanePreset,
-        railHidden,
-        showGizmos,
-        physicsHudEnabled,
-        physicsTelemetry: choreographer.getPhysicsTelemetry(),
-        simTimeMs: clock.getSimTimeMs(),
-        timeScale: clock.getTimeScale(),
-        paused: clock.isPaused(),
-        viewportMode: compositor.getLastLayout().mode,
-        bufferView: compositor.getDebugView(),
-        biomeId: biome ? biome.id : 'overworld_prison_cells',
-        litPixels: compositor.countLitPixels(),
-        lightAlpha: compositor.getLightAlpha(),
-        battle: choreographer.getSnapshot(),
+        mode, weaponId, verdict, targetArchetype, attackerArchetype, damageType, forceDodge, forceLethal, showHolster, lanePreset, railHidden, showGizmos, physicsHudEnabled, ambientPhysics, wearOverride,
+        physicsTelemetry: choreographer.getPhysicsTelemetry(), simTimeMs: clock.getSimTimeMs(), timeScale: clock.getTimeScale(), paused: clock.isPaused(),
+        viewportMode: compositor.getLastLayout().mode, bufferView: compositor.getDebugView(), biomeId: biome ? biome.id : 'overworld_prison_cells',
+        litPixels: compositor.countLitPixels(), lightAlpha: compositor.getLightAlpha(), battle: choreographer.getSnapshot(),
       };
     },
     getCanvas: () => ui.canvas,

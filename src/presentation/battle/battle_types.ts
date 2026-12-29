@@ -4,6 +4,7 @@ import type { DefenderCueArchetypeAdapter } from '../physics/contact_solver.ts';
 import type { DefenderCueKind } from '../physics/physics_types.ts';
 import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
+import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
 import type {
   FacingDirection,
   SkeletonArchetypeId,
@@ -199,6 +200,7 @@ export interface BattleSceneSnapshot {
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;
   readonly ranged?: RangedSceneSnapshot | null | undefined;
+  readonly secondaryMotion?: SecondaryMotionSceneSnapshot | null | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
   readonly defenderLaunched: boolean;

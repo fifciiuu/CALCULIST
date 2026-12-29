@@ -265,10 +265,10 @@ export function sampleThreeBeatGetUp(
 
   const pushPose = clampJointPose(spec.isFloating ? {
     ...endPose, rootOffsetX: lerp(startPose.rootOffsetX, endPose.rootOffsetX, 0.45), pelvisDropPx: 0,
-    hoverOffsetPx: endPose.hoverOffsetPx * 0.38, torsoLeanRad: lerp(endPose.torsoLeanRad, 0.26, 0.45 + 0.55 * depth),
-    headNodRad: lerp(endPose.headNodRad, 0.2, 0.5 + 0.5 * depth), frontShoulderRad: lerp(endPose.frontShoulderRad, 0.42, 0.5 + 0.5 * depth),
-    frontElbowFlexRad: lerp(endPose.frontElbowFlexRad, 0.92, 0.5 + 0.5 * depth), backShoulderRad: lerp(endPose.backShoulderRad, 0.64, 0.5 + 0.5 * depth),
-    backElbowFlexRad: lerp(endPose.backElbowFlexRad, 0.98, 0.5 + 0.5 * depth), clothSwayBias: -0.6 * depth,
+    hoverOffsetPx: endPose.hoverOffsetPx * 0.35, torsoLeanRad: lerp(endPose.torsoLeanRad, 0.24, 0.45 + 0.55 * depth),
+    headNodRad: lerp(endPose.headNodRad, 0.18, 0.5 + 0.5 * depth), frontShoulderRad: lerp(endPose.frontShoulderRad, 0.22, 0.55 + 0.45 * depth),
+    frontElbowFlexRad: lerp(endPose.frontElbowFlexRad, 0.36, 0.55 + 0.45 * depth), backShoulderRad: lerp(endPose.backShoulderRad, 0.38, 0.55 + 0.45 * depth),
+    backElbowFlexRad: lerp(endPose.backElbowFlexRad, 0.44, 0.55 + 0.45 * depth), clothSwayBias: -0.9 * depth,
   } : {
     ...endPose, rootOffsetX: lerp(startPose.rootOffsetX, endPose.rootOffsetX, 0.4), pelvisDropPx: endPose.pelvisDropPx + (3.6 + 2.6 * depth),
     hoverOffsetPx: 0, torsoLeanRad: lerp(endPose.torsoLeanRad, 0.38, 0.5 + 0.5 * depth), headNodRad: lerp(endPose.headNodRad, 0.28, 0.5 + 0.5 * depth),
@@ -396,7 +396,7 @@ export function stepDefenderVerticalLaunch(
       launch.postReturnWaitMs += simDtMs;
       if (launch.postReturnWaitMs >= standupDelayMs) {
         launch.phase = 'stand_up'; launch.elapsedMs = 0;
-        launch.standUpDurationMs = arch === 'ColossalPinnacle' ? 280 : 320;
+        launch.standUpDurationMs = arch === 'FloatingCaster' ? 240 : arch === 'ColossalPinnacle' ? 280 : 320;
         launch.startPose = rig.getSolvedFrame().pose; launch.riseDustFired = false;
       }
     }

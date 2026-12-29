@@ -160,8 +160,8 @@ describe('Pass 2B-PHYS-6a — A. Pool Cap Enforcement, Z-Order & Zero-Alloc Read
   });
 });
 
-describe('Pass 2B-PHYS-6a — B. Refresh-Rate Parity (30/60/90/120/144 Hz) & Scrub Reset', () => {
-  it('produces identical quantized cloth (12 FPS), ribbon, pendulum, prop spring, and hover states across 30/60/90/120/144 Hz and replays bit-identically after reset()', () => {
+describe('Pass 2B-PHYS-6a/6c — B. Refresh-Rate Parity (30/60/90/120/144 Hz), Smooth 1/120s Cloth & Scrub Reset', () => {
+  it('produces identical smooth native-Hz (1/120s) cloth, ribbon, pendulum, prop spring, and hover states across 30/60/90/120/144 Hz and replays bit-identically after reset()', () => {
     const runScenario = (hz: number) => {
       const pool = new SecondaryMotionPool();
       const cape = pool.registerClothChain({ fighterIndex: 0, anchorX: 160, anchorY: 180, wearState: 'tattered', facing: 1 });
@@ -200,6 +200,7 @@ describe('Pass 2B-PHYS-6a — B. Refresh-Rate Parity (30/60/90/120/144 Hz) & Scr
     };
 
     const ref = runScenario(120);
+    expect(VERLET_CLOTH_FPS).toBe(SECONDARY_MICRO_STEP_HZ);
     expect(ref.stats.microStepCount).toBe(SECONDARY_MICRO_STEP_HZ / 2);
     expect(ref.stats.clothStepCount).toBe(VERLET_CLOTH_FPS / 2);
 

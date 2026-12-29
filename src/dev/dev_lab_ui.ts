@@ -23,6 +23,8 @@ export interface DevLabUiCallbacks {
   readonly onToggleRail: () => void;
   readonly onToggleGizmos: () => void;
   readonly onTogglePhysicsHud: () => void;
+  readonly onToggleAmbientPhysics: () => void;
+  readonly onCycleWearPreview: () => void;
   readonly onCycleBiome: () => void;
   readonly onCycleBufferView: () => void;
   readonly onToggleBenchMode: () => void;
@@ -57,6 +59,8 @@ export interface DevLabUiRefs {
   readonly btnHideRail: HTMLButtonElement;
   readonly btnGizmos: HTMLButtonElement;
   readonly btnPhysicsHud: HTMLButtonElement;
+  readonly btnAmbientPhys: HTMLButtonElement;
+  readonly btnWearPreview: HTMLButtonElement;
   readonly btnBiome: HTMLButtonElement;
   readonly btnLight: HTMLButtonElement;
   readonly btnMode: HTMLButtonElement;
@@ -229,6 +233,10 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const btnGizmos = makeKbdBtn(null, 'GIZMOS', 'Toggle socket and hurtbox gizmos', cb.onToggleGizmos);
   const btnPhysicsHud = makeKbdBtn('Y', 'PHYS HUD', 'Toggle physics telemetry HUD and sliders', cb.onTogglePhysicsHud);
   btnPhysicsHud.dataset.control = 'phys-hud';
+  const btnAmbientPhys = makeKbdBtn('A', 'AMB PHYS: ON', 'Toggle ambient secondary cloth, ribbons, pendulums, and blur', cb.onToggleAmbientPhysics);
+  btnAmbientPhys.dataset.control = 'ambient-phys';
+  const btnWearPreview = makeKbdBtn(null, 'WEAR: AUTO', 'Cycle cape wear state preview (AUTO/FULL/WORN/TATT)', cb.onCycleWearPreview);
+  btnWearPreview.dataset.control = 'wear-preview';
   const btnBiome = makeKbdBtn(null, 'PRISON', 'Cycle 8 biomes', cb.onCycleBiome);
   const btnLight = makeKbdBtn(null, 'COMP', 'Cycle buffer debug view', cb.onCycleBufferView);
 
@@ -241,6 +249,8 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnHideRail,
     btnGizmos,
     btnPhysicsHud,
+    btnAmbientPhys,
+    btnWearPreview,
     btnBiome,
     btnLight,
   );
@@ -293,6 +303,8 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnHideRail,
     btnGizmos,
     btnPhysicsHud,
+    btnAmbientPhys,
+    btnWearPreview,
     btnBiome,
     btnLight,
     btnMode,

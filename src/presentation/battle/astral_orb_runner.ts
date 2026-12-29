@@ -14,7 +14,7 @@ import {
   type AstralOrbBacklashPulseVisual, type AstralOrbCollapsingStarVisual,
   type AstralOrbCosmicMoteVisual, type AstralOrbCritShardVisual,
   type AstralOrbGravitySphereVisual, type AstralOrbImpactBurstVisual,
-  type AstralOrbMoteSample, type AstralOrbSceneSnapshot,
+  type AstralOrbMoteSample, type AstralOrbReformVisual, type AstralOrbSceneSnapshot,
   type AstralOrbSmokeCurlVisual, type AstralOrbSphereKind, type AstralOrbTrailPoint,
 } from '../render/astral_orb_fx.ts';
 import { getSafeCeilingY } from '../render/clips/clip_contracts.ts';
@@ -23,7 +23,9 @@ import type { SkeletonRig } from '../render/skeletons.ts';
 import {
   ASTRAL_ORB_BACKLASH_IMPLODE_DURATION_MS, ASTRAL_ORB_BACKLASH_IMPLODE_MS,
   ASTRAL_ORB_BACKLASH_PINCH_START_MS, ASTRAL_ORB_HITSTOP_CREEP_SCALE,
-  type ActiveOrbBacklashImplode, type ActiveOrbBurst, type ActiveOrbCosmicMote, type ActiveOrbSmoke,
+  ASTRAL_ORB_REFORM_DURATION_MS, ASTRAL_ORB_REFORM_SNAP_FRAC, ASTRAL_ORB_TORSO_CLEARANCE_PX,
+  type ActiveOrbBacklashImplode, type ActiveOrbBurst, type ActiveOrbCosmicMote,
+  type ActiveOrbReform, type ActiveOrbSmoke,
   pushOrbCosmicMote, spawnAstralOrbBacklashFx, spawnOrbGrazeWaveFx, spawnOrbWhiffGrayPuff,
   stepAstralOrbHitstopParticles,
 } from './astral_orb_motes.ts';
@@ -35,6 +37,7 @@ import type { DefenderSkidTracker } from './defender_cue_runner.ts';
 export {
   ASTRAL_ORB_BACKLASH_IMPLODE_DURATION_MS, ASTRAL_ORB_BACKLASH_IMPLODE_MS,
   ASTRAL_ORB_BACKLASH_PINCH_START_MS, ASTRAL_ORB_HITSTOP_CREEP_SCALE,
+  ASTRAL_ORB_REFORM_DURATION_MS, ASTRAL_ORB_REFORM_SNAP_FRAC, ASTRAL_ORB_TORSO_CLEARANCE_PX,
   spawnAstralOrbBacklashFx, stepAstralOrbHitstopParticles,
 };
 
@@ -68,6 +71,8 @@ interface ActiveCollapsingStar {
 export interface AstralOrbRunnerState {
   readonly spring: PropSpringState; springInitialized: boolean; phaseRad: number; bobFrame: number;
   glowIntensity: number; isCritOverdrive: boolean; isBacklashFlare: boolean; orbHidden: boolean;
+  handheldReleased: boolean; reformStartedForAction: boolean; lastActionRef: LiveActionState | null;
+  reform: ActiveOrbReform | null;
   snapJoltFired: boolean; whiffLaunched: boolean; starCollapseLaunched: boolean; starPullAccumMs: number;
   orbMoteAccumMs: number; backlashPinch: AstralOrbBacklashPulseVisual | null;
   backlashImplode: ActiveOrbBacklashImplode | null;
@@ -82,6 +87,7 @@ export interface AstralOrbStepContext {
   readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig; readonly lanePreset: LanePreset;
   readonly simDtMs: number; readonly simTimeMs: number; readonly victoryFlourishElapsedMs: number;
   readonly whiffDistanceT: number; readonly grazeDistanceT: number;
+  readonly isEquipped?: boolean | undefined; readonly suppressAmbientMotes?: boolean | undefined;
   readonly pools: RenderPools; readonly rng: SeededRng;
   readonly onTriggerRecoil: (tier: 'normal' | 'crit', impulsePxS: number) => void;
 }
@@ -92,9 +98,10 @@ export function createAstralOrbRunnerState(): AstralOrbRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 18, maxJoltSpeedPxS: 180, maxDisplacementPx: 26 }),
     springInitialized: false, phaseRad: 0, bobFrame: 0, glowIntensity: 0.36,
-    isCritOverdrive: false, isBacklashFlare: false, orbHidden: false, snapJoltFired: false,
-    whiffLaunched: false, starCollapseLaunched: false, starPullAccumMs: 0, orbMoteAccumMs: 0,
-    backlashPinch: null, backlashImplode: null,
+    isCritOverdrive: false, isBacklashFlare: false, orbHidden: false,
+    handheldReleased: false, reformStartedForAction: false, lastActionRef: null, reform: null,
+    snapJoltFired: false, whiffLaunched: false, starCollapseLaunched: false, starPullAccumMs: 0,
+    orbMoteAccumMs: 0, backlashPinch: null, backlashImplode: null,
     launchedHits: new Set<number>(), spheres: [], stagingShards: [], cometShards: [],
     collapsingStar: null, bursts: [], cosmicMotes: [], smokeCurl: null,
   };
@@ -102,8 +109,9 @@ export function createAstralOrbRunnerState(): AstralOrbRunnerState {
 
 export function clearAstralOrbRunnerState(state: AstralOrbRunnerState): void {
   state.springInitialized = false; state.glowIntensity = 0.36; state.isCritOverdrive = false;
-  state.isBacklashFlare = false; state.orbHidden = false; state.snapJoltFired = false;
-  state.whiffLaunched = false; state.starCollapseLaunched = false; state.starPullAccumMs = 0;
+  state.isBacklashFlare = false; state.orbHidden = false;
+  state.handheldReleased = false; state.reformStartedForAction = false; state.lastActionRef = null; state.reform = null;
+  state.snapJoltFired = false; state.whiffLaunched = false; state.starCollapseLaunched = false; state.starPullAccumMs = 0;
   state.orbMoteAccumMs = 0; state.backlashPinch = null; state.backlashImplode = null;
   state.launchedHits.clear(); state.spheres.length = 0; state.stagingShards.length = 0;
   state.cometShards.length = 0; state.collapsingStar = null; state.bursts.length = 0;
@@ -145,21 +153,39 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   const verdict = liveAction?.request.verdict ?? null;
   const isOrbAction = liveAction !== null && liveAction.request.weaponId === 'astral_orb';
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
+  const rootX = attackerRig.getRootX();
+  const isEquipped = ctx.isEquipped !== false;
+
+  if (isOrbAction && state.lastActionRef !== liveAction) {
+    state.lastActionRef = liveAction;
+    state.handheldReleased = false;
+    state.reformStartedForAction = false;
+    state.reform = null;
+  } else if (!isOrbAction && state.lastActionRef !== null) {
+    state.lastActionRef = null;
+  }
 
   state.phaseRad = (state.phaseRad + (simDtMs / 1000) * 2.8) % (Math.PI * 2);
   state.bobFrame = Math.floor(Math.max(0, simTimeMs) / (1000 / 12)) % 12;
   state.stagingShards.length = 0;
 
-  // Phase-shifted 12 FPS float bob hovering cleanly above open palm
+  // Phase-shifted 12 FPS float bob hovering cleanly in front of open palm
   const phaseBob = Math.sin((state.bobFrame / 12) * Math.PI * 2 + 0.9) * 1.1;
-  let targetX = handMain.x + 2.8 * facing;
-  let targetY = handMain.y - 4.2 + phaseBob;
+  const rawPalmX = handMain.x + 2.8 * facing;
+  const palmTargetX = (rawPalmX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX
+    ? rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing
+    : rawPalmX;
+  const palmTargetY = computeOrbSafeOverheadY(lanePreset, handMain.y - 4.2 + phaseBob, 6);
+  let targetX = palmTargetX;
+  let targetY = palmTargetY;
   let glowIntensity = 0.36; let isCritOverdrive = false; let isBacklashFlare = false; let orbHidden = false;
+  const isBacklash = isOrbAction && verdict === 'Backlash';
 
   if (victoryFlourishElapsedMs >= 0) {
+    state.handheldReleased = false; state.reform = null;
     if (victoryFlourishElapsedMs < ASTRAL_ORB_FLOURISH_SNAP_MS) {
       orbHidden = true; state.snapJoltFired = false;
-      targetX = handMain.x + 3.0 * facing; targetY = handMain.y - 7.0;
+      targetX = palmTargetX; targetY = computeOrbSafeOverheadY(lanePreset, handMain.y - 7.0, 6);
     } else {
       orbHidden = false;
       glowIntensity = victoryFlourishElapsedMs < ASTRAL_ORB_FLOURISH_SNAP_MS + 320 ? 0.62 : 0.38;
@@ -168,24 +194,23 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   } else if (isOrbAction && liveAction) {
     if (verdict === 'Crit') {
       isCritOverdrive = true;
-      const inSplitWindow = liveAction.elapsedMs >= 160 && activeElapsed < ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS + 260;
-      orbHidden = inSplitWindow;
-      const overheadX = attackerRig.getRootX() + 4 * facing;
+      const overheadX = rootX + Math.max(ASTRAL_ORB_TORSO_CLEARANCE_PX, 6) * facing;
       const overheadY = computeOrbSafeOverheadY(lanePreset, head.y - 14, 8);
       if (liveAction.elapsedMs < 160) {
         const u = clamp01(liveAction.elapsedMs / 160);
-        targetX = targetX + (overheadX - targetX) * u; targetY = targetY + (overheadY - targetY) * u;
-      } else if (inSplitWindow) {
-        targetX = overheadX; targetY = overheadY;
+        targetX = palmTargetX + (overheadX - palmTargetX) * u;
+        targetY = palmTargetY + (overheadY - palmTargetY) * u;
+      } else if (!state.reformStartedForAction) {
+        state.handheldReleased = true;
       }
-      glowIntensity = inSplitWindow ? 0.64 : 0.42;
+      glowIntensity = state.handheldReleased ? 0.64 : 0.42;
     } else if (verdict === 'Backlash') {
       isBacklashFlare = liveAction.elapsedMs >= ASTRAL_ORB_BACKLASH_PINCH_START_MS && liveAction.elapsedMs <= 390;
       glowIntensity = isBacklashFlare ? 0.68 : 0.24;
       if (liveAction.elapsedMs >= ASTRAL_ORB_BACKLASH_PINCH_START_MS && liveAction.elapsedMs < ASTRAL_ORB_BACKLASH_IMPLODE_MS && state.backlashImplode === null) {
         const p = clamp01((liveAction.elapsedMs - ASTRAL_ORB_BACKLASH_PINCH_START_MS) / (ASTRAL_ORB_BACKLASH_IMPLODE_MS - ASTRAL_ORB_BACKLASH_PINCH_START_MS));
         targetX = (handMain.x + handOff.x) * 0.5 + 0.8 * facing + Math.sin(p * 42) * 1.1;
-        targetY = Math.min(handMain.y, handOff.y) - 2.6 + Math.cos(p * 37) * 0.9;
+        targetY = computeOrbSafeOverheadY(lanePreset, Math.min(handMain.y, handOff.y) - 2.6 + Math.cos(p * 37) * 0.9, 6);
       }
     } else {
       glowIntensity = activeElapsed >= 0 ? 0.5 : 0.36;
@@ -195,8 +220,116 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   }
 
   targetY = computeOrbSafeOverheadY(lanePreset, targetY, 6);
-  if (!state.springInitialized) { resetPropSpring(state.spring, targetX, targetY); state.springInitialized = true; }
-  else stepPropSpring(state.spring, targetX, targetY, simDtMs, false);
+  if (!isBacklash && (targetX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX) {
+    targetX = rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing;
+  }
+
+  const muzzleX = (state.springInitialized ? state.spring.x : targetX) + 2 * facing;
+  const muzzleY = state.springInitialized ? state.spring.y : targetY;
+  stepActiveOrbVfx(state, simDtMs, pools, rng);
+
+  if (isOrbAction && liveAction) {
+    const defHb = defenderRig.getSockets().hurtbox;
+    if (verdict === 'Crit') {
+      stepAstralOrbCritChoreography(ctx, activeElapsed, defHb, facing);
+    } else if (activeElapsed >= 0 && verdict === 'Whiff') {
+      if (!state.whiffLaunched && activeElapsed >= 90) {
+        state.whiffLaunched = true;
+        state.handheldReleased = true;
+        const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+        const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT;
+        const whiffX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
+        const effT = Math.abs(defHb.centerX - muzzleX) > 1 ? (whiffX - muzzleX) / (defHb.centerX - muzzleX) : ctx.whiffDistanceT;
+        const params = solveBallisticProjectileParams({
+          startX: muzzleX, startY: muzzleY, targetX: whiffX,
+          targetY: muzzleY + (defHb.centerY - muzzleY) * effT,
+          flightMs: ASTRAL_ORB_WHIFF_FLIGHT_MS, mode: 'spin', arcHeightPx: 5, floorY: ARENA_FLOOR_Y,
+        });
+        state.spheres.push({
+          hitIndex: -1, kind: 'orb_whiff', params, radiusPx: 4.5, isWhiff: true, isGraze: false, isDodged: false,
+          facing, elapsedMs: 0, pulsePhaseRad: 0, moteAccumMs: 0, arrivedHandled: false,
+          sample: sampleBallisticProjectile(params, 0),
+        });
+      }
+    } else if (activeElapsed >= 0 && (verdict === 'Normal' || verdict === 'Graze')) {
+      for (let i = 0; i < liveAction.script.hits.length; i += 1) {
+        const hit = liveAction.script.hits[i];
+        if (!hit || state.launchedHits.has(i)) continue;
+        const win = resolveOrbHitWindow(verdict, i, hit);
+        if (!win || win.kind === 'crit_comet' || activeElapsed < win.launchActiveMs) continue;
+        state.launchedHits.add(i);
+        state.handheldReleased = true;
+        const isGraze = verdict === 'Graze';
+        const isDodged = isHitDodgedForAction(liveAction.request, i);
+        const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+        const tx = isGraze && !isDodged ? muzzleX + (frontEdgeX - muzzleX) * ctx.grazeDistanceT : defHb.centerX;
+        const ty = isGraze && !isDodged ? muzzleY + (defHb.centerY - muzzleY) * ctx.grazeDistanceT : defHb.centerY;
+        const params = solveBallisticProjectileParams({
+          startX: muzzleX, startY: muzzleY, targetX: tx, targetY: ty,
+          flightMs: win.flightMs, mode: 'spin', arcHeightPx: isGraze ? 3 : 6, floorY: ARENA_FLOOR_Y,
+        });
+        const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
+        state.spheres.push({
+          hitIndex: i, kind: win.kind, params, radiusPx: isGraze ? 5.2 : 6.2,
+          isWhiff: false, isGraze, isDodged, facing, elapsedMs: initElapsed, pulsePhaseRad: 0, moteAccumMs: 24,
+          arrivedHandled: false, sample: sampleBallisticProjectile(params, initElapsed),
+        });
+        if (verdict === 'Normal') ctx.onTriggerRecoil('normal', ASTRAL_ORB_NORMAL_RECOIL_IMPULSE_PX_S);
+      }
+    }
+  }
+
+  // Trigger 240ms Cosmic Reform Condensation right after Normal/Graze/Whiff sphere or Crit Collapsing Star resolves
+  if (state.handheldReleased && !state.reformStartedForAction && victoryFlourishElapsedMs < 0) {
+    const critResolved =
+      isOrbAction && verdict === 'Crit'
+        ? state.starCollapseLaunched &&
+          state.collapsingStar === null &&
+          !state.cometShards.some((sh) => !sh.isDodged || sh.elapsedMs < sh.params.flightMs + 120)
+        : !state.spheres.some((s) => !s.isDodged || s.elapsedMs < s.params.flightMs + 140);
+    if (critResolved) {
+      state.reformStartedForAction = true;
+      state.reform = {
+        x: palmTargetX, y: palmTargetY, elapsedMs: 0,
+        durationMs: ASTRAL_ORB_REFORM_DURATION_MS,
+        isCritOverdrive: isOrbAction && verdict === 'Crit', snappedIn: false,
+      };
+    }
+  }
+
+  if (state.reform) {
+    state.reform.x = palmTargetX;
+    state.reform.y = palmTargetY;
+    state.reform.elapsedMs += simDtMs;
+    const rp = clamp01(state.reform.elapsedMs / Math.max(1, state.reform.durationMs));
+    if (rp < ASTRAL_ORB_REFORM_SNAP_FRAC) {
+      orbHidden = true;
+    } else {
+      if (!state.reform.snappedIn) {
+        state.reform.snappedIn = true;
+        state.handheldReleased = false;
+        resetPropSpring(state.spring, palmTargetX, palmTargetY);
+        state.springInitialized = true;
+      }
+      orbHidden = false;
+      const snapFade = 1 - clamp01((rp - ASTRAL_ORB_REFORM_SNAP_FRAC) / (1 - ASTRAL_ORB_REFORM_SNAP_FRAC));
+      glowIntensity = Math.max(glowIntensity, 0.36 + 0.28 * snapFade);
+    }
+    if (state.reform.elapsedMs >= state.reform.durationMs) state.reform = null;
+  } else if (state.handheldReleased) {
+    orbHidden = true;
+  }
+
+  if (!state.springInitialized || (orbHidden && !isBacklash)) {
+    resetPropSpring(state.spring, targetX, targetY);
+    state.springInitialized = true;
+  } else {
+    stepPropSpring(state.spring, targetX, targetY, simDtMs, false);
+    if (!isBacklash && (state.spring.x - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX) {
+      state.spring.x = rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing;
+      if (state.spring.vx * facing < 0) state.spring.vx = 0;
+    }
+  }
   state.glowIntensity = glowIntensity; state.isCritOverdrive = isCritOverdrive;
   state.isBacklashFlare = isBacklashFlare; state.orbHidden = orbHidden;
 
@@ -212,7 +345,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
     state.backlashPinch = null;
   }
 
-  if (!orbHidden && simDtMs > 0) {
+  if (isEquipped && !ctx.suppressAmbientMotes && !orbHidden && simDtMs > 0) {
     state.orbMoteAccumMs += simDtMs;
     const interval = isCritOverdrive || isBacklashFlare ? 72 : 120;
     if (state.orbMoteAccumMs >= interval) {
@@ -227,62 +360,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
     }
   }
 
-  const muzzleX = state.spring.x + 2 * facing; const muzzleY = state.spring.y;
-  stepActiveOrbVfx(state, simDtMs, pools, rng);
-  if (!isOrbAction || !liveAction) return { muzzleX, muzzleY };
-
-  const defHb = defenderRig.getSockets().hurtbox;
-  if (verdict === 'Crit') {
-    stepAstralOrbCritChoreography(ctx, activeElapsed, defHb, facing);
-    return { muzzleX, muzzleY };
-  }
-  if (activeElapsed < 0) return { muzzleX, muzzleY };
-
-  if (verdict === 'Whiff') {
-    if (!state.whiffLaunched && activeElapsed >= 90) {
-      state.whiffLaunched = true; applyPropHitJolt(state.spring, -26 * facing, -16);
-      const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
-      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT;
-      const whiffX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
-      const effT = Math.abs(defHb.centerX - muzzleX) > 1 ? (whiffX - muzzleX) / (defHb.centerX - muzzleX) : ctx.whiffDistanceT;
-      const params = solveBallisticProjectileParams({
-        startX: muzzleX, startY: muzzleY, targetX: whiffX,
-        targetY: muzzleY + (defHb.centerY - muzzleY) * effT,
-        flightMs: ASTRAL_ORB_WHIFF_FLIGHT_MS, mode: 'spin', arcHeightPx: 5, floorY: ARENA_FLOOR_Y,
-      });
-      state.spheres.push({
-        hitIndex: -1, kind: 'orb_whiff', params, radiusPx: 4.5, isWhiff: true, isGraze: false, isDodged: false,
-        facing, elapsedMs: 0, pulsePhaseRad: 0, moteAccumMs: 0, arrivedHandled: false,
-        sample: sampleBallisticProjectile(params, 0),
-      });
-    }
-    return { muzzleX, muzzleY };
-  }
-
-  for (let i = 0; i < liveAction.script.hits.length; i += 1) {
-    const hit = liveAction.script.hits[i];
-    if (!hit || state.launchedHits.has(i)) continue;
-    const win = resolveOrbHitWindow(verdict!, i, hit);
-    if (!win || win.kind === 'crit_comet' || activeElapsed < win.launchActiveMs) continue;
-    state.launchedHits.add(i); applyPropHitJolt(state.spring, -36 * facing, -12);
-    const isGraze = verdict === 'Graze';
-    const isDodged = isHitDodgedForAction(liveAction.request, i);
-    const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
-    const tx = isGraze && !isDodged ? muzzleX + (frontEdgeX - muzzleX) * ctx.grazeDistanceT : defHb.centerX;
-    const ty = isGraze && !isDodged ? muzzleY + (defHb.centerY - muzzleY) * ctx.grazeDistanceT : defHb.centerY;
-    const params = solveBallisticProjectileParams({
-      startX: muzzleX, startY: muzzleY, targetX: tx, targetY: ty,
-      flightMs: win.flightMs, mode: 'spin', arcHeightPx: isGraze ? 3 : 6, floorY: ARENA_FLOOR_Y,
-    });
-    const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
-    state.spheres.push({
-      hitIndex: i, kind: win.kind, params, radiusPx: isGraze ? 5.2 : 6.2,
-      isWhiff: false, isGraze, isDodged, facing, elapsedMs: initElapsed, pulsePhaseRad: 0, moteAccumMs: 24,
-      arrivedHandled: false, sample: sampleBallisticProjectile(params, initElapsed),
-    });
-    if (verdict === 'Normal') ctx.onTriggerRecoil('normal', ASTRAL_ORB_NORMAL_RECOIL_IMPULSE_PX_S);
-  }
-  return { muzzleX, muzzleY };
+  return { muzzleX: state.spring.x + 2 * facing, muzzleY: state.spring.y };
 }
 
 function stepAstralOrbCritChoreography(
@@ -316,7 +394,7 @@ function stepAstralOrbCritChoreography(
     if (!hit || state.launchedHits.has(i)) continue;
     const win = resolveOrbHitWindow('Crit', i, hit);
     if (!win || activeElapsed < win.launchActiveMs) continue;
-    state.launchedHits.add(i); applyPropHitJolt(state.spring, -34 * facing, i === 0 ? -18 : 18);
+    state.launchedHits.add(i);
     const startX = splitCenterX + (i === 0 ? 4 : -2) * facing;
     const startY = Math.max(safeCeil + 6, splitCenterY + (i === 0 ? -5 : 4));
     const params = solveBallisticProjectileParams({
@@ -347,7 +425,7 @@ function stepAstralOrbCritChoreography(
     state.starPullAccumMs += simDtMs;
     while (state.starPullAccumMs >= 36) { state.starPullAccumMs -= 36; spawnAirPullParticle(pools, rng, curX, curY); }
   } else if (!state.starCollapseLaunched && activeElapsed >= ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS) {
-    state.starCollapseLaunched = true; applyPropHitJolt(state.spring, -54 * facing, 44);
+    state.starCollapseLaunched = true;
     state.collapsingStar = {
       x: defHb.centerX, y: defHb.centerY, startY: starOverheadY, targetY: defHb.centerY, phase: 'collapse',
       elapsedMs: activeElapsed - ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS,
@@ -545,6 +623,13 @@ export function buildAstralOrbSceneSnapshot(state: AstralOrbRunnerState): Astral
   const smokeCurl: AstralOrbSmokeCurlVisual | null = state.smokeCurl
     ? { x: state.smokeCurl.x, y: state.smokeCurl.y, progress: clamp01(state.smokeCurl.elapsedMs / Math.max(1, state.smokeCurl.durationMs)) }
     : null;
+  const reform: AstralOrbReformVisual | null = state.reform
+    ? {
+        x: state.reform.x, y: state.reform.y,
+        progress: clamp01(state.reform.elapsedMs / Math.max(1, state.reform.durationMs)),
+        isCritOverdrive: state.reform.isCritOverdrive,
+      }
+    : null;
   return {
     orb: state.springInitialized
       ? {
@@ -553,6 +638,6 @@ export function buildAstralOrbSceneSnapshot(state: AstralOrbRunnerState): Astral
           isBacklashFlare: state.isBacklashFlare, hidden: state.orbHidden,
         }
       : null,
-    spheres, critShards, collapsingStar, impactBursts, cosmicMotes, backlashPulse, smokeCurl,
+    spheres, critShards, collapsingStar, impactBursts, cosmicMotes, backlashPulse, smokeCurl, reform,
   };
 }

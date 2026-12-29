@@ -93,7 +93,12 @@ function rasterizeBackCape(frame: SolvedSkeletonFrame): void {
   drawClothStrip(frame.backClothLocal, capeR, Math.max(1.1, capeR * 0.55), 1, 1, 1);
 }
 
-function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps, skipBackCape: boolean): void {
+function rasterizeTorsoGroup(
+  frame: SolvedSkeletonFrame,
+  compiled: CompiledRamps,
+  skipBackCape: boolean,
+  skipStaticFrontStole: boolean,
+): void {
   const spec = frame.archetype;
   const id = spec.id;
   if (!skipBackCape) {
@@ -178,7 +183,9 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
   if (id === 'Humanoid') {
     drawBoxLocal(frame.pelvisLocalX + 0.4, frame.pelvisLocalY - 1.2, 1.8, 1.6, 9, 2, 0);
   }
-  drawClothStrip(frame.frontStoleLocal, id === 'ColossalPinnacle' ? 2.4 : 1.8, 1.1, 9, id === 'ColossalPinnacle' || id === 'FloatingCaster' ? 2 : 1, 0);
+  if (!skipStaticFrontStole) {
+    drawClothStrip(frame.frontStoleLocal, id === 'ColossalPinnacle' ? 2.4 : 1.8, 1.1, 9, id === 'ColossalPinnacle' || id === 'FloatingCaster' ? 2 : 1, 0);
+  }
 
   const midChestX = (frame.pelvisLocalX + frame.chestLocalX) * 0.5 + 1.2;
   const midChestY = (frame.pelvisLocalY + frame.chestLocalY) * 0.5;
@@ -204,7 +211,7 @@ function rasterizeTorsoGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps
   }
 }
 
-function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps): void {
+function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps, skipStaticPlume: boolean): void {
   const spec = frame.archetype;
   const id = spec.id;
   const hx = frame.headLocalX;
@@ -220,7 +227,7 @@ function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps)
     drawCapsule(frame.chestLocalX, frame.chestLocalY, hx + 1.5, hy, spec.headRxPx * 0.55, spec.headRxPx * 0.5, 2, 3, 0);
     if (id === 'Humanoid') {
       drawDisc(hx, hy, spec.headRyPx, spec.headRxPx, 3, 1, 0);
-      drawCapsule(hx - spec.headRyPx + 1, hy + 0.5, hx - spec.headRyPx - spec.crownExtraPx, hy + 1.8, 2.2, 0.8, 3, 1, 0);
+      if (!skipStaticPlume) drawCapsule(hx - spec.headRyPx + 1, hy + 0.5, hx - spec.headRyPx - spec.crownExtraPx, hy + 1.8, 2.2, 0.8, 3, 1, 0);
       drawBoxLocal(hx - 1.5, hy - spec.headRxPx + 0.4, 3.0, 2.4, 4, 3, 0, compiled.inkAbgr);
       const ex = toPx(hx);
       const ey = toPx(hy - spec.headRxPx + 1.2);
@@ -267,7 +274,7 @@ function rasterizeHeadGroup(frame: SolvedSkeletonFrame, compiled: CompiledRamps)
 
   if (id === 'Humanoid') {
     drawDisc(hx, hy, spec.headRxPx, spec.headRyPx, 3, 1, 0);
-    drawCapsule(hx - 1.5, hy - spec.headRyPx + 1, hx - 4.5, hy - spec.headRyPx - spec.crownExtraPx, 2.4, 0.8, 3, 1, 0);
+    if (!skipStaticPlume) drawCapsule(hx - 1.5, hy - spec.headRyPx + 1, hx - 4.5, hy - spec.headRyPx - spec.crownExtraPx, 2.4, 0.8, 3, 1, 0);
     drawBoxLocal(hx - 1.0, hy - 2.3, 4.8, 1.1, 4, 2, 0);
     drawBoxLocal(hx + 0.6, hy - 1.5, 3.2, 3.0, 4, 3, 0, compiled.inkAbgr);
     const eyeY = toPx(hy - 0.5);
@@ -456,12 +463,12 @@ export function renderSolvedSkeleton(
     options.callbacks?.onLayerDrawn?.('backWeapon');
 
     resetScratch();
-    rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true);
+    rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true, options.skipStaticFrontStole === true);
     flushScratchLayer(compositor, frame, compiled, true);
     options.callbacks?.onLayerDrawn?.('torso');
 
     resetScratch();
-    rasterizeHeadGroup(frame, compiled);
+    rasterizeHeadGroup(frame, compiled, options.skipStaticPlume === true);
     flushScratchLayer(compositor, frame, compiled, true);
     options.callbacks?.onLayerDrawn?.('head');
 

@@ -16,6 +16,7 @@ import {
 } from '../render/ranged_renderer.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import {
+  ASTRAL_ORB_TORSO_CLEARANCE_PX,
   type AstralOrbRunnerState, buildAstralOrbSceneSnapshot, clearAstralOrbRunnerState, createAstralOrbRunnerState,
   onAstralOrbImpactGate, spawnAstralOrbBacklashFx, stepAstralOrbRunner,
 } from './astral_orb_runner.ts';
@@ -61,7 +62,8 @@ interface ActiveCastRecoil {
   params: CastRecoilParams | null; readonly scratch: CastRecoilSample;
 }
 export interface RangedRunnerState {
-  weaponId: RangedWeaponId | null; aimAngleRad: number; muzzleX: number; muzzleY: number;
+  weaponId: RangedWeaponId | null; lastAttackerWeapon: WeaponId | null;
+  aimAngleRad: number; muzzleX: number; muzzleY: number;
   readonly shatters: ActiveArcaneShatter[]; readonly recoil: ActiveCastRecoil;
   readonly wand: WandRunnerState; readonly tome: TomeRunnerState;
   readonly bow: BowRunnerState; readonly daggers: DaggersRunnerState;
@@ -72,12 +74,14 @@ export interface RangedStepContext {
   readonly attackerWeapon: WeaponId; readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
   readonly attackerHomeX: number; readonly lanePreset: LanePreset; readonly weaponAngleRad: number;
   readonly simDtMs: number; readonly simTimeMs?: number | undefined;
-  readonly victoryFlourishElapsedMs?: number | undefined; readonly pools: RenderPools; readonly rng: SeededRng;
+  readonly victoryFlourishElapsedMs?: number | undefined;
+  readonly suppressAmbientMotes?: boolean | undefined;
+  readonly pools: RenderPools; readonly rng: SeededRng;
 }
 
 export function createRangedRunnerState(): RangedRunnerState {
   return {
-    weaponId: null, aimAngleRad: 0, muzzleX: 0, muzzleY: 0, shatters: [],
+    weaponId: null, lastAttackerWeapon: null, aimAngleRad: 0, muzzleX: 0, muzzleY: 0, shatters: [],
     recoil: {
       active: false, elapsedMs: 0, returning: false, returnElapsedMs: 0,
       fromOffsetX: 0, currentOffsetX: 0, peakDistancePx: 0, params: null,
@@ -97,6 +101,21 @@ export function clearRangedRunnerState(state: RangedRunnerState): void {
   clearWandRunnerState(state.wand); clearTomeRunnerState(state.tome);
   clearBowRunnerState(state.bow); clearDaggersRunnerState(state.daggers);
   clearAstralOrbRunnerState(state.astralOrb);
+}
+
+// Extinguishes weapon-owned ambient motes, dust rings, and active hover state immediately on swap
+export function syncRangedWeaponOwnership(state: RangedRunnerState, activeWeapon: WeaponId): void {
+  const prev = state.lastAttackerWeapon;
+  if (prev !== null && prev !== activeWeapon) {
+    if (prev === 'astral_orb') clearAstralOrbRunnerState(state.astralOrb);
+    else if (prev === 'tome') clearTomeRunnerState(state.tome);
+    else if (prev === 'wand') clearWandRunnerState(state.wand);
+    else if (prev === 'bow') clearBowRunnerState(state.bow);
+    else if (prev === 'throwing_daggers') clearDaggersRunnerState(state.daggers);
+    if (isRangedWeaponId(prev)) state.shatters.length = 0;
+  }
+  state.lastAttackerWeapon = activeWeapon;
+  state.weaponId = isRangedWeaponId(activeWeapon) ? activeWeapon : null;
 }
 
 // Aims directly along muzzle -> target hurtbox center (upward for bosses, downward symmetrically for boss->hero)
@@ -194,9 +213,9 @@ export function spawnRangedBacklashFx(
 
 export function stepRangedRunner(ctx: RangedStepContext): void {
   const { state, liveAction, attackerWeapon, attackerRig, defenderRig, attackerHomeX, lanePreset, simDtMs, pools, rng } = ctx;
+  syncRangedWeaponOwnership(state, attackerWeapon);
   const defHb = defenderRig.getSockets().hurtbox;
   if (isRangedWeaponId(attackerWeapon)) {
-    state.weaponId = attackerWeapon;
     const muzzle = resolveLiveRangedMuzzle(attackerRig, attackerWeapon, ctx.weaponAngleRad);
     state.muzzleX = muzzle.x; state.muzzleY = muzzle.y;
     state.aimAngleRad = computeRangedAimAngle(muzzle.x, muzzle.y, defHb.centerX, defHb.centerY, attackerRig.getFacing());
@@ -210,7 +229,8 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     const tm = stepTomeRunner({
       state: state.tome, liveAction, attackerRig, defenderRig, simDtMs,
       simTimeMs: ctx.simTimeMs ?? 0, victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1,
-      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, grazeDistanceT: RANGED_GRAZE_DISTANCE_T, pools, rng,
+      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, grazeDistanceT: RANGED_GRAZE_DISTANCE_T,
+      isEquipped: attackerWeapon === 'tome', suppressAmbientMotes: ctx.suppressAmbientMotes, pools, rng,
       onTriggerRecoil: (tier, imp) => triggerRangedCastRecoil(state, 'tome', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', imp),
     });
     if (attackerWeapon === 'tome') {
@@ -249,12 +269,13 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     attackerWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
     state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 ||
     state.astralOrb.cosmicMotes.length > 0 || state.astralOrb.backlashPinch !== null ||
-    state.astralOrb.backlashImplode !== null || state.astralOrb.smokeCurl !== null;
+    state.astralOrb.backlashImplode !== null || state.astralOrb.smokeCurl !== null || state.astralOrb.reform !== null;
   if (orbActive) {
     const om = stepAstralOrbRunner({
       state: state.astralOrb, liveAction, attackerRig, defenderRig, lanePreset, simDtMs,
       simTimeMs: ctx.simTimeMs ?? 0, victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1,
-      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, grazeDistanceT: RANGED_GRAZE_DISTANCE_T, pools, rng,
+      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, grazeDistanceT: RANGED_GRAZE_DISTANCE_T,
+      isEquipped: attackerWeapon === 'astral_orb', suppressAmbientMotes: ctx.suppressAmbientMotes, pools, rng,
       onTriggerRecoil: (tier, imp) => triggerRangedCastRecoil(state, 'astral_orb', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', imp),
     });
     if (attackerWeapon === 'astral_orb') {
@@ -295,7 +316,12 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     state.muzzleX += recoilDx;
   } else if (attackerWeapon === 'astral_orb' && Math.abs(recoilDx) > 1e-6 && state.astralOrb.springInitialized) {
     state.astralOrb.spring.x += recoilDx;
-    state.muzzleX += recoilDx;
+    const f = attackerRig.getFacing();
+    const rx = attackerRig.getRootX();
+    if (liveAction?.request.verdict !== 'Backlash' && (state.astralOrb.spring.x - rx) * f < ASTRAL_ORB_TORSO_CLEARANCE_PX) {
+      state.astralOrb.spring.x = rx + ASTRAL_ORB_TORSO_CLEARANCE_PX * f;
+    }
+    state.muzzleX = state.astralOrb.spring.x + 2 * f;
   } else if (attackerWeapon === 'bow' && Math.abs(recoilDx) > 1e-6 && state.bow.weaponVisual) {
     const bw = state.bow.weaponVisual;
     state.bow.weaponVisual = {
@@ -383,29 +409,24 @@ export function buildRangedSceneSnapshot(
   state: RangedRunnerState, attackerWeapon: WeaponId | null,
 ): RangedSceneSnapshot | null {
   const activeWeapon = attackerWeapon && isRangedWeaponId(attackerWeapon) ? attackerWeapon : state.weaponId;
-  const tomeHasVisual =
-    activeWeapon === 'tome' || state.tome.seals.length > 0 || state.tome.mandala !== null ||
-    state.tome.bursts.length > 0 || state.tome.motes.length > 0 ||
-    state.tome.backlashOverload !== null || state.tome.backlashDetonate !== null;
-  const bowHasVisual =
-    activeWeapon === 'bow' || state.bow.arrows.length > 0 || state.bow.pinnedArrow !== null ||
-    state.bow.groundArrows.length > 0 || state.bow.ricochetArrows.length > 0;
-  const daggersHasVisual =
-    activeWeapon === 'throwing_daggers' || state.daggers.projectiles.length > 0 ||
-    state.daggers.groundBlades.length > 0 || state.daggers.ricochetBlades.length > 0 || state.daggers.acrobaticBlur !== null;
-  const orbHasVisual =
-    activeWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
-    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 ||
-    state.astralOrb.cosmicMotes.length > 0 || state.astralOrb.backlashPinch !== null ||
-    state.astralOrb.backlashImplode !== null || state.astralOrb.smokeCurl !== null;
+  const tomeOwned = activeWeapon === 'tome';
+  const bowOwned = activeWeapon === 'bow' || state.bow.ricochetArrows.length > 0;
+  const daggersOwned = activeWeapon === 'throwing_daggers' || state.daggers.ricochetBlades.length > 0;
+  const orbOwned = activeWeapon === 'astral_orb';
+  const wandOwned = activeWeapon === 'wand';
+  const wandHasVisual =
+    wandOwned &&
+    (state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
+      state.wand.backlashSwell !== null || state.wand.backlashDetonate !== null ||
+      state.wand.targetRings.length > 0 || state.wand.tipSmoke !== null);
   const hasVisual =
-    state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
-    state.wand.backlashSwell !== null || state.wand.backlashDetonate !== null ||
-    state.wand.targetRings.length > 0 || state.shatters.length > 0 || state.wand.tipSmoke !== null ||
-    tomeHasVisual || bowHasVisual || daggersHasVisual || orbHasVisual || Math.abs(state.recoil.currentOffsetX) > 1e-4;
+    wandHasVisual || state.shatters.length > 0 || tomeOwned || bowOwned || daggersOwned || orbOwned ||
+    (activeWeapon !== null && Math.abs(state.recoil.currentOffsetX) > 1e-4);
   if (!activeWeapon || (!isRangedWeaponId(attackerWeapon ?? '') && !hasVisual)) return null;
 
-  const wandParts = buildWandVisualParts(state.wand, state.muzzleX, state.muzzleY);
+  const wandParts = wandOwned
+    ? buildWandVisualParts(state.wand, state.muzzleX, state.muzzleY)
+    : { projectiles: [], vortex: null, beamBolt: null, backlashBlast: null, targetRings: [], tipSmoke: null };
   const shatterShards: RangedShatterShardVisual[] = [];
   for (let i = 0; i < state.shatters.length; i += 1) {
     const sh = state.shatters[i];
@@ -425,10 +446,10 @@ export function buildRangedSceneSnapshot(
     muzzleX: state.muzzleX, muzzleY: state.muzzleY,
     projectiles: wandParts.projectiles, vortex: wandParts.vortex, beamBolt: wandParts.beamBolt,
     backlashBlast: wandParts.backlashBlast, targetRings: wandParts.targetRings, shatterShards, tipSmoke: wandParts.tipSmoke,
-    tome: tomeHasVisual ? buildTomeSceneSnapshot(state.tome) : null,
-    bow: bowHasVisual ? buildBowSceneSnapshot(state.bow) : null,
-    daggers: daggersHasVisual ? buildDaggersSceneSnapshot(state.daggers) : null,
-    astralOrb: orbHasVisual ? buildAstralOrbSceneSnapshot(state.astralOrb) : null,
+    tome: tomeOwned ? buildTomeSceneSnapshot(state.tome) : null,
+    bow: bowOwned ? buildBowSceneSnapshot(state.bow) : null,
+    daggers: daggersOwned ? buildDaggersSceneSnapshot(state.daggers) : null,
+    astralOrb: orbOwned ? buildAstralOrbSceneSnapshot(state.astralOrb) : null,
   };
 }
 

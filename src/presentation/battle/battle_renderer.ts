@@ -1,72 +1,27 @@
 import type { BiomeDefinition } from '../../data/biomes.ts';
 import {
-  type DualBufferCompositor,
-  FLOOR_Y,
-  INK_CONTOUR_HEX,
-  INTERNAL_FLOOR_Y,
-  RENDER_SCALE,
-  hexToAbgr,
-  snapPx,
-  toPx,
-  toPxSpan,
-  toSize,
+  type DualBufferCompositor, FLOOR_Y, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE,
+  hexToAbgr, snapPx, toPx, toPxSpan, toSize,
 } from '../render/compositor.ts';
+import { renderControlledFinisherGlint, renderCrackingWardPane, renderFloorBurialEntrySlit } from '../render/flourish_fx.ts';
+import { isPerspectiveSlashStyle, renderPerspectiveSlash } from '../render/perspective_slash.ts';
+import { type CombatFxParticle, type RenderPools, computeFloaterTailAlpha, computeParticleTailAlpha } from '../render/pools.ts';
 import {
-  renderControlledFinisherGlint,
-  renderCrackingWardPane,
-  renderFloorBurialEntrySlit,
-} from '../render/flourish_fx.ts';
-import {
-  isPerspectiveSlashStyle,
-  renderPerspectiveSlash,
-} from '../render/perspective_slash.ts';
-import {
-  type CombatFxParticle,
-  type RenderPools,
-  computeFloaterTailAlpha,
-  computeParticleTailAlpha,
-} from '../render/pools.ts';
-import {
-  renderGauntletKnuckleWrap,
-  renderSkeletonBackCape,
-  renderSkeletonContactShadow,
-  renderSkeletonFrontArm,
-  renderSkeletonGizmos,
-  renderSolvedSkeleton,
+  renderGauntletKnuckleWrap, renderSkeletonBackCape, renderSkeletonContactShadow,
+  renderSkeletonFrontArm, renderSkeletonGizmos, renderSolvedSkeleton,
 } from '../render/skeletons.ts';
 import { isMeleeWeaponId } from '../render/melee_poses.ts';
+import { WAND_FLOURISH_SMOKE_START_MS, renderRangedBattleLayer, renderRangedImpactOverlay } from '../render/ranged_renderer.ts';
 import {
-  WAND_FLOURISH_SMOKE_START_MS,
-  renderRangedBattleLayer,
-  renderRangedImpactOverlay,
-} from '../render/ranged_renderer.ts';
+  renderSecondaryBackLayer, renderSecondaryFrontLayer, renderSecondaryGroundWake, renderSecondaryMotionBlur,
+} from '../render/secondary_motion_renderer.ts';
+import { renderDroppedMeleeWeapon, renderEquipGlint, renderMeleeSlashArc, renderMeleeWeapon, renderPinnedWorldWeapon } from '../render/weapon_renderer.ts';
+import type { BattleDrawLayer, BattleSceneSnapshot, FighterRenderState } from './battle_types.ts';
+import { renderAttackerFlourishFx, resolveFighterWeaponAngleRad } from './flourish_overlay.ts';
 import {
-  renderDroppedMeleeWeapon,
-  renderEquipGlint,
-  renderMeleeSlashArc,
-  renderMeleeWeapon,
-  renderPinnedWorldWeapon,
-} from '../render/weapon_renderer.ts';
-import type {
-  BattleDrawLayer,
-  BattleSceneSnapshot,
-  FighterRenderState,
-} from './battle_types.ts';
-import {
-  renderAttackerFlourishFx,
-  resolveFighterWeaponAngleRad,
-} from './flourish_overlay.ts';
-import {
-  type BattleCameraSnapshot,
-  CAMERA_PARALLAX_FAR,
-  CAMERA_PARALLAX_MID,
-  CAMERA_PARALLAX_NEAR,
-  CAMERA_PARALLAX_WORLD,
-  CORRIDOR_OVERDRAW_MIN_X,
-  CORRIDOR_OVERDRAW_PAD_PX,
-  getCameraLayerOffsetFloatX,
-  getCameraLayerOffsetPxX,
-  getCameraLayerOffsetPxY,
+  type BattleCameraSnapshot, CAMERA_PARALLAX_FAR, CAMERA_PARALLAX_MID, CAMERA_PARALLAX_NEAR,
+  CAMERA_PARALLAX_WORLD, CORRIDOR_OVERDRAW_MIN_X, CORRIDOR_OVERDRAW_PAD_PX,
+  getCameraLayerOffsetFloatX, getCameraLayerOffsetPxX, getCameraLayerOffsetPxY,
 } from './camera.ts';
 
 export interface BattleRendererOptions {
@@ -231,6 +186,8 @@ function drawFighterBody(
   oy: number,
   drawMainWeaponInline: boolean,
   skipFrontArm = false,
+  skipStaticPlume = false,
+  skipStaticFrontStole = false,
 ): void {
   const flashHex = fighter.hitFlashHex;
   const effRimHex = fighter.phaseRimHex ?? biomeRimHex;
@@ -245,7 +202,9 @@ function drawFighterBody(
     phaseTintHex: fighter.phaseTintHex,
     phaseTintMix: fighter.phaseTintMix,
     skipContactShadow: true,
-    skipBackCape: !isPhased,
+    skipBackCape: !isPhased || skipStaticPlume,
+    skipStaticPlume,
+    skipStaticFrontStole,
     skipFrontArm,
     showKnuckleWrap: hasHiltedInline,
     knuckleWrapAngleRad: hasHiltedInline ? resolveFighterWeaponAngleRad(fighter) : undefined,
@@ -344,6 +303,10 @@ export function renderBattleScene(
   const nearPxX = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_NEAR, originX);
   const worldPxY = toPx(worldY);
   const { attacker, defender } = snapshot;
+  const sec = snapshot.secondaryMotion ?? null;
+  const liveSec = sec !== null;
+  const atkY = worldY + (sec?.ambientPhysics ? sec.attacker.hover.hoverRenderOffsetY : 0);
+  const defY = worldY + (sec?.ambientPhysics ? sec.defender.hover.hoverRenderOffsetY : 0);
 
   if (options.drawBackdrop) {
     options.drawBackdrop(compositor, biome, showGizmos, camera);
@@ -354,11 +317,15 @@ export function renderBattleScene(
 
   renderSkeletonContactShadow(compositor, defender.frame, { offsetX: worldX, offsetY: worldY, velocityX: defender.velocityX });
   renderSkeletonContactShadow(compositor, attacker.frame, { offsetX: worldX, offsetY: worldY, velocityX: attacker.velocityX });
+  renderSecondaryGroundWake(compositor, sec, attacker, defender, worldX, worldY);
+  renderSecondaryMotionBlur(compositor, sec, attacker, defender, rimHex, worldX, worldY);
   onLayerDrawn?.('contactShadows');
 
   if (defender.isFallen) {
-    renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: defender.hitFlashHex });
-    drawFighterBody(compositor, defender, rimHex, worldX, worldY, false);
+    if (liveSec) renderSecondaryBackLayer(compositor, sec.defender, defender, rimHex, worldX, worldY);
+    else renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: defender.hitFlashHex });
+    drawFighterBody(compositor, defender, rimHex, worldX, worldY, false, false, liveSec, liveSec);
+    if (liveSec) renderSecondaryFrontLayer(compositor, sec.defender, defender, rimHex, worldX, worldY);
   }
   const dw = defender.droppedWeapon;
   if (dw && isMeleeWeaponId(dw.weaponId)) {
@@ -366,6 +333,13 @@ export function renderBattleScene(
   }
   onLayerDrawn?.('fallenBodies');
 
+  // Q61A: draw backCape behind backHolster and body so holstered weapons are never swallowed by cape
+  if (!defender.isFallen && (defender.renderAlpha ?? 1) >= 0.996) {
+    if (liveSec) renderSecondaryBackLayer(compositor, sec.defender, defender, rimHex, worldX, defY);
+    else renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: defY, hitFlashHex: defender.hitFlashHex });
+  }
+  if (liveSec) renderSecondaryBackLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
+  else renderSkeletonBackCape(compositor, attacker.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: atkY, hitFlashHex: attacker.hitFlashHex });
   if (attacker.holsterWeaponId) {
     renderMeleeWeapon(compositor, {
       weaponId: attacker.holsterWeaponId,
@@ -376,7 +350,7 @@ export function renderBattleScene(
       slot: 'back_holster',
       perspectiveState: 'holstered',
       offsetX: worldX,
-      offsetY: worldY,
+      offsetY: atkY,
       hitFlashHex: attacker.hitFlashHex,
       opacity: attacker.holsterOpacity,
       glowMixHex: attacker.holsterGlowHex,
@@ -385,20 +359,16 @@ export function renderBattleScene(
     });
     if ((attacker.holsterGlowMix ?? 0) > 0.08 && attacker.holsterGlowHex) {
       const bh = attacker.frame.sockets.back_holster;
-      compositor.drawQuantizedGlow(toPx(bh.x) + worldPxX, toPx(bh.y) + worldPxY, toSize(10), attacker.holsterGlowHex, (attacker.holsterGlowMix ?? 0) * 0.65, 2);
+      compositor.drawQuantizedGlow(toPx(bh.x) + worldPxX, toPx(bh.y) + toPx(atkY), toSize(10), attacker.holsterGlowHex, (attacker.holsterGlowMix ?? 0) * 0.65, 2);
     }
   }
   onLayerDrawn?.('backHolster');
-
-  if (!defender.isFallen && (defender.renderAlpha ?? 1) >= 0.996) {
-    renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: defender.hitFlashHex });
-  }
-  renderSkeletonBackCape(compositor, attacker.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: worldY, hitFlashHex: attacker.hitFlashHex });
   onLayerDrawn?.('backCape');
 
   drawDodgeGhosts(compositor, defender, rimHex, worldX, worldY);
   if (!defender.isFallen) {
-    drawFighterBody(compositor, defender, rimHex, worldX, worldY, true);
+    drawFighterBody(compositor, defender, rimHex, worldX, defY, true, false, liveSec, liveSec);
+    if (liveSec) renderSecondaryFrontLayer(compositor, sec.defender, defender, rimHex, worldX, defY);
   }
   onLayerDrawn?.('defenderBody');
 
@@ -410,7 +380,8 @@ export function renderBattleScene(
   const deferAttackerFrontArm =
     (attacker.weaponId !== null && attacker.weaponId !== 'gauntlets') ||
     snapshot.pinnedWorldWeapon?.weaponId === 'sword';
-  drawFighterBody(compositor, attacker, rimHex, worldX, worldY, false, deferAttackerFrontArm);
+  drawFighterBody(compositor, attacker, rimHex, worldX, atkY, false, deferAttackerFrontArm, liveSec, liveSec);
+  if (liveSec) renderSecondaryFrontLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
   onLayerDrawn?.('attackerBody');
 
   const burial = snapshot.floorBurial ?? null;

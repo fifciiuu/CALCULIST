@@ -279,6 +279,8 @@ export interface SkeletonRenderOptions {
   readonly phaseTintMix?: number | undefined;
   readonly skipContactShadow?: boolean | undefined;
   readonly skipBackCape?: boolean | undefined;
+  readonly skipStaticPlume?: boolean | undefined;
+  readonly skipStaticFrontStole?: boolean | undefined;
   readonly skipFrontArm?: boolean | undefined;
   readonly showKnuckleWrap?: boolean | undefined;
   readonly knuckleWrapAngleRad?: number | undefined;

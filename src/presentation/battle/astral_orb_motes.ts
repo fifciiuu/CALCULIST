@@ -15,7 +15,19 @@ export const ASTRAL_ORB_HITSTOP_CREEP_SCALE = 0.08;
 export const ASTRAL_ORB_BACKLASH_PINCH_START_MS = 70;
 export const ASTRAL_ORB_BACKLASH_IMPLODE_MS = 250;
 export const ASTRAL_ORB_BACKLASH_IMPLODE_DURATION_MS = 250;
+export const ASTRAL_ORB_REFORM_DURATION_MS = 240;
+export const ASTRAL_ORB_REFORM_SNAP_FRAC = 0.65;
+export const ASTRAL_ORB_TORSO_CLEARANCE_PX = 4.0;
 const ASTRAL_ORB_MAX_COSMIC_MOTES = 24;
+
+export interface ActiveOrbReform {
+  x: number;
+  y: number;
+  elapsedMs: number;
+  readonly durationMs: number;
+  readonly isCritOverdrive: boolean;
+  snappedIn: boolean;
+}
 
 export interface ActiveOrbBurst {
   readonly x: number;

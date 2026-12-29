@@ -9,6 +9,7 @@ import {
 import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kinematics_solver.ts';
 import type { DefenderReactionKind } from '../render/melee_poses.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
+import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
 import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
 import type { ActiveSlashArc, WeaponPerspectiveState } from '../render/weapon_renderer.ts';
 import type {
@@ -74,6 +75,7 @@ export interface SnapshotBuildParams {
   readonly activeGlint: GlintEffectState | null;
   readonly equipGlint: EquipGlintState | null;
   readonly ranged?: RangedSceneSnapshot | null | undefined;
+  readonly secondaryMotion?: SecondaryMotionSceneSnapshot | null | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
   readonly defenderDodge?: ProgressiveDodgeTracker | undefined;
@@ -253,6 +255,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     activeGlint: p.activeGlint,
     equipGlint: p.equipGlint,
     ranged: p.ranged ?? null,
+    secondaryMotion: p.secondaryMotion ?? null,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,
     defenderLaunched: p.defenderLaunched,
