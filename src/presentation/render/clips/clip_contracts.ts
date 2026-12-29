@@ -49,6 +49,7 @@ export interface PinnedWorldWeaponCue {
   readonly angleRad: number;
   readonly buriedDepthPx?: number | undefined;
   readonly isActorRelative?: boolean | undefined;
+  readonly gripShiftPx?: number | undefined;
 }
 
 export interface WeaponCue {

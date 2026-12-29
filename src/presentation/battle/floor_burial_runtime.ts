@@ -234,6 +234,7 @@ export function stepFloorBurialAndPinned(
         buriedDepthPx: depth,
         pryTremorPx: tremor,
         floorY,
+        gripShiftPx: p.gripShiftPx,
       };
       if (tracker.visual) {
         tracker.visual = { ...tracker.visual, entryX: pinnedEntryX };

@@ -25,6 +25,7 @@ import type {
   LanePreset,
   MeleeVerdict,
   PinnedWorldWeaponState,
+  SurrenderSnapshot,
   TriggeredHitGateLog,
 } from './battle_types.ts';
 import type { BattleCameraSnapshot } from './camera.ts';
@@ -41,6 +42,7 @@ export interface SnapshotBuildParams {
   readonly victoryFlourishRunning: boolean;
   readonly victoryFlourishElapsedMs: number;
   readonly victoryFlourishDurationMs: number;
+  readonly surrender?: SurrenderSnapshot | undefined;
   readonly actionElapsedMs: number;
   readonly actionDurationMs: number;
   readonly dashX: number;
@@ -175,6 +177,17 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     radiusPx: a.radiusPx,
     bladeLocked: true,
   }));
+  const surr: SurrenderSnapshot = p.surrender ?? {
+    pendingSurrender: false,
+    active: false,
+    held: false,
+    status: 'idle',
+    elapsedMs: 0,
+    durationMs: 0,
+    blendProgress: 0,
+    blackBars: p.actionRunning || p.victoryFlourishRunning,
+    canceledByLethal: false,
+  };
   return {
     lanePreset: p.lanePreset,
     activeScript: p.activeScript,
@@ -184,6 +197,13 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     victoryFlourishRunning: p.victoryFlourishRunning,
     victoryFlourishElapsedMs: p.victoryFlourishElapsedMs,
     victoryFlourishDurationMs: p.victoryFlourishDurationMs,
+    pendingSurrender: surr.pendingSurrender,
+    surrenderRunning: surr.active,
+    surrenderHeld: surr.held,
+    surrenderElapsedMs: surr.elapsedMs,
+    surrenderDurationMs: surr.durationMs,
+    blackBars: surr.blackBars,
+    surrender: surr,
     actionElapsedMs: p.actionElapsedMs,
     actionDurationMs: p.actionDurationMs,
     dashX: p.dashX,

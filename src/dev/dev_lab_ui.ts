@@ -7,6 +7,7 @@ export interface DevLabUiCallbacks {
   readonly onSelectVerdict: (verdict: MeleeVerdict) => void;
   readonly onPlayStrike: () => void;
   readonly onPlayVictory: () => void;
+  readonly onRequestSurrender: () => void;
   readonly onSwapEquip: () => void;
   readonly onReset: () => void;
   readonly onSelectTarget: (archetypeId: SkeletonArchetypeId) => void;
@@ -49,6 +50,7 @@ export interface DevLabUiRefs {
   readonly btnDodge: HTMLButtonElement;
   readonly btnLethal: HTMLButtonElement;
   readonly btnVictory: HTMLButtonElement;
+  readonly btnSurrender: HTMLButtonElement;
   readonly btnHolster: HTMLButtonElement;
   readonly btnSwapEquip: HTMLButtonElement;
   readonly btnDamageType: HTMLButtonElement;
@@ -191,13 +193,15 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   btnLethal.dataset.control = 'lethal';
   const btnVictory = makeKbdBtn('V', 'VICTORY', 'Play victory flourish', cb.onPlayVictory);
   btnVictory.dataset.control = 'victory';
+  const btnSurrender = makeKbdBtn('S', 'SURRENDER', 'Trigger or queue composed surrender tableau', cb.onRequestSurrender);
+  btnSurrender.dataset.control = 'surrender';
   const btnSwapEquip = makeKbdBtn('X', 'SWAP', 'Trigger 200ms Hybrid glow-materialize equip swap', cb.onSwapEquip);
   btnSwapEquip.dataset.control = 'swap-equip';
   const btnHolster = makeKbdBtn('H', 'HOLSTER', 'Toggle Hybrids-only compact back holster', cb.onToggleHolster);
   btnHolster.dataset.control = 'holster';
   const btnDamageType = makeKbdBtn(null, 'DMG PHYS', 'Cycle Physical, Magic, and True hit-flash', cb.onCycleDamageType);
   btnDamageType.dataset.control = 'dmgtype';
-  secCombat.grid.append(btnDodge, btnLethal, btnVictory, btnSwapEquip, btnHolster, btnDamageType);
+  secCombat.grid.append(btnDodge, btnLethal, btnVictory, btnSurrender, btnSwapEquip, btnHolster, btnDamageType);
 
   const secTargets = makeSection('TARGET SKELETON', 'devlab-grid-2');
   const targetBtns = new Map<SkeletonArchetypeId, HTMLButtonElement>();
@@ -221,7 +225,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   const secTime = makeSection('PLAYBACK AND VIEW', 'devlab-grid-2');
   const btnPause = makeKbdBtn('SPC', 'PAUSE', 'Play or pause MasterClock', cb.onTogglePause);
   btnPause.dataset.control = 'pause';
-  const btnSpeedSlow = makeKbdBtn('S', '0.25X', 'Toggle quarter slow motion', cb.onToggleSlowMo);
+  const btnSpeedSlow = makeKbdBtn('Z', '0.25X', 'Toggle quarter slow motion', cb.onToggleSlowMo);
   btnSpeedSlow.dataset.control = 'slowmo';
   const btnStepFrame = makeKbdBtn('.', '+1F', 'Step one frame forward', cb.onStepFrame);
   btnStepFrame.dataset.control = 'step';
@@ -293,6 +297,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnDodge,
     btnLethal,
     btnVictory,
+    btnSurrender,
     btnHolster,
     btnSwapEquip,
     btnDamageType,

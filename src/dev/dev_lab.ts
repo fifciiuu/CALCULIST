@@ -108,6 +108,7 @@ export interface DevLabController {
   setTimeScale(scale: number): void;
   playStrike(): void;
   playVictoryFlourish(): void;
+  requestSurrender(): void;
   swapEquip(targetWeaponId?: WeaponId, mode?: GlowSwapMode): void;
   resetBench(): void;
   stepManualMs(deltaMs: number): void;
@@ -177,6 +178,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onSelectVerdict: (v) => setVerdict(v, true),
     onPlayStrike: () => playStrike(),
     onPlayVictory: () => playVictoryFlourish(),
+    onRequestSurrender: () => requestSurrender(),
     onSwapEquip: () => swapEquip(),
     onReset: () => resetBench(),
     onSelectTarget: (arch) => setTargetArchetype(arch),
@@ -246,6 +248,10 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     ui.btnDodge.classList.toggle('is-active', forceDodge);
     ui.btnLethal.classList.toggle('is-active', forceLethal);
     ui.btnVictory.classList.toggle('is-active', choreographer.isVictoryFlourishRunning());
+    const surrPending = choreographer.isPendingSurrender();
+    const surrRunning = choreographer.isSurrenderRunning();
+    setButtonLabel(ui.btnSurrender, surrPending ? 'SURR QUEUED' : surrRunning ? (choreographer.isSurrenderHeld() ? 'SURRENDERED' : 'SURRENDERING') : 'SURRENDER');
+    ui.btnSurrender.classList.toggle('is-active', surrPending || surrRunning);
     ui.btnHolster.classList.toggle('is-active', showHolster);
     ui.btnSwapEquip.classList.toggle('is-active', choreographer.isEquipSwapRunning());
     setButtonLabel(ui.btnDamageType, `DMG ${damageType === 'PHYSICAL' ? 'PHYS' : damageType}`);
@@ -361,7 +367,14 @@ export function mountDevLab(root: HTMLElement): DevLabController {
       : 0;
     const scaleText = `${layout.scale.toFixed(2)}X`;
     ui.pillClock.textContent = `T ${snapPx(simMs)}MS ${clock.getTimeScale().toFixed(2)}X${clock.isHitstopActive() ? ' HITSTOP' : ''}`;
-    ui.pillAction.textContent = `${weaponId.toUpperCase()} ${verdict.toUpperCase()} ${battleSnap.actionRunning ? `${snapPx(battleSnap.actionElapsedMs)}MS` : battleSnap.victoryFlourishRunning ? 'VICTORY' : 'READY'}`;
+    const actionTag = battleSnap.actionRunning
+      ? `${snapPx(battleSnap.actionElapsedMs)}MS${battleSnap.pendingSurrender ? ' SURR QUEUED' : ''}`
+      : battleSnap.surrenderRunning
+        ? (battleSnap.surrenderHeld ? 'SURRENDER HELD' : `SURR ${snapPx(battleSnap.surrenderElapsedMs)}MS`)
+        : battleSnap.victoryFlourishRunning
+          ? 'VICTORY'
+          : 'READY';
+    ui.pillAction.textContent = `${weaponId.toUpperCase()} ${verdict.toUpperCase()} ${actionTag}`;
     ui.pillStandoff.textContent = `CAM ${snapPx(battleSnap.camera.x)} DASHX ${snapPx(battleSnap.dashX)} HP ${battleSnap.defenderHp}`;
     ui.pillPools.textContent = `FX ${stats.combatFx.activeCount} FLT ${stats.floater.activeCount}`;
     ui.pillViewport.textContent = `${layout.sourceWidth}X${layout.sourceHeight} ${scaleText}`;
@@ -426,6 +439,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   }
 
   function playVictoryFlourish(): void { mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear(); choreographer.playVictoryFlourish(); syncUiState(); renderFrame(); }
+
+  function requestSurrender(): void { mode = 'melee'; choreographer.requestSurrender(); syncUiState(); renderFrame(); }
 
   function swapEquip(targetWeaponId?: WeaponId, swapMode: GlowSwapMode = 'standard'): void {
     mode = 'melee';
@@ -526,10 +541,11 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'KeyD') { setForceDodge(!forceDodge); return; }
     if (code === 'KeyL') { setForceLethal(!forceLethal); return; }
     if (code === 'KeyV') { playVictoryFlourish(); return; }
+    if (code === 'KeyS') { requestSurrender(); return; }
     if (code === 'KeyX') { swapEquip(); return; }
     if (code === 'KeyH') { setShowHolster(!showHolster); return; }
     if (code === 'Space') { e.preventDefault(); setPaused(!clock.isPaused()); return; }
-    if (code === 'KeyS') { toggleSlowMo(); return; }
+    if (code === 'KeyZ') { toggleSlowMo(); return; }
     if (code === 'Period') { setPaused(true); stepManualMs(16); return; }
     if (code === 'KeyP') { setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'); return; }
     if (code === 'KeyY') { setPhysicsHud(!physicsHudEnabled); return; }
@@ -578,7 +594,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     setLanePreset,
     setRailHidden,
     setGizmos, setPhysicsHud, setAmbientPhysics, setWearOverride, setPhysicsTuning, resetPhysicsTuning, triggerViolationTest, clearViolationTest,
-    setBiomeIndex, setBufferView, setPaused, setTimeScale, playStrike, playVictoryFlourish, swapEquip, resetBench, stepManualMs, scrubActionMs, renderNow: renderFrame,
+    setBiomeIndex, setBufferView, setPaused, setTimeScale, playStrike, playVictoryFlourish, requestSurrender, swapEquip, resetBench, stepManualMs, scrubActionMs, renderNow: renderFrame,
     getSnapshot(): DevLabSnapshot {
       const biome = BIOMES[biomeIndex] ?? BIOMES[0];
       return {

@@ -154,6 +154,7 @@ export interface PinnedWorldWeaponRenderOptions {
   readonly allowFloorBurial?: boolean | undefined;
   readonly floorY?: number | undefined;
   readonly pryTremorPx?: number | undefined;
+  readonly gripShiftPx?: number | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
   readonly hitFlashHex?: string | null | undefined;
@@ -483,7 +484,7 @@ export function renderPinnedWorldWeapon(
   if (options.weaponId === 'sword') rasterizeSwordState(options.angleRad, 'profile', 1.0);
   else if (options.weaponId === 'axe') rasterizeAxeState(options.angleRad, 'profile', 10, 1.0);
   else if (options.weaponId === 'greatsword') rasterizeGreatswordState(options.angleRad, 'profile', 10, 1.0);
-  else if (options.weaponId === 'spear') rasterizeSpearState(options.angleRad, 'profile', 1.0);
+  else if (options.weaponId === 'spear') rasterizeSpearState(options.angleRad, 'profile', 1.0, options.gripShiftPx ?? 0);
   else rasterizeFittedGauntlet(options.angleRad, false, 1.0);
   flushWeaponBuffer(
     compositor,

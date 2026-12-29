@@ -55,6 +55,7 @@ const MOTION_ECHO_RIM_HEX = '#4a537f';
 const CLOAK_SCRATCH_DIM = 96;
 const cloakMaskBuf = new Uint8Array(CLOAK_SCRATCH_DIM * CLOAK_SCRATCH_DIM);
 const cloakColorBuf = new Uint32Array(CLOAK_SCRATCH_DIM * CLOAK_SCRATCH_DIM);
+const cloakBfsQueue = new Int16Array(CLOAK_SCRATCH_DIM * CLOAK_SCRATCH_DIM);
 const rampScratch = new Uint32Array(4);
 const spineX = new Float32Array(4);
 const spineY = new Float32Array(4);
@@ -90,15 +91,68 @@ function evalSpinePoint(t: number, out: { x: number; y: number }): void {
   out.y = b0 * spineY[0]! + b1 * spineY[1]! + b2 * spineY[2]! + b3 * spineY[3]!;
 }
 
-function isInsideCutoutHole(u: number, v: number): boolean {
-  const h1x = (u - 0.46) / 0.135; const h1y = (v - 0.56) / 0.21;
-  if (h1x * h1x + h1y * h1y < 1.0) return true;
-  const h2x = (u - 0.72) / 0.105; const h2y = (v - 0.26) / 0.17;
-  return h2x * h2x + h2y * h2y < 1.0;
+function isInsideWearCutoutHole(wear: SecondaryWearState, u: number, v: number): boolean {
+  if (wear === 'complete') return false;
+  if (wear === 'disheveled') {
+    const h1x = (u - 0.46) / 0.135; const h1y = (v - 0.60) / 0.21;
+    if (h1x * h1x + h1y * h1y < 1.0) return true;
+    const h2x = (u - 0.72) / 0.115; const h2y = (v - 0.68) / 0.19;
+    return h2x * h2x + h2y * h2y < 1.0;
+  }
+  const t1x = (u - 0.30) / 0.115; const t1y = (v - 0.62) / 0.22;
+  if (t1x * t1x + t1y * t1y < 1.0) return true;
+  const t2x = (u - 0.49) / 0.135; const t2y = (v - 0.46) / 0.22;
+  if (t2x * t2x + t2y * t2y < 1.0) return true;
+  const t3x = (u - 0.56) / 0.135; const t3y = (v - 0.70) / 0.19;
+  if (t3x * t3x + t3y * t3y < 1.0) return true;
+  const t4x = (u - 0.71) / 0.115; const t4y = (v - 0.54) / 0.20;
+  return t4x * t4x + t4y * t4y < 1.0;
 }
 
-function tatteredHemLimit(v: number): number {
-  return 1.0 - Math.max(0, 1 - Math.abs(v - 0.45) / 0.10) * 0.10 - Math.max(0, 1 - Math.abs(v - 0.78) / 0.10) * 0.09;
+function wearHemLimit(wear: SecondaryWearState, v: number): number {
+  if (wear === 'complete') return 1.0;
+  if (wear === 'disheveled') {
+    return 1.0 - Math.max(0, 1 - Math.abs(v - 0.50) / 0.095) * 0.11 - Math.max(0, 1 - Math.abs(v - 0.80) / 0.095) * 0.10;
+  }
+  return (
+    1.0 -
+    Math.max(0, 1 - Math.abs(v - 0.36) / 0.10) * 0.26 -
+    Math.max(0, 1 - Math.abs(v - 0.66) / 0.11) * 0.30 -
+    Math.max(0, 1 - Math.abs(v - 0.90) / 0.10) * 0.28
+  );
+}
+
+// Prunes any disconnected corner nubs from the scratch cloak mask via zero-alloc 4-connected BFS from the collar
+function keepRootConnectedCloakMask(bw: number, bh: number, rootLx: number, rootLy: number): void {
+  let seedIdx = -1;
+  let bestDist = 1e9;
+  for (let ly = 1; ly < bh - 1; ly += 1) {
+    const row = ly * CLOAK_SCRATCH_DIM;
+    const dy = ly - rootLy;
+    for (let lx = 1; lx < bw - 1; lx += 1) {
+      const idx = row + lx;
+      if (cloakMaskBuf[idx] !== 1) continue;
+      const dx = lx - rootLx;
+      const d = dx * dx + dy * dy;
+      if (d < bestDist) { bestDist = d; seedIdx = idx; }
+    }
+  }
+  if (seedIdx < 0) return;
+  let head = 0;
+  let tail = 0;
+  cloakMaskBuf[seedIdx] = 2;
+  cloakBfsQueue[tail] = seedIdx;
+  tail += 1;
+  while (head < tail) {
+    const cur = cloakBfsQueue[head] ?? 0;
+    head += 1;
+    const lx = cur % CLOAK_SCRATCH_DIM;
+    const ly = Math.floor(cur / CLOAK_SCRATCH_DIM);
+    if (lx > 1 && cloakMaskBuf[cur - 1] === 1) { cloakMaskBuf[cur - 1] = 2; cloakBfsQueue[tail] = cur - 1; tail += 1; }
+    if (lx + 2 < bw && cloakMaskBuf[cur + 1] === 1) { cloakMaskBuf[cur + 1] = 2; cloakBfsQueue[tail] = cur + 1; tail += 1; }
+    if (ly > 1 && cloakMaskBuf[cur - CLOAK_SCRATCH_DIM] === 1) { cloakMaskBuf[cur - CLOAK_SCRATCH_DIM] = 2; cloakBfsQueue[tail] = cur - CLOAK_SCRATCH_DIM; tail += 1; }
+    if (ly + 2 < bh && cloakMaskBuf[cur + CLOAK_SCRATCH_DIM] === 1) { cloakMaskBuf[cur + CLOAK_SCRATCH_DIM] = 2; cloakBfsQueue[tail] = cur + CLOAK_SCRATCH_DIM; tail += 1; }
+  }
 }
 
 // 2-pass unified cloak silhouette rasterizer (1px #08070d perimeter + dark-rimmed cutout tear holes, colorBuf ONLY)
@@ -148,7 +202,7 @@ function renderClothChain(
     + Math.hypot(spineX[2]! - spineX[1]!, spineY[2]! - spineY[1]!)
     + Math.hypot(spineX[3]! - spineX[2]!, spineY[3]! - spineY[2]!);
   const uSteps = Math.max(14, Math.ceil(totalLen * 2.2));
-  const tattered = chain.isTatteredSplitActive;
+  const wear: SecondaryWearState = chain.isTatteredSplitActive ? 'tattered' : chain.wearState;
 
   for (let s = 0; s <= uSteps; s += 1) {
     const u = s / uSteps;
@@ -165,7 +219,7 @@ function renderClothChain(
     const vSteps = Math.max(8, Math.ceil((wTop + wBot) * 2.1));
     for (let k = 0; k <= vSteps; k += 1) {
       const v = k / vSteps;
-      if (tattered && (u > tatteredHemLimit(v) || isInsideCutoutHole(u, v))) continue;
+      if (wear !== 'complete' && (u > wearHemLimit(wear, v) || isInsideWearCutoutHole(wear, u, v))) continue;
       const off = -wTop + (wTop + wBot) * v;
       const lx = snapPx(ptScratch.x + nx * off) - bx0;
       const ly = Math.min(floorPxY, snapPx(ptScratch.y + ny * off)) - by0;
@@ -174,10 +228,12 @@ function renderClothChain(
       cloakMaskBuf[idx] = 1;
       let col = v < 0.24 ? c0 : v < 0.56 ? c1 : v < 0.82 ? c2 : c3;
       if (v > 0.44 && v < 0.54 && u > 0.22) col = c2;
-      if (!tattered && trimAbgr !== 0 && u > 0.86) col = trimAbgr;
+      if (wear === 'complete' && trimAbgr !== 0 && u > 0.86) col = trimAbgr;
       cloakColorBuf[idx] = col;
     }
   }
+
+  keepRootConnectedCloakMask(bw, bh, snapPx(spineX[0] ?? bx0) - bx0, snapPx(spineY[0] ?? by0) - by0);
 
   for (let ly = 0; ly < bh; ly += 1) {
     const py = by0 + ly;
@@ -185,11 +241,11 @@ function renderClothChain(
     const row = ly * CLOAK_SCRATCH_DIM;
     for (let lx = 0; lx < bw; lx += 1) {
       const idx = row + lx;
-      if (cloakMaskBuf[idx] === 1) {
+      if (cloakMaskBuf[idx] === 2) {
         plotClampedPixel(c, bx0 + lx, py, cloakColorBuf[idx] ?? c1, alpha, floorPxY);
       } else if (
-        (lx > 0 && cloakMaskBuf[idx - 1] === 1) || (lx + 1 < bw && cloakMaskBuf[idx + 1] === 1) ||
-        (ly > 0 && cloakMaskBuf[idx - CLOAK_SCRATCH_DIM] === 1) || (ly + 1 < bh && cloakMaskBuf[idx + CLOAK_SCRATCH_DIM] === 1)
+        (lx > 0 && cloakMaskBuf[idx - 1] === 2) || (lx + 1 < bw && cloakMaskBuf[idx + 1] === 2) ||
+        (ly > 0 && cloakMaskBuf[idx - CLOAK_SCRATCH_DIM] === 2) || (ly + 1 < bh && cloakMaskBuf[idx + CLOAK_SCRATCH_DIM] === 2)
       ) {
         plotClampedPixel(c, bx0 + lx, py, INK_ABGR, alpha, floorPxY);
       }

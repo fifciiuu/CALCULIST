@@ -1,3 +1,5 @@
+import type { WeaponId } from '../../core/combat/combat_types.ts';
+import { type WeaponClipRegistry, applyVictoryFlourishPlayback } from '../render/clips/clip_registry.ts';
 import { type DualBufferCompositor, FLOOR_Y } from '../render/compositor.ts';
 import {
   renderAxeFlourishFx,
@@ -15,14 +17,64 @@ import {
   renderWandFlourishFx,
 } from '../render/ranged_renderer.ts';
 import { renderTomeFlourishFx } from '../render/tome_fx.ts';
+import type { SkeletonRig } from '../render/skeletons.ts';
 import {
+  type WeaponPerspectiveState,
   computePolearmShaftAxis,
   computeTwoHandPommelAxis,
   getAxeBladeEdgeWorld,
   getSpearButtWorld,
   getWeaponTipWorld,
 } from '../render/weapon_renderer.ts';
-import type { BattleSceneSnapshot, FighterRenderState } from './battle_types.ts';
+import type { BattleSceneSnapshot, FighterRenderState, GlintEffectState } from './battle_types.ts';
+import { resolveFinisherGlintAnchor } from './equip_and_arcs.ts';
+
+export interface VictoryFlourishStepResult {
+  readonly elapsedMs: number;
+  readonly done: boolean;
+  readonly perspectiveState?: WeaponPerspectiveState | undefined;
+  readonly weaponAngleRad?: number | undefined;
+  readonly trailActive?: boolean | undefined;
+  readonly allowFloorBurial?: boolean | undefined;
+  readonly activeGlint: GlintEffectState | null;
+}
+
+export function stepVictoryFlourishOverlay(
+  rig: SkeletonRig,
+  weaponId: WeaponId,
+  elapsedMs: number,
+  durationMs: number,
+  aimRad: number,
+  currentAngleRad: number,
+  simDt: number,
+  idleIdx: number,
+  registry: WeaponClipRegistry,
+): VictoryFlourishStepResult {
+  const nextElapsed = elapsedMs + simDt;
+  let perspectiveState: WeaponPerspectiveState | undefined;
+  let weaponAngleRad = currentAngleRad;
+  let trailActive: boolean | undefined;
+  let allowFloorBurial: boolean | undefined;
+  if (registry.hasClip(weaponId, 'victory_flourish')) {
+    const res = applyVictoryFlourishPlayback(rig, weaponId, nextElapsed, idleIdx, 0, registry);
+    perspectiveState = res.perspectiveState;
+    weaponAngleRad = res.weaponAngleRad;
+    trailActive = res.trailActive;
+    allowFloorBurial = res.sample?.allowFloorBurial === true;
+  }
+  const progress = Math.min(1, nextElapsed / Math.max(1, durationMs));
+  const anchor = resolveFinisherGlintAnchor(rig, weaponId, weaponAngleRad, aimRad);
+  const activeGlint = progress < 0.72 ? { x: anchor.x, y: anchor.y - 4, progress: progress / 0.72 } : null;
+  return {
+    elapsedMs: nextElapsed,
+    done: nextElapsed >= durationMs,
+    perspectiveState,
+    weaponAngleRad,
+    trailActive,
+    allowFloorBurial,
+    activeGlint,
+  };
+}
 
 export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): number {
   const hand = fighter.frame.sockets.hand_main;

@@ -36,6 +36,7 @@ import {
 } from './clip_playback.ts';
 import { GAUNTLETS_BACKLASH_CLIP, GAUNTLETS_CLIP_SET } from './gauntlets_clips.ts';
 import { GREATSWORD_BACKLASH_CLIP, GREATSWORD_CLIP_SET } from './greatsword_clips.ts';
+import { MELEE_SURRENDER_CLIPS } from './melee_surrender_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
@@ -64,7 +65,6 @@ export const RESERVED_WEAPON_CLIP_SLOTS = [
   'heresy_normal',
   'heresy_crit',
   'intro_breach',
-  'surrender',
 ] as const;
 
 export const ALL_WEAPON_CLIP_SLOTS = ['idle', ...VERDICT_CLIP_KEYS] as const;
@@ -168,22 +168,27 @@ export const DEFAULT_WEAPON_CLIP_REGISTRY = new WeaponClipRegistry();
 DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', {
   ...SWORD_CLIP_SET,
   backlash: SWORD_BACKLASH_CLIP,
+  surrender: MELEE_SURRENDER_CLIPS.sword,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('axe', {
   ...AXE_CLIP_SET,
   backlash: AXE_BACKLASH_CLIP,
+  surrender: MELEE_SURRENDER_CLIPS.axe,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('greatsword', {
   ...GREATSWORD_CLIP_SET,
   backlash: GREATSWORD_BACKLASH_CLIP,
+  surrender: MELEE_SURRENDER_CLIPS.greatsword,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('spear', {
   ...SPEAR_CLIP_SET,
   backlash: SPEAR_BACKLASH_CLIP,
+  surrender: MELEE_SURRENDER_CLIPS.spear,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
   ...GAUNTLETS_CLIP_SET,
   backlash: GAUNTLETS_BACKLASH_CLIP,
+  surrender: MELEE_SURRENDER_CLIPS.gauntlets,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
   ...WAND_CLIP_SET,

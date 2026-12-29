@@ -63,6 +63,21 @@ export interface PinnedWorldWeaponState {
   readonly buriedDepthPx: number;
   readonly pryTremorPx: number;
   readonly floorY: number;
+  readonly gripShiftPx?: number | undefined;
+}
+
+export type SurrenderStatus = 'idle' | 'queued' | 'blending' | 'playing' | 'held';
+
+export interface SurrenderSnapshot {
+  readonly pendingSurrender: boolean;
+  readonly active: boolean;
+  readonly held: boolean;
+  readonly status: SurrenderStatus;
+  readonly elapsedMs: number;
+  readonly durationMs: number;
+  readonly blendProgress: number;
+  readonly blackBars: boolean;
+  readonly canceledByLethal: boolean;
 }
 
 export interface DodgeGhostState {
@@ -181,6 +196,13 @@ export interface BattleSceneSnapshot {
   readonly victoryFlourishRunning: boolean;
   readonly victoryFlourishElapsedMs: number;
   readonly victoryFlourishDurationMs: number;
+  readonly pendingSurrender: boolean;
+  readonly surrenderRunning: boolean;
+  readonly surrenderHeld: boolean;
+  readonly surrenderElapsedMs: number;
+  readonly surrenderDurationMs: number;
+  readonly blackBars: boolean;
+  readonly surrender: SurrenderSnapshot;
   readonly actionElapsedMs: number;
   readonly actionDurationMs: number;
   readonly dashX: number;

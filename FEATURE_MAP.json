@@ -241,6 +241,7 @@
         "src/presentation/render/clips/bow_clips.ts",
         "src/presentation/render/clips/daggers_clips.ts",
         "src/presentation/render/clips/astral_orb_clips.ts",
+        "src/presentation/render/clips/melee_surrender_clips.ts",
         "src/presentation/render/clips/clip_registry.ts",
         "src/presentation/render/skeleton_poses.ts",
         "src/presentation/render/skeleton_draw_ops.ts",
@@ -292,8 +293,8 @@
         "tests/pass2b_polish5_wand.test.ts",
         "tests/pass2b_polish6_tome_and_death.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_6c",
-      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars, tight clamped lightBuf dirty-rect fast path in light_dirty_rect.ts skipping calm-frame light clears/composites, and { alpha: false } display vs { willReadFrequently: true } scratch split), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse, smooth native-Hz 1/120s Verlet flared capes/robes (`0.00px` live-socket root pinning, idle Prison corridor breeze, FLOOR_Y stone draping & dark-rimmed cutout tear-hole tattered wear via zero-alloc 2-pass scratch mask), 2-3 node crimson helmet plumes/ribbons, FloatingCaster hover ground-wake & 240ms palm-down Arcane Re-Ignition Lift, and tight 3-6px velocity-gated colorBuf-only stepped pixel motion blur echoes (`secondary_motion_renderer.ts`, 0 generic hip pendulums on base skeletons), 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 polished base weapons (including Astral Orb handheld cast-release & 240ms Cosmic Reform Condensation, forward torso-clearance floor >= 4.0px, and instant swap-out mote cleanup), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail with [A] AMBIENT PHYS toggle & wear preview."
+      "status": "implemented_pass_2b_surr_1",
+      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars, tight clamped lightBuf dirty-rect fast path in light_dirty_rect.ts skipping calm-frame light clears/composites, and { alpha: false } display vs { willReadFrequently: true } scratch split), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse, smooth native-Hz 1/120s Verlet flared capes/robes (`0.00px` live-socket root pinning, idle Prison corridor breeze, FLOOR_Y stone draping & escalated 3-tier FULL/WORN/TATT dark-rimmed cutout tear-hole & deep jagged-hem wear with zero-alloc BFS root-connected pruning preventing detached nubs), 2-3 node crimson helmet plumes/ribbons, FloatingCaster hover ground-wake & 240ms palm-down Arcane Re-Ignition Lift, and tight 3-6px velocity-gated colorBuf-only stepped pixel motion blur echoes (`secondary_motion_renderer.ts`, 0 generic hip pendulums on base skeletons), 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 polished base weapons plus 5 composed Melee Surrender Tableaus (`melee_surrender_clips.ts`, Sword/Axe/Greatsword/Spear/Gauntlets, flat unburied floor-laid weapon props, 1-knee & double-knee yields, VIOL 0 at 4ms), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets + 5 melee surrender clips registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail with [S] SURRENDER, [Z] 0.25X slow-mo, [A] AMBIENT PHYS toggle & 3-tier wear preview."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -356,6 +357,7 @@
         "src/presentation/battle/astral_orb_runner.ts",
         "src/presentation/battle/ranged_runner.ts",
         "src/presentation/battle/secondary_motion_runtime.ts",
+        "src/presentation/battle/surrender_runtime.ts",
         "src/presentation/battle/choreographer.ts",
         "src/presentation/battle/flourish_overlay.ts",
         "src/presentation/battle/battle_renderer.ts"
@@ -373,9 +375,10 @@
         "tests/pass2b_polish7_bow_and_ballistics.test.ts",
         "tests/pass2b_polish8_daggers_bow_whiff.test.ts",
         "tests/pass2b_polish9_orb_and_opt.test.ts",
-        "tests/pass2b_phys6b_secondary_live.test.ts"
+        "tests/pass2b_phys6b_secondary_live.test.ts",
+        "tests/pass2b_surr1_melee_surrenders.test.ts"
       ],
-      "status": "implemented_pass_2b_phys_6c"
+      "status": "implemented_pass_2b_surr_1"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",
