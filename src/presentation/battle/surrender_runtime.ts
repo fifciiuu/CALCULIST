@@ -7,9 +7,11 @@ import { resolveWeaponPresentation } from '../render/clips/clip_contracts.ts';
 import { applySampledClipToRig, defaultPerspectiveFor } from '../render/clips/clip_playback.ts';
 import { type WeaponClipRegistry, applyWeaponIdlePlayback } from '../render/clips/clip_registry.ts';
 import { MELEE_SURRENDER_KNEEL_META, type SurrenderKneelMeta } from '../render/clips/melee_surrender_clips.ts';
+import { RANGED_SURRENDER_KNEEL_META } from '../render/clips/ranged_surrender_clips.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
 import { evaluateMeleeStancePose, isMeleeWeaponId } from '../render/melee_poses.ts';
 import type { RenderPools } from '../render/pools.ts';
+import { isRangedWeaponId } from '../render/ranged_renderer.ts';
 import {
   ARCHETYPE_SPECS, type JointPose, type SkeletonArchetypeId,
   type SkeletonRig, clampJointPose,
@@ -132,7 +134,7 @@ export class SurrenderRuntime {
   private blendFrom: SurrenderBlendOrigin | null = null;
 
   private readonly pinnedScratch: {
-    weaponId: 'sword' | 'axe' | 'greatsword' | 'spear' | 'gauntlets';
+    weaponId: WeaponId;
     worldX: number; worldY: number; angleRad: number; facing: 1 | -1;
     allowFloorBurial: boolean; buriedDepthPx: number; pryTremorPx: number; floorY: number; gripShiftPx: number | undefined;
   } = { weaponId: 'sword', worldX: 0, worldY: 0, angleRad: 0, facing: 1, allowFloorBurial: true, buriedDepthPx: 0, pryTremorPx: 0, floorY: FLOOR_Y, gripShiftPx: undefined };
@@ -263,7 +265,9 @@ export class SurrenderRuntime {
     const sample = sampleAnimClip(clip, sampleT);
     const meta: SurrenderKneelMeta | null = isMeleeWeaponId(this.activeWeapon)
       ? MELEE_SURRENDER_KNEEL_META[this.activeWeapon]
-      : null;
+      : isRangedWeaponId(this.activeWeapon)
+        ? RANGED_SURRENDER_KNEEL_META[this.activeWeapon]
+        : null;
 
     ctx.attackerRig.setFacing(1);
     ctx.attackerRig.setRootX(ctx.attackerHomeX);
@@ -291,11 +295,23 @@ export class SurrenderRuntime {
         return;
       }
       const stance = evaluateMeleeStancePose(arch, isMeleeWeaponId(this.activeWeapon) ? this.activeWeapon : 'sword', 0);
+      const baseFrontFootX =
+        this.activeWeapon === 'throwing_daggers'
+          ? -spec.stanceSpreadPx - 2.6
+          : isRangedWeaponId(this.activeWeapon)
+            ? -spec.stanceSpreadPx - 2.1
+            : stance.frontFootOffsetX;
+      const baseBackFootX =
+        this.activeWeapon === 'throwing_daggers'
+          ? spec.stanceSpreadPx + 2.4
+          : isRangedWeaponId(this.activeWeapon)
+            ? spec.stanceSpreadPx + 1.9
+            : stance.backFootOffsetX;
       const targetRearX = meta.mode === 'both_knees' ? -10.2 : -9.8;
       const targetLeadX = meta.mode === 'both_knees' ? -4.8 : 10.0;
       this.legScratch.singleKneeDrop = scale;
-      this.legScratch.rearBootOffsetDeltaX = (targetRearX - stance.frontFootOffsetX) * scale;
-      this.legScratch.frontBootOffsetDeltaX = (targetLeadX - stance.backFootOffsetX) * scale;
+      this.legScratch.rearBootOffsetDeltaX = (targetRearX - baseFrontFootX) * scale;
+      this.legScratch.frontBootOffsetDeltaX = (targetLeadX - baseBackFootX) * scale;
       ctx.attackerRig.setLegOverride(this.legScratch);
     };
 
@@ -327,7 +343,7 @@ export class SurrenderRuntime {
 
     const pres = resolveWeaponPresentation(clip.weaponCues, sampleT, this.activeWeapon, null);
     const p = pres.pinnedWorldWeapon;
-    if (p && isMeleeWeaponId(p.weaponId)) {
+    if (p) {
       const floorY = ctx.attackerRig.getFloorY();
       const facing = ctx.attackerRig.getFacing();
       this.hideHeldWeapon = pres.mainSlot === null;

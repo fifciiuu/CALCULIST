@@ -7,13 +7,22 @@ import {
   type ArcaneShatterProjectileKind, type CastRecoilParams, type CastRecoilSample,
   DESKTOP_RUNWAY_BOUNDS, type DomeProjectileKind, type DomeRicochetParams, type DomeRicochetSample,
   PORTRAIT_RUNWAY_BOUNDS, type RangedWeaponId, sampleArcaneDomeShatterShard,
-  sampleCastRecoil, solveCastRecoilParams, solveDomeRicochetParams,
+  sampleCastRecoil, solveBowTensionState, solveCastRecoilParams, solveDomeRicochetParams,
 } from '../physics/ranged_contact_solver.ts';
+import { resetPropSpring } from '../physics/secondary_springs.ts';
+import { BOW_BRACE_OFFSET_PX, BOW_HALF_SPAN_PX, BOW_LIMB_FLEX_K_PX } from '../render/bow_fx.ts';
+import { DAGGERS_IDLE_MAIN_ANGLE_RAD, DAGGERS_IDLE_OFF_ANGLE_RAD } from '../render/clips/daggers_clips.ts';
+import {
+  ASTRAL_ORB_SURRENDER_CRADLE_END_MS, DAGGERS_SURRENDER_FLIP_END_MS, DAGGERS_SURRENDER_FLIP_START_MS,
+  DAGGERS_SURRENDER_PROP_ANGLE_RAD, TOME_SURRENDER_CLOSE_MS,
+} from '../render/clips/ranged_surrender_clips.ts';
 import type { RenderPools } from '../render/pools.ts';
 import {
   type RangedSceneSnapshot, type RangedShatterShardVisual,
-  getRangedMuzzleWorld, isRangedWeaponId,
+  getAstralOrbSurrenderDimT, getAstralOrbSurrenderGlowIntensity, getBowSurrenderAimRad,
+  getRangedMuzzleWorld, getTomeSurrenderFlatLayT, isRangedWeaponId,
 } from '../render/ranged_renderer.ts';
+import { TOME_FORWARD_OFFSET_OPEN_PX } from '../render/tome_book_fx.ts';
 import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
 import {
   ASTRAL_ORB_TORSO_CLEARANCE_PX,
@@ -75,6 +84,7 @@ export interface RangedStepContext {
   readonly attackerHomeX: number; readonly lanePreset: LanePreset; readonly weaponAngleRad: number;
   readonly simDtMs: number; readonly simTimeMs?: number | undefined;
   readonly victoryFlourishElapsedMs?: number | undefined;
+  readonly surrenderElapsedMs?: number | undefined;
   readonly suppressAmbientMotes?: boolean | undefined;
   readonly pools: RenderPools; readonly rng: SeededRng;
 }
@@ -116,6 +126,32 @@ export function syncRangedWeaponOwnership(state: RangedRunnerState, activeWeapon
   }
   state.lastAttackerWeapon = activeWeapon;
   state.weaponId = isRangedWeaponId(activeWeapon) ? activeWeapon : null;
+}
+
+export function isRangedActionSettled(state: RangedRunnerState): boolean {
+  return (
+    !state.recoil.active &&
+    state.wand.projectiles.length === 0 &&
+    state.wand.beam === null &&
+    state.wand.vortex === null &&
+    state.wand.backlashSwell === null &&
+    state.wand.backlashDetonate === null &&
+    state.tome.seals.length === 0 &&
+    state.tome.mandala === null &&
+    state.tome.backlashOverload === null &&
+    state.tome.backlashDetonate === null &&
+    !state.tome.jolt.active &&
+    state.bow.arrows.length === 0 &&
+    state.bow.pinnedArrow === null &&
+    state.daggers.projectiles.length === 0 &&
+    !state.daggers.tuckActive &&
+    state.astralOrb.spheres.length === 0 &&
+    state.astralOrb.cometShards.length === 0 &&
+    state.astralOrb.collapsingStar === null &&
+    state.astralOrb.reform === null &&
+    state.astralOrb.backlashPinch === null &&
+    state.astralOrb.backlashImplode === null
+  );
 }
 
 // Aims directly along muzzle -> target hurtbox center (upward for bosses, downward symmetrically for boss->hero)
@@ -346,6 +382,130 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
     if (state.wand.backlashSwell) {
       state.wand.backlashSwell = { ...state.wand.backlashSwell, x: postMuzzle.x, y: postMuzzle.y };
     }
+  }
+
+  if ((ctx.surrenderElapsedMs ?? -1) >= 0 && isRangedWeaponId(attackerWeapon)) {
+    applyRangedSurrenderOverrides(state, attackerWeapon, attackerRig, ctx.surrenderElapsedMs ?? 0, simDtMs);
+  }
+}
+
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+const smoothstep01 = (v: number): number => {
+  const t = clamp01(v);
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+const bowSurrScratch = {
+  gripX: 0, gripY: 0, handMainX: 0, handMainY: 0, aimAngleRad: 0, draw: 0, drawPx: 0, stringHooked: false, limbFlexPx: 0,
+  upperTipX: 0, upperTipY: 0, lowerTipX: 0, lowerTipY: 0, nockX: 0, nockY: 0,
+  releaseActive: false, releaseWaveOffsetPx: 0, releaseEnvelopePx: 0, isSnapped: false, nockedArrowVisible: false,
+  summonProgress: 0, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0,
+};
+const daggersSurrScratch = {
+  mainVisible: true, offVisible: true, mainAngleRad: 0, offAngleRad: 0, mainReverseGrip: false, offReverseGrip: true,
+  mainSummonProgress: 1, offSummonProgress: 1, mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
+};
+
+function applyRangedSurrenderOverrides(
+  state: RangedRunnerState, weaponId: RangedWeaponId, attackerRig: SkeletonRig, elapsedMs: number, simDtMs: number,
+): void {
+  const sockets = attackerRig.getSockets();
+  const handMain = sockets.hand_main;
+  const handOff = sockets.hand_off;
+  const facing = attackerRig.getFacing();
+
+  if (weaponId === 'tome') {
+    for (let i = 0; i < state.tome.motes.length; i += 1) { const m = state.tome.motes[i]; if (m) m.dissolving = true; }
+    const closed = elapsedMs >= TOME_SURRENDER_CLOSE_MS;
+    if (closed) state.tome.motes.length = 0;
+    state.tome.springDetached = false; state.tome.flutterActive = false;
+    state.tome.isCritOverdrive = false; state.tome.isBacklashFlare = false;
+    state.tome.bookState = closed ? 'closed' : 'open';
+    state.tome.glowIntensity = closed ? 0 : 0.22 * (1 - clamp01(elapsedMs / TOME_SURRENDER_CLOSE_MS));
+    state.tome.flatLayT = closed ? getTomeSurrenderFlatLayT(elapsedMs) : 0;
+    const midX = (handMain.x + handOff.x) * 0.5;
+    const midY = (handMain.y + handOff.y) * 0.5;
+    const closeU = smoothstep01(elapsedMs / TOME_SURRENDER_CLOSE_MS);
+    const layU = smoothstep01((elapsedMs - TOME_SURRENDER_CLOSE_MS) / 500);
+    resetPropSpring(
+      state.tome.spring,
+      lerp(handOff.x + TOME_FORWARD_OFFSET_OPEN_PX * facing, midX, closeU),
+      lerp(lerp(handOff.y - 2.3, midY - 1.2, closeU), midY, layU),
+    );
+    state.tome.springInitialized = true; state.tome.hoverLiftPx = 0;
+    return;
+  }
+
+  if (weaponId === 'bow') {
+    const localAim = getBowSurrenderAimRad(elapsedMs);
+    const worldAim = facing === 1 ? localAim : Math.PI - localAim;
+    state.bow.draw = 0; state.bow.drawPx = 0; state.bow.stringHooked = false;
+    state.bow.nockedArrowVisible = false; state.bow.summonProgress = 0;
+    state.bow.isCritOverdrive = false; state.bow.isHeavyCritArrow = false;
+    state.bow.broadheadGlintProgress = 0; state.bow.releaseElapsedMs = -1;
+    state.bow.releaseSample.active = false; state.bow.releaseSample.isSnapped = false;
+    state.bow.releaseSample.standingWaveOffsetPx = 0; state.bow.releaseSample.envelopePx = 0;
+    solveBowTensionState(
+      {
+        gripX: handOff.x, gripY: handOff.y, aimAngleRad: worldAim, draw: 0, handMainX: handMain.x, handMainY: handMain.y,
+        halfSpanPx: BOW_HALF_SPAN_PX, kBowPx: BOW_LIMB_FLEX_K_PX, braceOffsetPx: BOW_BRACE_OFFSET_PX,
+      },
+      state.bow.tension,
+    );
+    const bv = bowSurrScratch;
+    bv.gripX = handOff.x; bv.gripY = handOff.y; bv.handMainX = handMain.x; bv.handMainY = handMain.y;
+    bv.aimAngleRad = worldAim; bv.upperTipX = state.bow.tension.upperTipX; bv.upperTipY = state.bow.tension.upperTipY;
+    bv.lowerTipX = state.bow.tension.lowerTipX; bv.lowerTipY = state.bow.tension.lowerTipY;
+    bv.nockX = state.bow.tension.nockX; bv.nockY = state.bow.tension.nockY;
+    state.bow.weaponVisual = bv;
+    return;
+  }
+
+  if (weaponId === 'throwing_daggers') {
+    let mainReverseGrip = false;
+    let mainAngleRad = DAGGERS_IDLE_MAIN_ANGLE_RAD;
+    let offAngleRad = DAGGERS_IDLE_OFF_ANGLE_RAD;
+    if (elapsedMs > DAGGERS_SURRENDER_FLIP_START_MS && elapsedMs < DAGGERS_SURRENDER_FLIP_END_MS) {
+      const u = smoothstep01((elapsedMs - DAGGERS_SURRENDER_FLIP_START_MS) / (DAGGERS_SURRENDER_FLIP_END_MS - DAGGERS_SURRENDER_FLIP_START_MS));
+      mainAngleRad = lerp(DAGGERS_IDLE_MAIN_ANGLE_RAD, 2.75, u);
+      offAngleRad = lerp(DAGGERS_IDLE_OFF_ANGLE_RAD, 0.31, u);
+    } else if (elapsedMs >= DAGGERS_SURRENDER_FLIP_END_MS && elapsedMs < 640) {
+      const u = smoothstep01((elapsedMs - DAGGERS_SURRENDER_FLIP_END_MS) / (640 - DAGGERS_SURRENDER_FLIP_END_MS));
+      mainReverseGrip = true;
+      mainAngleRad = lerp(2.75 - Math.PI, 2.55 - Math.PI, u);
+      offAngleRad = lerp(0.31, -0.1, u);
+    } else if (elapsedMs >= 640) {
+      const u = smoothstep01((elapsedMs - 640) / 280);
+      mainReverseGrip = true;
+      mainAngleRad = lerp(2.55 - Math.PI, DAGGERS_SURRENDER_PROP_ANGLE_RAD - Math.PI, u);
+      offAngleRad = lerp(-0.1, -DAGGERS_SURRENDER_PROP_ANGLE_RAD, u);
+    }
+    const dv = daggersSurrScratch;
+    dv.mainAngleRad = mainAngleRad; dv.offAngleRad = offAngleRad; dv.mainReverseGrip = mainReverseGrip;
+    state.daggers.weaponVisual = dv;
+    return;
+  }
+
+  if (weaponId === 'astral_orb') {
+    for (let i = 0; i < state.astralOrb.cosmicMotes.length; i += 1) { const m = state.astralOrb.cosmicMotes[i]; if (m) m.dissolving = true; }
+    if (elapsedMs >= 420) state.astralOrb.cosmicMotes.length = 0;
+    const dimT = getAstralOrbSurrenderDimT(elapsedMs);
+    const cradleU = smoothstep01(elapsedMs / ASTRAL_ORB_SURRENDER_CRADLE_END_MS);
+    const rootX = attackerRig.getRootX();
+    const rawCupX = (handMain.x + handOff.x) * 0.5 + 0.6 * facing;
+    const cupX = (rawCupX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX ? rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing : rawCupX;
+    resetPropSpring(
+      state.astralOrb.spring,
+      lerp(handMain.x + 2.8 * facing, cupX, cradleU),
+      lerp(handMain.y - 4.2, (handMain.y + handOff.y) * 0.5 - 3.6, cradleU),
+    );
+    state.astralOrb.springInitialized = true;
+    const fullDelta = (simDtMs / 1000) * 2.8;
+    state.astralOrb.phaseRad = ((state.astralOrb.phaseRad - fullDelta + fullDelta * (1 - dimT) * (1 - dimT)) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    state.astralOrb.glowIntensity = getAstralOrbSurrenderGlowIntensity(elapsedMs);
+    state.astralOrb.surrenderDimT = dimT;
+    state.astralOrb.isCritOverdrive = false; state.astralOrb.isBacklashFlare = false; state.astralOrb.orbHidden = false;
   }
 }
 

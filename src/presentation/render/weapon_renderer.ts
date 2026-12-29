@@ -7,6 +7,7 @@ import {
   getRangedMuzzleWorld,
   getWandMuzzleWorld,
   isRangedWeaponId,
+  renderPinnedRangedSurrenderProp,
   renderRangedWeapon,
 } from './ranged_renderer.ts';
 import type { AstralOrbWeaponVisual } from './astral_orb_fx.ts';
@@ -145,7 +146,7 @@ export interface MeleeWeaponRenderOptions {
 }
 
 export interface PinnedWorldWeaponRenderOptions {
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly worldX: number;
   readonly worldY: number;
   readonly angleRad: number;
@@ -155,6 +156,7 @@ export interface PinnedWorldWeaponRenderOptions {
   readonly floorY?: number | undefined;
   readonly pryTremorPx?: number | undefined;
   readonly gripShiftPx?: number | undefined;
+  readonly surrenderElapsedMs?: number | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
   readonly hitFlashHex?: string | null | undefined;
@@ -476,6 +478,10 @@ export function renderPinnedWorldWeapon(
   compositor: DualBufferCompositor,
   options: PinnedWorldWeaponRenderOptions,
 ): void {
+  if (isRangedWeaponId(options.weaponId)) {
+    renderPinnedRangedSurrenderProp(compositor, options);
+    return;
+  }
   const oxPx = toPx((options.offsetX ?? 0) + (options.pryTremorPx ?? 0));
   const oyPx = toPx(options.offsetY ?? 0);
   const floorY = options.floorY ?? FLOOR_Y;

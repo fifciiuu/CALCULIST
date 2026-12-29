@@ -422,6 +422,11 @@ const SPEAR_LAY_PX = SPEAR_SURRENDER_PROP_X - SPEAR_LAY_ROOT_X;
 const SPEAR_LAY_GUIDE_DIST = 8.5;
 const SPEAR_LAY_OFF_X = SPEAR_LAY_PX + Math.cos(SPEAR_SURRENDER_PROP_ANGLE_RAD) * SPEAR_LAY_GUIDE_DIST;
 const SPEAR_LAY_OFF_Y = SPEAR_SURRENDER_PROP_Y + Math.sin(SPEAR_SURRENDER_PROP_ANGLE_RAD) * SPEAR_LAY_GUIDE_DIST;
+const SPEAR_IDLE_BASE_KF = spearKf({
+  tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 2.0, torsoLeanRad: 0.14, headNodRad: 0.04,
+  weaponAngleRad: SPEAR_IDLE_ANGLE_RAD, elbowFlexRad: 1.72, handSlide: 0.0,
+  perspectiveState: 'profile', trailActive: false, allowFullExtension: false, clothSwayBias: 0.2,
+});
 
 export const SPEAR_SURRENDER_CLIP: WeaponAnimClip = {
   id: 'spear_surrender',
@@ -446,15 +451,17 @@ export const SPEAR_SURRENDER_CLIP: WeaponAnimClip = {
     },
   ],
   keyframes: unwrapClipWristNeutral([
-    spearKf({
-      tMs: 0, phase: 'anticipation', rootOffsetX: 0, pelvisDropPx: 2.0, torsoLeanRad: 0.14, headNodRad: 0.04,
-      weaponAngleRad: SPEAR_IDLE_ANGLE_RAD, elbowFlexRad: 1.72, handSlide: 0.0,
-      perspectiveState: 'profile', trailActive: false, allowFullExtension: false, clothSwayBias: 0.2,
-    }),
+    {
+      ...SPEAR_IDLE_BASE_KF,
+      offHandLocalX: SPEAR_IDLE_BASE_KF.weaponPivotLocalX + Math.cos(SPEAR_IDLE_ANGLE_RAD) * 11.0,
+      offHandLocalY: SPEAR_IDLE_BASE_KF.weaponPivotLocalY + Math.sin(SPEAR_IDLE_ANGLE_RAD) * 11.0,
+      gripOffDist: null,
+    },
     spearSurrKf({
-      tMs: 280, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.4, pelvisDropPx: 2.6,
-      torsoLeanRad: 0.16, headNodRad: 0.08, px: 3.6, py: -18.2, angleRad: -0.06,
-      gripShiftPx: -7.0, gripOffDist: 9.5, fullExt: false, cloth: 0.1,
+      tMs: 280, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.8, pelvisDropPx: 2.9,
+      torsoLeanRad: 0.18, headNodRad: 0.08, px: 4.8, py: -17.4,
+      offX: 4.8 + Math.cos(-0.12) * 10.0, offY: -17.4 + Math.sin(-0.12) * 10.0, angleRad: -0.12,
+      gripShiftPx: -6.5, gripOffDist: null, fullExt: false, cloth: 0.1,
     }),
     spearSurrKf({
       tMs: 520, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 5.5, pelvisDropPx: 5.2,

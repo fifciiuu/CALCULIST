@@ -37,6 +37,7 @@ import {
 import { GAUNTLETS_BACKLASH_CLIP, GAUNTLETS_CLIP_SET } from './gauntlets_clips.ts';
 import { GREATSWORD_BACKLASH_CLIP, GREATSWORD_CLIP_SET } from './greatsword_clips.ts';
 import { MELEE_SURRENDER_CLIPS } from './melee_surrender_clips.ts';
+import { RANGED_SURRENDER_CLIPS } from './ranged_surrender_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
@@ -193,22 +194,27 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
   ...WAND_CLIP_SET,
   backlash: WAND_BACKLASH_CLIP,
+  surrender: RANGED_SURRENDER_CLIPS.wand,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('tome', {
   ...TOME_CLIP_SET,
   backlash: TOME_BACKLASH_CLIP,
+  surrender: RANGED_SURRENDER_CLIPS.tome,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('bow', {
   ...BOW_CLIP_SET,
   backlash: BOW_BACKLASH_CLIP,
+  surrender: RANGED_SURRENDER_CLIPS.bow,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('throwing_daggers', {
   ...DAGGERS_CLIP_SET,
   backlash: DAGGERS_BACKLASH_CLIP,
+  surrender: RANGED_SURRENDER_CLIPS.throwing_daggers,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('astral_orb', {
   ...ASTRAL_ORB_CLIP_SET,
   backlash: ASTRAL_ORB_BACKLASH_CLIP,
+  surrender: RANGED_SURRENDER_CLIPS.astral_orb,
 });
 
 export function registerWeaponClips(weaponId: WeaponId, clips: WeaponClipSet): void {

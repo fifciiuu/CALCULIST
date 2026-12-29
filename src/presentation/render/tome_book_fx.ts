@@ -57,6 +57,7 @@ export interface TomeGrimoireVisual {
   readonly x: number; readonly y: number; readonly hoverLiftPx: number;
   readonly state: TomeBookState; readonly pageFrame: number; readonly flutterActive: boolean;
   readonly glowIntensity: number; readonly isCritOverdrive: boolean; readonly isBacklashFlare: boolean;
+  readonly flatLayT?: number | undefined;
 }
 export interface TomeWeaponRenderOptions {
   readonly sockets: SkeletonSockets; readonly facing: FacingDirection; readonly biomeRimHex: string;
@@ -159,6 +160,31 @@ export function rasterizeTomeState(
   }
 }
 
+export function rasterizeFlatClosedTome(flatT = 1, scale = 1): void {
+  const f = clamp01(flatT);
+  if (f <= 0.04) {
+    rasterizeTomeState('closed', 0, scale, false, false);
+    return;
+  }
+  const tilt = -0.18 * (1 - f);
+  const c = Math.cos(tilt);
+  const s = Math.sin(tilt);
+  const hw = 4.8 + 1.6 * f;
+  const hh = 6.0 - 3.7 * f;
+  plotWeaponRotRect(c, s, -hw, hw, -hh, hh, LEATHER_DARK, scale);
+  plotWeaponRotRect(c, s, -hw + 0.5, hw - 0.5, -hh + 0.4, -0.35 * f + (1 - f) * (hh - 0.6), LEATHER_MID, scale);
+  plotWeaponRotRect(c, s, -hw + 0.7, hw - 0.7, -hh + 0.4, -hh + 1.2, LEATHER_LIT, scale);
+  plotWeaponRotRect(c, s, -hw + 0.7, hw - 0.6, -0.25 * f, Math.max(0.2, hh - 0.8), PAGE_DARK, scale);
+  plotWeaponRotRect(c, s, -hw + 1.0, hw - 0.9, -0.05 * f, Math.max(0.1, hh - 1.2), PAGE_MID, scale);
+  plotWeaponRotRect(c, s, -hw + 1.1, hw - 1.1, 0.4 * f, 0.65 * f, PAGE_INK, scale, false);
+  plotWeaponRotRect(c, s, -hw, -hw + 1.5, -hh, -hh + 1.2, BRASS_MID, scale);
+  plotWeaponRotRect(c, s, hw - 1.5, hw, -hh, -hh + 1.2, BRASS_LIT, scale);
+  plotWeaponRotRect(c, s, -hw, -hw + 1.4, hh - 1.1, hh, BRASS_DARK, scale);
+  plotWeaponRotRect(c, s, hw - 1.4, hw, hh - 1.1, hh, BRASS_DARK, scale);
+  plotWeaponRotRect(c, s, -0.9, 0.9, -hh + 0.2, hh - 0.2, BRASS_MID, scale);
+  plotWeaponRotRect(c, s, -0.4, 0.4, -0.4, 0.4, SIGIL_CORE, scale);
+}
+
 export function renderTomeWeapon(
   compositor: DualBufferCompositor,
   options: TomeWeaponRenderOptions,
@@ -198,7 +224,12 @@ export function renderTomeWeapon(
   const backlash = grimoire?.isBacklashFlare === true;
 
   resetWeaponBuffer();
-  rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash);
+  const flatLayT = grimoire?.flatLayT ?? 0;
+  if (bookState === 'closed' && flatLayT > 0.04) {
+    rasterizeFlatClosedTome(flatLayT, 1.0);
+  } else {
+    rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash);
+  }
   flushWeaponBuffer(
     compositor, toPx(originX) + oxPx, toPx(originY) + oyPx, options.facing, options.biomeRimHex, 1.0,
     hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,

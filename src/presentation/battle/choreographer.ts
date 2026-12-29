@@ -22,7 +22,7 @@ import { DEATH_FREEZE_MS, DEATH_TOTAL_TRAGIC_MS, beginTragicCollapse, createColl
 import { type ActiveSlashEntry, type EquipSwapState, type EquipSwapVisualState, applyDefenderHitReaction, buildBladeLockedSlashEntry, createEquipSwapState, emitHitFeedbackFx, findSpearRecoilHitIndex, recordAttackerWeaponTip, resolveActionDashX, resolveFinisherGlintAnchor, snapOffBladeLockedSlashEntries, spawnBacklashFeedback, spawnDodgeFloater, spawnWhiffFeedback, stepBladeLockedSlashEntries, stepEquipSwapState } from './equip_and_arcs.ts';
 import { beginFloorBurialRuntime, clearFloorBurialRuntime, createFloorBurialRuntime, stepFloorBurialAndPinned } from './floor_burial_runtime.ts';
 import { stepVictoryFlourishOverlay } from './flourish_overlay.ts';
-import { buildRangedSceneSnapshot, clearRangedRunnerState, computeRangedAimAngle, createRangedRunnerState, onRangedImpactGate, resolveLiveRangedMuzzle, resolveRangedDefaultDamageType, spawnRangedBacklashFx, stepRangedRunner, syncRangedWeaponOwnership, triggerArcaneDomeShatter } from './ranged_runner.ts';
+import { buildRangedSceneSnapshot, clearRangedRunnerState, computeRangedAimAngle, createRangedRunnerState, isRangedActionSettled, onRangedImpactGate, resolveLiveRangedMuzzle, resolveRangedDefaultDamageType, spawnRangedBacklashFx, stepRangedRunner, syncRangedWeaponOwnership, triggerArcaneDomeShatter } from './ranged_runner.ts';
 import { SecondaryMotionRuntime, type SecondaryWearState } from './secondary_motion_runtime.ts';
 import { buildBattleSceneSnapshot, injectSampleAnatomyViolations, syncChoreoPhysicsTelemetry } from './snapshot_builder.ts';
 import { type SurrenderRequestContext, type SurrenderRequestOutcome, SurrenderRuntime } from './surrender_runtime.ts';
@@ -309,7 +309,8 @@ export class BattleChoreographer {
       attackerRig: this.attackerRig, defenderRig: this.defenderRig, attackerHomeX: this.attackerHomeX,
       lanePreset: this.lanePreset, weaponAngleRad: this.attackerSwingAngleRad, simDtMs: simDt,
       simTimeMs: tick.simTimeMs, victoryFlourishElapsedMs: this.victoryFlourishElapsedMs,
-      suppressAmbientMotes: this.equipSwap !== null && (this.swapVisualState?.weaponOpacity ?? 1) < 0.85, pools: this.pools, rng: this.rng,
+      surrenderElapsedMs: this.surrender.isActive() ? this.surrender.getElapsedMs() : -1,
+      suppressAmbientMotes: (this.equipSwap !== null && (this.swapVisualState?.weaponOpacity ?? 1) < 0.85) || this.surrender.isActive(), pools: this.pools, rng: this.rng,
     });
     if (!this.surrender.isActive()) {
       const activeClip = this.victoryFlourishElapsedMs >= 0 ? this.clipRegistry.getClip(this.attackerWeapon, 'victory_flourish') : this.liveAction?.resolvedClip ?? null;
@@ -395,6 +396,7 @@ export class BattleChoreographer {
   private stepLiveAction(simDt: number, idleIdx: number): void {
     const act = this.liveAction;
     if (!act) {
+      if (this.surrender.isPending() && isRangedActionSettled(this.ranged) && this.surrender.consumeQueuedOnActionSettled(this.buildSurrenderContext(idleIdx))) return;
       this.camera.setIdleTarget();
       const simMs = Math.max(0, this.clock.getSimTimeMs() - this.idlePhaseOffsetMs);
       const atkIdle = stepIdleWeaponRig(this.attackerRig, this.attackerWeapon, simMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
@@ -471,14 +473,14 @@ export class BattleChoreographer {
     this.camera.setLeadFromDash(0, maxDashSpan, isPortrait, isBacklash);
     this.attackerAimRad = 0; this.clipTrailActive = false; this.clipAllowFloorBurial = false; clearFloorBurialRuntime(this.floorBurial); act.heroReturnedHome = true; act.returningHome = true;
     this.liveAction = null;
-    if (this.surrender.consumeQueuedOnActionSettled(this.buildSurrenderContext(idleIdx))) return;
+    if (isRangedActionSettled(this.ranged) && this.surrender.consumeQueuedOnActionSettled(this.buildSurrenderContext(idleIdx))) return;
     this.applyWeaponIdleStances(70);
   }
 
   private buildSurrenderContext(idleIdx: number, phase?: BattlePhase): SurrenderRequestContext {
     return {
       weaponId: this.attackerWeapon, attackerRig: this.attackerRig, attackerHomeX: this.attackerHomeX,
-      currentWeaponAngleRad: this.attackerSwingAngleRad, actionRunning: this.liveAction !== null,
+      currentWeaponAngleRad: this.attackerSwingAngleRad, actionRunning: this.liveAction !== null || !isRangedActionSettled(this.ranged),
       victoryFlourishRunning: this.victoryFlourishElapsedMs >= 0, heroHp: this.heroHp, phase,
       pools: this.pools, rng: this.rng, defenderRig: this.defenderRig, defenderHomeX: this.defenderHomeX,
       defenderWeapon: this.defenderWeapon, defenderCollapse: this.defenderCollapse, defenderFlinch: this.defenderFlinch,

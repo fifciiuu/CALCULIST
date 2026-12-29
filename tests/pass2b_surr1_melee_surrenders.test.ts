@@ -173,7 +173,7 @@ describe('Pass 2B-SURR-1 — 1. Escalated 3-Tier Cape Wear (FULL -> WORN -> TATT
 });
 
 describe('Pass 2B-SURR-1 — 2. 5 Composed Melee Surrender Tableaus', () => {
-  it('registers all 5 melee surrender clips in [1800, 2100]ms with VIOL 0 at 4ms steps and keeps ranged clips unregistered for 2B-SURR-2', () => {
+  it('registers all 5 melee surrender clips in [1800, 2100]ms with VIOL 0 at 4ms steps', () => {
     for (const weaponId of MELEE_WEAPON_IDS) {
       const clip = DEFAULT_WEAPON_CLIP_REGISTRY.getClip(weaponId, 'surrender');
       expect(clip, `${weaponId} surrender clip missing`).not.toBeNull();
@@ -190,14 +190,6 @@ describe('Pass 2B-SURR-1 — 2. 5 Composed Melee Surrender Tableaus', () => {
         applySampledClipToRig(rig, weaponId, sample, 0, 0, 0, 0, 0, violations);
       }
       expect(violations, `${weaponId} 4ms sweep violations: ${JSON.stringify(violations.slice(0, 3))}`).toHaveLength(0);
-    }
-
-    for (const rangedId of ['wand', 'tome', 'bow', 'throwing_daggers', 'astral_orb'] as const) {
-      expect(DEFAULT_WEAPON_CLIP_REGISTRY.getClip(rangedId, 'surrender')).toBeNull();
-      const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
-      const choreo = new BattleChoreographer({ clock, pools: createRenderPools(), attackerWeapon: rangedId });
-      expect(choreo.requestSurrender()).toBe('ignored');
-      expect(choreo.isSurrenderRunning()).toBe(false);
     }
   });
 

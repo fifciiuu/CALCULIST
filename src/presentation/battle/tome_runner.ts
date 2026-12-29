@@ -69,7 +69,7 @@ interface TelekineticJoltState {
 
 export interface TomeRunnerState {
   readonly spring: PropSpringState; springInitialized: boolean; springDetached: boolean; bookState: TomeBookState;
-  hoverLiftPx: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
+  hoverLiftPx: number; flatLayT: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
   isCritOverdrive: boolean; isBacklashFlare: boolean; snapJoltFired: boolean;
   mandalaPullAccumMs: number; bookMoteAccumMs: number; mandalaSlamLaunched: boolean; whiffLaunched: boolean;
   backlashOverload: TomeBacklashGlyphVisual | null;
@@ -82,7 +82,7 @@ export interface TomeRunnerState {
 export function createTomeRunnerState(): TomeRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 20, maxJoltSpeedPxS: 180, maxDisplacementPx: 22 }),
-    springInitialized: false, springDetached: false, bookState: 'open', hoverLiftPx: 0, pageFrame: 0, flutterActive: false,
+    springInitialized: false, springDetached: false, bookState: 'open', hoverLiftPx: 0, flatLayT: 0, pageFrame: 0, flutterActive: false,
     glowIntensity: 0.22, isCritOverdrive: false, isBacklashFlare: false, snapJoltFired: false,
     mandalaPullAccumMs: 0, bookMoteAccumMs: 0, mandalaSlamLaunched: false, whiffLaunched: false,
     backlashOverload: null, backlashDetonate: null,
@@ -92,7 +92,7 @@ export function createTomeRunnerState(): TomeRunnerState {
 }
 
 export function clearTomeRunnerState(state: TomeRunnerState): void {
-  state.springInitialized = false; state.springDetached = false; state.bookState = 'open'; state.hoverLiftPx = 0;
+  state.springInitialized = false; state.springDetached = false; state.bookState = 'open'; state.hoverLiftPx = 0; state.flatLayT = 0;
   state.flutterActive = false; state.glowIntensity = 0.22; state.isCritOverdrive = false;
   state.isBacklashFlare = false; state.snapJoltFired = false; state.mandalaPullAccumMs = 0;
   state.bookMoteAccumMs = 0; state.mandalaSlamLaunched = false; state.whiffLaunched = false;
@@ -196,7 +196,7 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
       state.springDetached = false;
     }
   }
-  state.bookState = bookState;
+  state.bookState = bookState; state.flatLayT = 0;
   state.hoverLiftPx = Math.max(0, handOff.y - 2.3 - state.spring.y);
   state.flutterActive = flutterActive; state.glowIntensity = glowIntensity;
   state.isCritOverdrive = isCritOverdrive; state.isBacklashFlare = isBacklashFlare;
@@ -506,7 +506,7 @@ export function buildTomeSceneSnapshot(state: TomeRunnerState): TomeSceneSnapsho
       ? {
           x: state.spring.x, y: state.spring.y, hoverLiftPx: state.hoverLiftPx, state: state.bookState,
           pageFrame: state.pageFrame, flutterActive: state.flutterActive, glowIntensity: state.glowIntensity,
-          isCritOverdrive: state.isCritOverdrive, isBacklashFlare: state.isBacklashFlare,
+          isCritOverdrive: state.isCritOverdrive, isBacklashFlare: state.isBacklashFlare, flatLayT: state.flatLayT,
         }
       : null,
     seals, runicMotes, mandala, impactBursts, backlashGlyph,

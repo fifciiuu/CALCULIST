@@ -1,5 +1,5 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
-import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, mixAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
@@ -42,6 +42,7 @@ export interface AstralOrbWeaponVisual {
   readonly x: number; readonly y: number; readonly phaseRad: number; readonly bobFrame: number;
   readonly glowIntensity: number; readonly isCritOverdrive: boolean;
   readonly isBacklashFlare: boolean; readonly hidden: boolean;
+  readonly surrenderDimT?: number | undefined;
 }
 export interface AstralOrbMoteSample {
   readonly x: number; readonly y: number; readonly sizePx: number; readonly isBright: boolean;
@@ -109,12 +110,13 @@ export interface AstralOrbSnapSparkSample {
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
 export function rasterizeAstralOrbState(
-  scale = 1, dimmedHolster = false, isCritOverdrive = false, isBacklashFlare = false,
+  scale = 1, dimmedHolster = false, isCritOverdrive = false, isBacklashFlare = false, surrenderDimT = 0,
 ): void {
-  const deep = dimmedHolster ? ORB_DIM_DEEP : isBacklashFlare ? BACKLASH_DARK : isCritOverdrive ? OVERDRIVE_RIM : ORB_DEEP;
-  const mid = dimmedHolster ? ORB_DIM_MID : isBacklashFlare ? BACKLASH_CORE : isCritOverdrive ? OVERDRIVE_MID : ORB_MID;
-  const core = dimmedHolster ? ORB_DIM_CORE : isBacklashFlare ? BACKLASH_CORE : isCritOverdrive ? OVERDRIVE_CORE : ORB_CORE;
-  const hot = dimmedHolster ? ORB_DIM_CORE : isBacklashFlare ? BACKLASH_HOT : OVERDRIVE_CORE;
+  const dt = clamp01(surrenderDimT);
+  const deep = dt > 0.01 ? mixAbgr(ORB_DEEP, hexToAbgr('#0b1812'), dt) : dimmedHolster ? ORB_DIM_DEEP : isBacklashFlare ? BACKLASH_DARK : isCritOverdrive ? OVERDRIVE_RIM : ORB_DEEP;
+  const mid = dt > 0.01 ? mixAbgr(ORB_MID, hexToAbgr('#162d21'), dt) : dimmedHolster ? ORB_DIM_MID : isBacklashFlare ? BACKLASH_CORE : isCritOverdrive ? OVERDRIVE_MID : ORB_MID;
+  const core = dt > 0.01 ? mixAbgr(ORB_CORE, hexToAbgr('#26482b'), dt) : dimmedHolster ? ORB_DIM_CORE : isBacklashFlare ? BACKLASH_CORE : isCritOverdrive ? OVERDRIVE_CORE : ORB_CORE;
+  const hot = dt > 0.01 ? mixAbgr(ORB_HOT, hexToAbgr('#86b84b'), dt) : dimmedHolster ? ORB_DIM_CORE : isBacklashFlare ? BACKLASH_HOT : OVERDRIVE_CORE;
 
   // Octagonal pixel sphere so flushWeaponBuffer emits a crisp 1px #08070d contour
   plotWeaponRotRect(1, 0, -4.2, 4.2, -2.2, 2.2, deep, scale);
@@ -176,15 +178,17 @@ export function renderAstralOrbWeapon(compositor: DualBufferCompositor, options:
   const sy = toPx(options.customOriginY ?? orb?.y ?? (hand.y - 4.2)) + oyPx;
   const overdrive = orb?.isCritOverdrive === true || options.isCritOverdrive === true;
   const backlash = orb?.isBacklashFlare === true; const phaseRad = orb?.phaseRad ?? 0;
+  const dimT = clamp01(orb?.surrenderDimT ?? 0);
+  const ringOpacity = opacity * clamp01(1 - dimT * 1.15);
 
-  if (!ghostTint && opacity > 0.35) drawOrbDustRingHalf(compositor, sx, sy, phaseRad, true, overdrive, backlash, opacity);
-  resetWeaponBuffer(); rasterizeAstralOrbState(1.0, false, overdrive, backlash);
+  if (!ghostTint && ringOpacity > 0.03) drawOrbDustRingHalf(compositor, sx, sy, phaseRad, true, overdrive, backlash, ringOpacity);
+  resetWeaponBuffer(); rasterizeAstralOrbState(1.0, false, overdrive, backlash, dimT);
   flushWeaponBuffer(compositor, sx, sy, options.facing, options.biomeRimHex, 1.0, hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount);
   if (!ghostTint && opacity > 0.35) {
-    drawOrbDustRingHalf(compositor, sx, sy, phaseRad, false, overdrive, backlash, opacity);
+    if (ringOpacity > 0.03) drawOrbDustRingHalf(compositor, sx, sy, phaseRad, false, overdrive, backlash, ringOpacity);
     const glowInt = orb?.glowIntensity ?? 0.38;
     const glowHex = backlash ? '#dc2626' : overdrive ? DEFAULT_HERO_VFX_PROFILE.critGlow : ASTRAL_ORB_BASE_PALETTE.glowHex;
-    compositor.drawQuantizedGlow(sx, sy, toSize(overdrive ? 11 : 8), glowHex, glowInt * opacity, overdrive ? 3 : 2);
+    compositor.drawQuantizedGlow(sx, sy, toSize(overdrive ? 11 : dimT > 0.5 ? 5 : 8), glowHex, glowInt * opacity, overdrive ? 3 : 2);
   }
 }
 

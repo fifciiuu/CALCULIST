@@ -70,7 +70,7 @@ interface ActiveCollapsingStar {
 
 export interface AstralOrbRunnerState {
   readonly spring: PropSpringState; springInitialized: boolean; phaseRad: number; bobFrame: number;
-  glowIntensity: number; isCritOverdrive: boolean; isBacklashFlare: boolean; orbHidden: boolean;
+  glowIntensity: number; surrenderDimT: number; isCritOverdrive: boolean; isBacklashFlare: boolean; orbHidden: boolean;
   handheldReleased: boolean; reformStartedForAction: boolean; lastActionRef: LiveActionState | null;
   reform: ActiveOrbReform | null;
   snapJoltFired: boolean; whiffLaunched: boolean; starCollapseLaunched: boolean; starPullAccumMs: number;
@@ -97,7 +97,7 @@ const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 export function createAstralOrbRunnerState(): AstralOrbRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 18, maxJoltSpeedPxS: 180, maxDisplacementPx: 26 }),
-    springInitialized: false, phaseRad: 0, bobFrame: 0, glowIntensity: 0.36,
+    springInitialized: false, phaseRad: 0, bobFrame: 0, glowIntensity: 0.36, surrenderDimT: 0,
     isCritOverdrive: false, isBacklashFlare: false, orbHidden: false,
     handheldReleased: false, reformStartedForAction: false, lastActionRef: null, reform: null,
     snapJoltFired: false, whiffLaunched: false, starCollapseLaunched: false, starPullAccumMs: 0,
@@ -108,7 +108,7 @@ export function createAstralOrbRunnerState(): AstralOrbRunnerState {
 }
 
 export function clearAstralOrbRunnerState(state: AstralOrbRunnerState): void {
-  state.springInitialized = false; state.glowIntensity = 0.36; state.isCritOverdrive = false;
+  state.springInitialized = false; state.glowIntensity = 0.36; state.surrenderDimT = 0; state.isCritOverdrive = false;
   state.isBacklashFlare = false; state.orbHidden = false;
   state.handheldReleased = false; state.reformStartedForAction = false; state.lastActionRef = null; state.reform = null;
   state.snapJoltFired = false; state.whiffLaunched = false; state.starCollapseLaunched = false; state.starPullAccumMs = 0;
@@ -330,7 +330,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       if (state.spring.vx * facing < 0) state.spring.vx = 0;
     }
   }
-  state.glowIntensity = glowIntensity; state.isCritOverdrive = isCritOverdrive;
+  state.glowIntensity = glowIntensity; state.surrenderDimT = 0; state.isCritOverdrive = isCritOverdrive;
   state.isBacklashFlare = isBacklashFlare; state.orbHidden = orbHidden;
 
   if (
@@ -635,7 +635,7 @@ export function buildAstralOrbSceneSnapshot(state: AstralOrbRunnerState): Astral
       ? {
           x: state.spring.x, y: state.spring.y, phaseRad: state.phaseRad, bobFrame: state.bobFrame,
           glowIntensity: state.glowIntensity, isCritOverdrive: state.isCritOverdrive,
-          isBacklashFlare: state.isBacklashFlare, hidden: state.orbHidden,
+          isBacklashFlare: state.isBacklashFlare, hidden: state.orbHidden, surrenderDimT: state.surrenderDimT,
         }
       : null,
     spheres, critShards, collapsingStar, impactBursts, cosmicMotes, backlashPulse, smokeCurl, reform,

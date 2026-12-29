@@ -40,7 +40,22 @@ import {
   renderWandFlourishFx, renderWandWeapon, sampleWandBeamGeometry, sampleWandCoolingSmokeCurl,
   sampleWandEmberWhipSparks,
 } from './wand_fx.ts';
+import {
+  type PinnedRangedSurrenderPropOptions, type WandSurrenderSmokeSample,
+  getAstralOrbSurrenderCoreIntensity, getAstralOrbSurrenderDimT, getAstralOrbSurrenderGlowIntensity,
+  getBowSurrenderAimRad, getTomeSurrenderFlatLayT, getWandSurrenderTipEmber,
+  renderHeldRangedSurrenderFx, renderPinnedRangedSurrenderProp, renderWandSurrenderSmokeCurl,
+  sampleWandSurrenderSmokeCurl,
+} from './ranged_surrender_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
+
+export {
+  type PinnedRangedSurrenderPropOptions, type WandSurrenderSmokeSample,
+  getAstralOrbSurrenderCoreIntensity, getAstralOrbSurrenderDimT, getAstralOrbSurrenderGlowIntensity,
+  getBowSurrenderAimRad, getTomeSurrenderFlatLayT, getWandSurrenderTipEmber,
+  renderHeldRangedSurrenderFx, renderPinnedRangedSurrenderProp, renderWandSurrenderSmokeCurl,
+  sampleWandSurrenderSmokeCurl,
+};
 
 export {
   type RangedBeamBoltVisual, type RangedProjectileVisual, type RangedProjectileVisualKind,

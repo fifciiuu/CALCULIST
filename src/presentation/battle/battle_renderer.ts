@@ -11,7 +11,10 @@ import {
   renderSkeletonFrontArm, renderSkeletonGizmos, renderSolvedSkeleton,
 } from '../render/skeletons.ts';
 import { isMeleeWeaponId } from '../render/melee_poses.ts';
-import { WAND_FLOURISH_SMOKE_START_MS, renderRangedBattleLayer, renderRangedImpactOverlay } from '../render/ranged_renderer.ts';
+import {
+  WAND_FLOURISH_SMOKE_START_MS, getWandSurrenderTipEmber, renderHeldRangedSurrenderFx,
+  renderRangedBattleLayer, renderRangedImpactOverlay,
+} from '../render/ranged_renderer.ts';
 import {
   renderSecondaryBackLayer, renderSecondaryFrontLayer, renderSecondaryGroundWake, renderSecondaryMotionBlur,
 } from '../render/secondary_motion_renderer.ts';
@@ -401,6 +404,7 @@ export function renderBattleScene(
       floorY: pinned.floorY,
       pryTremorPx: pinned.pryTremorPx,
       gripShiftPx: pinned.gripShiftPx,
+      surrenderElapsedMs: snapshot.surrenderRunning ? snapshot.surrenderElapsedMs : undefined,
       offsetX: worldX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
@@ -412,6 +416,10 @@ export function renderBattleScene(
       attacker.weaponId === 'wand' &&
       snapshot.victoryFlourishRunning &&
       snapshot.victoryFlourishElapsedMs >= WAND_FLOURISH_SMOKE_START_MS;
+    const wandTipEmber =
+      attacker.weaponId === 'wand' && snapshot.surrenderRunning
+        ? getWandSurrenderTipEmber(snapshot.surrenderElapsedMs)
+        : wandTipCooling ? 0.15 : 1;
     const wandOverdrive =
       (attacker.weaponId === 'wand' ||
         attacker.weaponId === 'tome' ||
@@ -441,13 +449,20 @@ export function renderBattleScene(
       glowMixAmount: attacker.weaponGlowMix,
       allowFloorBurial: burial?.allowFloorBurial === true || snapshot.surrenderRunning,
       burialFloorY: burial?.floorY ?? FLOOR_Y,
-      tipEmberIntensity: wandTipCooling ? 0.15 : 1,
+      tipEmberIntensity: wandTipEmber,
       isCritOverdrive: wandOverdrive,
       tomeGrimoire: snapshot.ranged?.tome?.grimoire ?? null,
       bowState: snapshot.ranged?.bow?.weapon ?? null,
       daggersState: snapshot.ranged?.daggers?.weapon ?? null,
       astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
     });
+    if (snapshot.surrenderRunning) {
+      renderHeldRangedSurrenderFx(
+        compositor, attacker.weaponId, snapshot.surrenderElapsedMs,
+        attacker.frame.sockets.hand_main.x, attacker.frame.sockets.hand_main.y,
+        resolveFighterWeaponAngleRad(attacker), attacker.facing, worldX, worldY,
+      );
+    }
     if ((attacker.weaponGlowMix ?? 0) > 0.08 && attacker.weaponGlowHex) {
       const hm = attacker.frame.sockets.hand_main;
       compositor.drawQuantizedGlow(toPx(hm.x) + worldPxX, toPx(hm.y) + worldPxY, toSize(13), attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);

@@ -2,7 +2,7 @@ import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { ActionScript } from '../../core/timing/action_schema.ts';
 import type { DefenderCueArchetypeAdapter } from '../physics/contact_solver.ts';
 import type { DefenderCueKind } from '../physics/physics_types.ts';
-import type { DefenderReactionKind, MeleeWeaponId } from '../render/melee_poses.ts';
+import type { DefenderReactionKind } from '../render/melee_poses.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
 import type {
@@ -54,7 +54,7 @@ export interface FloorBurialVisualState {
 }
 
 export interface PinnedWorldWeaponState {
-  readonly weaponId: MeleeWeaponId;
+  readonly weaponId: WeaponId;
   readonly worldX: number;
   readonly worldY: number;
   readonly angleRad: number;

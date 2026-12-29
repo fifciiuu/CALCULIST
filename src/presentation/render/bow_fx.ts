@@ -188,8 +188,13 @@ function drawWarbowStave(
 
   drawLimbPass(upperPts, 'ink'); drawLimbPass(lowerPts, 'ink');
   drawLimbPass(upperPts, 'wood'); drawLimbPass(lowerPts, 'wood');
-  compositor.fillRectAlpha(gx - 2, gy - 3, 4, 7, flashAbgr ?? GRIP_DARK, alpha);
-  compositor.blendPixel(snapPx(gx + cosA), gy - 1, flashAbgr ?? BRASS_LIT, alpha);
+  if (Math.abs(sinA) > 0.7) {
+    compositor.fillRectAlpha(gx - 3, gy - 2, 7, 4, flashAbgr ?? GRIP_DARK, alpha);
+    compositor.blendPixel(gx - 1, snapPx(gy + sinA), flashAbgr ?? BRASS_LIT, alpha);
+  } else {
+    compositor.fillRectAlpha(gx - 2, gy - 3, 4, 7, flashAbgr ?? GRIP_DARK, alpha);
+    compositor.blendPixel(snapPx(gx + cosA), gy - 1, flashAbgr ?? BRASS_LIT, alpha);
+  }
 }
 
 function drawBowString(
@@ -223,6 +228,11 @@ function drawBowString(
     compositor.drawLineAlpha(ux, uy, waveX, waveY, flashAbgr ?? STEEL_HOT, alpha);
     compositor.drawLineAlpha(waveX, waveY, lx, ly, flashAbgr ?? STEEL_HOT, alpha);
     compositor.blendPixel(snapPx(waveX), snapPx(waveY), flashAbgr ?? BRASS_LIT, alpha);
+    return;
+  }
+  if (Math.abs(Math.sin(bow.aimAngleRad)) > 0.7) {
+    compositor.drawLineAlpha(ux, uy + 1, lx, ly + 1, INK_ABGR, alpha * 0.85);
+    compositor.drawLineAlpha(ux, uy, lx, ly, strCol, alpha);
     return;
   }
   compositor.drawLineAlpha(ux, uy, lx, ly, dimCol, alpha * 0.9);
