@@ -60,7 +60,7 @@ export class BattleChoreographer {
   private currentDashX = DESKTOP_HERO_X + 60;
   private attackerPerspective: WeaponPerspectiveState = 'profile';
   private attackerCustomOrigin: { readonly x: number; readonly y: number } | null = null;
-  private attackerSwingAngleRad = 0; private attackerAimRad = 0; private clipTrailActive = false;
+  private attackerSwingAngleRad = 0; private attackerAimRad = 0; private clipTrailActive = false; private attackerFlipWeaponEdge = false;
   private activeGlint: GlintEffectState | null = null; private equipGlint: EquipGlintState | null = null;
   private lastIdleFrameIdx = -1; private idlePhaseOffsetMs = 0; private liveAction: LiveActionState | null = null;
   private equipSwap: EquipSwapState | null = null; private swapVisualState: EquipSwapVisualState | null = null;
@@ -192,7 +192,7 @@ export class BattleChoreographer {
     this.victoryFlourishDurationMs = this.clipRegistry.getVictoryFlourishDurationMs(this.attackerWeapon);
     this.triggeredGates.length = 0; this.slashArcs.length = 0; this.defenderDodgeGhosts.length = 0;
     this.defenderDroppedWeapon = null; this.activeGlint = null; this.equipGlint = null;
-    this.attackerCustomOrigin = null; this.attackerSwingAngleRad = 0; this.attackerAimRad = 0; this.clipTrailActive = false;
+    this.attackerCustomOrigin = null; this.attackerSwingAngleRad = 0; this.attackerAimRad = 0; this.clipTrailActive = false; this.attackerFlipWeaponEdge = false;
     this.attackerHitFlash = createHitFlashTracker(); this.defenderHitFlash = createHitFlashTracker();
     this.defenderFlinch = createFlinchTracker(); this.defenderLaunch.active = false;
     this.defenderDodge = createDodgeTracker(); this.defenderCollapse = createCollapseTracker();
@@ -216,13 +216,13 @@ export class BattleChoreographer {
     this.victoryFlourishElapsedMs = 0;
     const res = applyVictoryFlourishPlayback(this.attackerRig, this.attackerWeapon, 0, get12FpsFrameIndex(this.clock.getSimTimeMs()), 75, this.clipRegistry);
     this.victoryFlourishDurationMs = res.durationMs;
-    this.attackerPerspective = res.perspectiveState; this.attackerSwingAngleRad = res.weaponAngleRad; this.clipTrailActive = res.trailActive; this.clipAllowFloorBurial = res.sample?.allowFloorBurial === true;
+    this.attackerPerspective = res.perspectiveState; this.attackerSwingAngleRad = res.weaponAngleRad; this.clipTrailActive = res.trailActive; this.attackerFlipWeaponEdge = false; this.clipAllowFloorBurial = res.sample?.allowFloorBurial === true;
   }
 
   playEquipSwap(targetWeaponId: WeaponId, keepHolster = true, mode: GlowSwapMode = 'standard'): void {
     if (targetWeaponId === this.attackerWeapon) return;
     this.liveAction = null; this.victoryFlourishElapsedMs = -1; this.surrender.reset(); this.attackerRig.setLegOverride(null); this.slashArcs.length = 0;
-    this.activeGlint = null; this.equipGlint = null; this.clipTrailActive = false;
+    this.activeGlint = null; this.equipGlint = null; this.clipTrailActive = false; this.attackerFlipWeaponEdge = false;
     this.camera.setIdleTarget();
     this.attackerRig.setRootX(this.attackerHomeX); this.attackerRig.setAirborneLiftPx(0);
     this.equipSwap = createEquipSwapState(this.attackerWeapon, targetWeaponId, keepHolster, mode);
@@ -273,7 +273,7 @@ export class BattleChoreographer {
     } else if (this.surrender.isActive()) {
       this.swapVisualState = null; this.activeCatchDipPx = 0; this.activeGlint = null; this.camera.setIdleTarget();
       const sRes = this.surrender.step({ attackerRig: this.attackerRig, attackerHomeX: this.attackerHomeX, clipRegistry: this.clipRegistry, pools: this.pools, rng: this.rng, outViolations: this.telemetryEnabled ? this.frameViolations : undefined }, simDt);
-      if (sRes) { this.attackerPerspective = sRes.perspectiveState; this.attackerSwingAngleRad = sRes.weaponAngleRad; this.clipTrailActive = false; this.clipAllowFloorBurial = false; }
+      if (sRes) { this.attackerPerspective = sRes.perspectiveState; this.attackerSwingAngleRad = sRes.weaponAngleRad; this.clipTrailActive = false; this.attackerFlipWeaponEdge = false; this.clipAllowFloorBurial = false; }
       if (this.defenderWeapon && !isDefenderRecovering(this.defenderCue, this.defenderSkid, this.defenderFlinch, this.defenderLaunch, this.defenderDodge, this.defenderCollapse)) {
         stepIdleWeaponRig(this.defenderRig, this.defenderWeapon, relSimMs, idleIdx, this.lastIdleFrameIdx, this.clipRegistry);
       }
@@ -342,7 +342,7 @@ export class BattleChoreographer {
       dashX: this.currentDashX, camera: this.camera.getSnapshot(), attackerRig: this.attackerRig, defenderRig: this.defenderRig,
       attackerHomeX: this.attackerHomeX, defenderHomeX: this.defenderHomeX, attackerVelocityX: this.attackerVelocityX, defenderVelocityX: this.defenderVelocityX,
       attackerWeapon: this.floorBurial.hideHeldWeapon || this.surrender.isHideHeldWeapon() ? null : this.attackerWeapon, defenderWeapon: this.defenderWeapon, holsterWeapon: this.holsterWeapon,
-      attackerPerspective: this.attackerPerspective, attackerCustomOrigin: this.attackerCustomOrigin, attackerSwingAngleRad: this.attackerSwingAngleRad, attackerAimRad: this.attackerAimRad,
+      attackerPerspective: this.attackerPerspective, attackerCustomOrigin: this.attackerCustomOrigin, attackerSwingAngleRad: this.attackerSwingAngleRad, attackerAimRad: this.attackerAimRad, attackerFlipWeaponEdge: this.attackerFlipWeaponEdge,
       attackerHitFlashHex: resolveHitFlashHex(this.attackerHitFlash), attackerRenderAlpha: this.heresyRuntime.getAttackerAlpha(), attackerSwapVisual: this.swapVisualState, attackerHolsterSwayPx: this.attackerHolsterSwayPx,
       defenderHitFlashHex: resolveHitFlashHex(this.defenderHitFlash), defenderFallen: this.defenderCollapse.active && this.defenderRig.getCollapseProgress() >= 0.45,
       defenderLaunched: this.defenderLaunch.active, defenderDroppedWeapon: this.defenderDroppedWeapon, defenderDodgeGhosts: this.defenderDodgeGhosts,
@@ -370,7 +370,7 @@ export class BattleChoreographer {
     const simMs = Math.max(0, this.clock.getSimTimeMs() - this.idlePhaseOffsetMs);
     const idleIdx = get12FpsFrameIndex(simMs);
     const atkRes = applyWeaponIdlePlayback(this.attackerRig, this.attackerWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
-    this.attackerPerspective = atkRes.perspectiveState; this.attackerSwingAngleRad = atkRes.weaponAngleRad; this.clipTrailActive = atkRes.trailActive;
+    this.attackerPerspective = atkRes.perspectiveState; this.attackerSwingAngleRad = atkRes.weaponAngleRad; this.clipTrailActive = atkRes.trailActive; this.attackerFlipWeaponEdge = false;
     if (isDefenderRecovering(this.defenderCue, this.defenderSkid, this.defenderFlinch, this.defenderLaunch, this.defenderDodge, this.defenderCollapse)) return;
     if (this.defenderWeapon) applyWeaponIdlePlayback(this.defenderRig, this.defenderWeapon, simMs, idleIdx, blendMs, this.clipRegistry);
     else { this.defenderRig.setIKOverride(null); this.defenderRig.setPose('idle', { blendMs }); }
@@ -463,7 +463,7 @@ export class BattleChoreographer {
     this.attackerRig.setRootX(this.attackerHomeX); this.attackerRig.setAirborneLiftPx(0); this.attackerRig.setLegOverride(null); this.attackerRig.setFacing(1);
     this.heresyRuntime.reset();
     this.camera.setLeadFromDash(0, maxDashSpan, isPortrait, isBacklash);
-    this.attackerAimRad = 0; this.clipTrailActive = false; this.clipAllowFloorBurial = false; clearFloorBurialRuntime(this.floorBurial); act.heroReturnedHome = true; act.returningHome = true;
+    this.attackerAimRad = 0; this.clipTrailActive = false; this.attackerFlipWeaponEdge = false; this.clipAllowFloorBurial = false; clearFloorBurialRuntime(this.floorBurial); act.heroReturnedHome = true; act.returningHome = true;
     this.liveAction = null;
     if (isRangedActionSettled(this.ranged) && this.surrender.consumeQueuedOnActionSettled(this.buildSurrenderContext(idleIdx))) return;
     this.applyWeaponIdleStances(70);
@@ -491,7 +491,7 @@ export class BattleChoreographer {
       outViolations: this.telemetryEnabled ? this.frameViolations : undefined,
     });
     act.lastPoseKey = out.nextPoseKey; this.attackerPerspective = out.perspectiveState; this.attackerSwingAngleRad = out.weaponAngleRad;
-    this.clipTrailActive = out.trailActive; this.clipAllowFloorBurial = out.sample?.allowFloorBurial === true;
+    this.clipTrailActive = out.trailActive; this.attackerFlipWeaponEdge = out.flipWeaponEdge === true; this.clipAllowFloorBurial = out.sample?.allowFloorBurial === true;
     this.activeWhipLagMs = out.activeWhipLagMs ?? 0; this.activeOvershootRad = out.activeOvershootRad ?? 0;
   }
 

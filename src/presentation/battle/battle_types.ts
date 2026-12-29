@@ -133,6 +133,8 @@ export interface FighterRenderState {
   readonly customWeaponOrigin: { readonly x: number; readonly y: number } | null;
   readonly swingAngleOffsetRad: number;
   readonly aimElevationRad: number;
+  readonly flipWeaponEdge?: boolean | undefined;
+  readonly heresySteelAlpha?: number | undefined;
   readonly hitFlashHex: string | null;
   readonly renderAlpha?: number | undefined;
   readonly phaseRimHex?: string | null | undefined;

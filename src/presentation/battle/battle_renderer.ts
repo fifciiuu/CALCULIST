@@ -220,7 +220,7 @@ function drawFighterBody(
             weaponId: 'gauntlets', sockets, frame: fighter.frame, facing: fighter.facing, biomeRimHex: effRimHex,
             slot: 'equipped', perspectiveState: 'fitted_gauntlet', activeGauntletHand: 'off',
             aimElevationRad: fighter.aimElevationRad, swingAngleOffsetRad: fighter.swingAngleOffsetRad,
-            offsetX: ox, offsetY: oy, hitFlashHex: flashHex, opacity: fighter.weaponOpacity,
+            offsetX: ox, offsetY: oy, hitFlashHex: flashHex, opacity: fighter.weaponOpacity, heresySteelAlpha: fighter.heresySteelAlpha,
             glowMixHex: fighter.phaseTintHex ?? fighter.weaponGlowHex,
             glowMixAmount: fighter.phaseTintHex ? (fighter.phaseTintMix ?? 0) * 0.24 : fighter.weaponGlowMix,
           });
@@ -465,6 +465,7 @@ export function renderBattleScene(
       daggersState: snapshot.ranged?.daggers?.weapon ?? null,
       astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
       heresyTier: snapshot.surrenderRunning ? 'none' : snapshot.heresyTier,
+      heresySteelAlpha: snapshot.surrenderRunning ? 0 : attacker.heresySteelAlpha, flipWeaponEdge: attacker.flipWeaponEdge,
     });
     if (snapshot.surrenderRunning) {
       renderHeldRangedSurrenderFx(

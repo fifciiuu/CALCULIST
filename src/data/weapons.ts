@@ -83,15 +83,15 @@ const SWORD_CRIT: ActionScript = {
 
 export const SWORD_HERESY_CRIT: ActionScript = {
   id: 'sword_heresy_crit',
-  windupMs: 280,
-  dashMs: 260,
-  activeMs: 3780,
-  recoveryMs: 460,
+  windupMs: 240,
+  dashMs: 240,
+  activeMs: 2390,
+  recoveryMs: 310,
   isContinuousRanged: false,
   hits: [
     {
-      t: 180,
-      freezeMs: 95,
+      t: 110,
+      freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
       dmgWeight: 0.15,
@@ -99,8 +99,8 @@ export const SWORD_HERESY_CRIT: ActionScript = {
       sfxId: 'sword_slash',
     },
     {
-      t: 900,
-      freezeMs: 115,
+      t: 820,
+      freezeMs: 90,
       shakePx: 4,
       impactFlash: false,
       dmgWeight: 0.15,
@@ -108,7 +108,7 @@ export const SWORD_HERESY_CRIT: ActionScript = {
       sfxId: 'sword_slash',
     },
     {
-      t: 1840,
+      t: 1350,
       freezeMs: 150,
       shakePx: 5,
       impactFlash: false,
@@ -117,7 +117,7 @@ export const SWORD_HERESY_CRIT: ActionScript = {
       sfxId: 'sword_slash',
     },
     {
-      t: 3200,
+      t: 2190,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

@@ -345,10 +345,13 @@ export function resolveFinisherGlintAnchor(
   if (weaponId === 'sword') {
     const f = attackerRig.getFacing();
     const hand = sockets.hand_main;
-    if (hand.y <= sockets.head.y + 6) {
-      return { x: hand.x - 8 * f, y: hand.y - 22 };
-    }
-    return { x: hand.x + 12 * f, y: hand.y - 5 };
+    const localHand = f === 1 ? hand.angleRad : Math.PI - hand.angleRad;
+    const bladeAngle = localHand - 0.55 + aimRad + swingAngleRad;
+    const bladeMidDist = 15.5;
+    return {
+      x: hand.x + Math.cos(bladeAngle) * bladeMidDist * f,
+      y: hand.y + Math.sin(bladeAngle) * bladeMidDist,
+    };
   }
   if (weaponId === 'axe') {
     const f = attackerRig.getFacing();

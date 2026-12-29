@@ -7,6 +7,7 @@ import {
   packAbgr,
   snapPx,
 } from './compositor.ts';
+import { HERESY_STEEL_INFUSION, HERESY_STEEL_INFUSION_ABGR } from './heresy_vfx.ts';
 import type { MeleeWeaponId } from './melee_poses.ts';
 import type { FacingDirection, SocketPoint } from './skeleton_types.ts';
 
@@ -45,6 +46,7 @@ const WBUF_SIZE = WBUF_W * WBUF_H;
 const wbufColor = new Uint32Array(WBUF_SIZE);
 const wbufMask = new Uint8Array(WBUF_SIZE);
 const wbufRimEligible = new Uint8Array(WBUF_SIZE);
+const wbufSteelMask = new Uint8Array(WBUF_SIZE);
 const wbufTouched = new Int32Array(WBUF_SIZE);
 let wbufTouchedCount = 0;
 
@@ -62,8 +64,12 @@ const BOLSTER_LIT = hexToAbgr('#3f3a4f');
 const BRONZE_RIVET = hexToAbgr('#b8894c');
 export const HAFT_DARK_HEX = '#3d2f26';
 export const HAFT_LIT_HEX = '#6e5847';
+export const AXE_STEM_DARK_HEX = '#594233';
+export const AXE_STEM_LIT_HEX = '#92745c';
 const HAFT_LIT = hexToAbgr(HAFT_LIT_HEX);
 const HAFT_DARK = hexToAbgr(HAFT_DARK_HEX);
+const AXE_STEM_DARK = hexToAbgr(AXE_STEM_DARK_HEX);
+const AXE_STEM_LIT = hexToAbgr(AXE_STEM_LIT_HEX);
 
 export interface WeaponGripRailBounds {
   readonly gripMinX: number;
@@ -128,11 +134,12 @@ export function resetWeaponBuffer(): void {
     wbufMask[idx] = 0;
     wbufColor[idx] = 0;
     wbufRimEligible[idx] = 0;
+    wbufSteelMask[idx] = 0;
   }
   wbufTouchedCount = 0;
 }
 
-function plotLocal(lx: number, ly: number, abgr: number, rimEligible = true): void {
+function plotLocal(lx: number, ly: number, abgr: number, rimEligible = true, steelTier = 0): void {
   const gx = WBUF_OX + snapPx(lx);
   const gy = WBUF_OY + snapPx(ly);
   if (gx < 1 || gx >= WBUF_W - 1 || gy < 1 || gy >= WBUF_H - 1) return;
@@ -144,6 +151,7 @@ function plotLocal(lx: number, ly: number, abgr: number, rimEligible = true): vo
   wbufMask[idx] = 1;
   wbufColor[idx] = abgr;
   wbufRimEligible[idx] = rimEligible ? 1 : 0;
+  wbufSteelMask[idx] = steelTier;
 }
 
 export function plotWeaponRotRect(
@@ -156,6 +164,7 @@ export function plotWeaponRotRect(
   abgr: number,
   scale = 1,
   rimEligible = true,
+  steelTier = 0,
 ): void {
   const effScale = scale * RENDER_SCALE;
   const minX = Math.min(x0, x1) * effScale;
@@ -164,7 +173,7 @@ export function plotWeaponRotRect(
   const maxY = Math.max(y0, y1) * effScale;
   for (let ux = minX; ux <= maxX; ux += 0.5) {
     for (let uy = minY; uy <= maxY; uy += 0.5) {
-      plotLocal(ux * cosA - uy * sinA, ux * sinA + uy * cosA, abgr, rimEligible);
+      plotLocal(ux * cosA - uy * sinA, ux * sinA + uy * cosA, abgr, rimEligible, steelTier);
     }
   }
 }
@@ -185,6 +194,7 @@ export function flushWeaponBuffer(
   opacity = 1,
   glowMixHex: string | null = null,
   glowMixAmount = 0,
+  heresySteelAlpha = 0,
 ): void {
   if (wbufTouchedCount === 0 || opacity <= 0.02) {
     resetWeaponBuffer();
@@ -195,6 +205,7 @@ export function flushWeaponBuffer(
   const flashAbgr = hitFlashHex ? hexToAbgr(hitFlashHex) : 0;
   const ghostAbgr = ghostTintHex ? hexToAbgr(ghostTintHex) : 0;
   const glowAbgr = glowMixHex && glowMixAmount > 0.01 ? hexToAbgr(glowMixHex) : 0;
+  const steelInfA = heresySteelAlpha > 0.01 && flashAbgr === 0 && ghostAbgr === 0 && brightness >= 0.95 ? Math.min(1, heresySteelAlpha) : 0;
   const isDissolving = opacity < 0.99;
 
   const oxPx = snapPx(originPxX);
@@ -217,9 +228,14 @@ export function flushWeaponBuffer(
     let col = wbufColor[idx] ?? STEEL_MID;
     if (brightness < 0.99) col = scaleAbgrBrightness(col, brightness);
 
+    const steelTier = wbufSteelMask[idx] ?? 0;
     const upEmpty = (wbufMask[idx - WBUF_W] ?? 0) === 0;
-    if (flashAbgr === 0 && upEmpty && (wbufRimEligible[idx] ?? 0) === 1 && brightness >= 0.95) {
+    if (flashAbgr === 0 && upEmpty && (wbufRimEligible[idx] ?? 0) === 1 && brightness >= 0.95 && steelInfA === 0) {
       col = mixAbgr(col, rimAbgr, 0.42);
+    }
+    if (steelInfA > 0 && steelTier > 0) {
+      const targetAbgr = steelTier === 3 ? HERESY_STEEL_INFUSION_ABGR.edge : steelTier === 2 ? HERESY_STEEL_INFUSION_ABGR.mid : HERESY_STEEL_INFUSION_ABGR.shadow;
+      col = mixAbgr(col, targetAbgr, steelInfA);
     }
     if (glowAbgr !== 0) {
       col = mixAbgr(col, glowAbgr, Math.min(1, glowMixAmount));
@@ -244,7 +260,11 @@ export function flushWeaponBuffer(
       const [nIdx, nlx, nly] = nb;
       const nwy = oyPx + nly;
       if ((wbufMask[nIdx] ?? 0) === 0 && (clipMaxY === null || nwy <= clipMaxY)) {
-        compositor.putPixel(oxPx + nlx * facing, nwy, inkAbgr);
+        const nwx = oxPx + nlx * facing;
+        compositor.putPixel(nwx, nwy, inkAbgr);
+        if (steelInfA > 0 && steelTier > 0) {
+          compositor.addLightPixel(nwx, nwy, 251, 113, 133, HERESY_STEEL_INFUSION.lightGleamAlpha * steelInfA);
+        }
       }
     }
   }
@@ -348,11 +368,11 @@ export function rasterizeSwordState(
     plotRotRect(c, s, 0.85, 1.95, -0.85, -0.1, BOLSTER_LIT, scale, false);
     plotSwordDualQuillonGuard(c, s, scale, 4.8, 0.14, isBack);
 
-    plotRotRect(c, s, 3.55, bladeEnd, -1.35, 1.35, STEEL_DARK, scale);
-    plotRotRect(c, s, 3.55, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale);
-    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale);
-    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale);
-    plotRotRect(c, s, tipEnd - 1.3, tipEnd, -0.4, 0.4, STEEL_LIT, scale);
+    plotRotRect(c, s, 3.55, bladeEnd, -1.35, 1.35, STEEL_DARK, scale, true, 1);
+    plotRotRect(c, s, 3.55, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale, true, 2);
+    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, tipEnd - 1.3, tipEnd, -0.4, 0.4, STEEL_LIT, scale, true, 3);
     return;
   }
 
@@ -365,12 +385,12 @@ export function rasterizeSwordState(
   plotRotRect(c, s, 0.65, 2.1, -1.05, 1.05, BOLSTER_DARK, scale, false);
   plotRotRect(c, s, 0.85, 1.95, -0.9, -0.1, BOLSTER_LIT, scale, false);
   plotSwordDualQuillonGuard(c, s, scale, 5.6, 0.14, null);
-  plotRotRect(c, s, 3.55, 21.5, -1.55, 1.55, STEEL_DARK, scale);
-  plotRotRect(c, s, 3.55, 21.5, -1.55, 0.05, STEEL_MID, scale);
-  plotRotRect(c, s, 4.4, 21.0, -1.55, -0.7, STEEL_LIT, scale);
-  plotRotRect(c, s, 5.6, 17.0, -0.25, 0.35, STEEL_DEEP, scale, false);
-  plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale);
-  plotRotRect(c, s, 24.0, 25.5, -0.4, 0.4, STEEL_LIT, scale);
+  plotRotRect(c, s, 3.55, 21.5, -1.55, 1.55, STEEL_DARK, scale, true, 1);
+  plotRotRect(c, s, 3.55, 21.5, -1.55, 0.05, STEEL_MID, scale, true, 2);
+  plotRotRect(c, s, 4.4, 21.0, -1.55, -0.7, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 5.6, 17.0, -0.25, 0.35, STEEL_DEEP, scale, false, 1);
+  plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 24.0, 25.5, -0.4, 0.4, STEEL_LIT, scale, true, 3);
 }
 
 export function rasterizeAxeState(
@@ -378,11 +398,13 @@ export function rasterizeAxeState(
   state: WeaponPerspectiveState,
   _gripLenPx = 8,
   scale = 1,
+  flipEdge = false,
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   const isDiag = state === 'diagonal_forehand' || state === 'diagonal_backhand';
   const sy = isDiag ? 0.92 : 1.0;
+  const edgeSign = flipEdge ? -1 : 1;
 
   plotRotRect(c, s, -8.2, -6.4, -1.3, 1.3, IRON_GUARD, scale);
   plotRotRect(c, s, -7.7, -6.7, -0.8, 0.8, STEEL_MID, scale);
@@ -396,28 +418,31 @@ export function rasterizeAxeState(
   plotRotRect(c, s, 2.2, 13.8, -0.82, -0.15, IRON_GUARD, scale, false);
   plotRotRect(c, s, 7.2, 8.2, -1.0, 1.0, BRONZE_RIVET, scale);
 
-  plotRotRect(c, s, 13.4, 19.3, -1.35, 1.35, IRON_DARK, scale);
-  plotRotRect(c, s, 13.9, 19.1, -1.15, 0.25, IRON_GUARD, scale);
-  plotRotRect(c, s, 18.8, 19.6, -1.05, 1.05, STEEL_MID, scale);
+  plotRotRect(c, s, 13.0, 18.5, -1.35, 1.35, IRON_DARK, scale);
+  plotRotRect(c, s, 13.5, 18.3, -1.15, 0.25, IRON_GUARD, scale);
+  plotRotRect(c, s, 18.0, 18.6, -1.05, 1.05, STEEL_MID, scale);
+  plotRotRect(c, s, 18.6, 21.2, -0.88, 0.88, AXE_STEM_DARK, scale, false);
+  plotRotRect(c, s, 18.7, 21.1, -0.88, -0.1, AXE_STEM_LIT, scale, false);
 
   for (let v = 1.2; v <= 5.4; v += 0.45) {
     const t = (v - 1.2) / 4.2;
-    const x0 = 15.0 + t * 1.1;
-    const x1 = 17.8 - t * 1.2;
+    const x0 = 14.4 + t * 1.1;
+    const x1 = 17.2 - t * 1.2;
     const col = t > 0.62 ? STEEL_LIT : t > 0.28 ? STEEL_MID : IRON_GUARD;
-    plotRotRect(c, s, x0, Math.max(x0 + 0.4, x1), -(v + 0.25) * sy, -(v - 0.25) * sy, col, scale);
+    const stTier = t > 0.62 ? 3 : t > 0.28 ? 2 : 1;
+    plotRotRect(c, s, x0, Math.max(x0 + 0.4, x1), -edgeSign * (v + 0.25) * sy, -edgeSign * (v - 0.25) * sy, col, scale, true, stTier);
   }
 
-  for (let u = 10.6; u <= 20.4; u += 0.45) {
-    const uNorm = (u - 10.6) / 9.8;
+  for (let u = 10.4; u <= 19.6; u += 0.45) {
+    const uNorm = (u - 10.4) / 9.2;
     const outerY = (4.8 + Math.sin(uNorm * Math.PI) * 2.0 + uNorm * 0.9) * sy;
-    const innerY = u < 14.0 ? (1.2 + (14.0 - u) * 0.92) * sy : 1.15 * sy;
+    const innerY = u < 13.6 ? (1.2 + (13.6 - u) * 0.92) * sy : 1.15 * sy;
     if (outerY <= innerY + 0.35) continue;
     const midY = innerY + (outerY - innerY) * 0.52;
     const bevelY = Math.max(midY, outerY - 1.25 * sy);
-    plotRotRect(c, s, u - 0.25, u + 0.25, innerY, midY, STEEL_DARK, scale);
-    plotRotRect(c, s, u - 0.25, u + 0.25, midY, bevelY, STEEL_MID, scale);
-    plotRotRect(c, s, u - 0.25, u + 0.25, bevelY, outerY, STEEL_LIT, scale);
+    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * innerY, edgeSign * midY, STEEL_DARK, scale, true, 1);
+    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * midY, edgeSign * bevelY, STEEL_MID, scale, true, 2);
+    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * bevelY, edgeSign * outerY, STEEL_LIT, scale, true, 3);
   }
 }
 
@@ -427,14 +452,16 @@ export function getAxeBladeEdgeWorld(
   angleRad: number,
   facing: FacingDirection,
   state: WeaponPerspectiveState = 'profile',
+  flipEdge = false,
 ): { readonly edgeX: number; readonly edgeY: number; readonly tipX: number; readonly tipY: number } {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   const sy = state === 'diagonal_forehand' || state === 'diagonal_backhand' ? 0.92 : 1.0;
+  const edgeSign = flipEdge ? -1 : 1;
   const edgeU = 15.6;
-  const edgeV = 6.4 * sy;
+  const edgeV = 6.4 * sy * edgeSign;
   const tipU = 19.6;
-  const tipV = 5.6 * sy;
+  const tipV = 5.6 * sy * edgeSign;
   return {
     edgeX: originX + (edgeU * c - edgeV * s) * facing,
     edgeY: originY + edgeU * s + edgeV * c,
@@ -464,21 +491,21 @@ export function rasterizeGreatswordState(
 
   if (state === 'horizontal_forehand' || state === 'horizontal_backhand') {
     const isBack = state === 'horizontal_backhand';
-    plotRotRect(c, s, 3.0, 30.5, -1.85, 1.85, STEEL_DARK, scale);
-    plotRotRect(c, s, 3.0, 31.2, isBack ? -1.7 : -0.25, isBack ? 0.25 : 1.7, STEEL_MID, scale);
-    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.7 : 0.45, isBack ? -0.45 : 1.7, STEEL_LIT, scale);
-    plotRotRect(c, s, 31.0, 36.0, -0.8, 0.8, STEEL_LIT, scale);
+    plotRotRect(c, s, 3.0, 30.5, -1.85, 1.85, STEEL_DARK, scale, true, 1);
+    plotRotRect(c, s, 3.0, 31.2, isBack ? -1.7 : -0.25, isBack ? 0.25 : 1.7, STEEL_MID, scale, true, 2);
+    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.7 : 0.45, isBack ? -0.45 : 1.7, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, 31.0, 36.0, -0.8, 0.8, STEEL_LIT, scale, true, 3);
     return;
   }
 
   const bladeLen = state === 'overhead_hoist' ? 31.5 : 32.5;
-  plotRotRect(c, s, 3.0, bladeLen, -3.0, 3.0, STEEL_DARK, scale);
-  plotRotRect(c, s, 3.0, bladeLen, -3.0, 0.25, STEEL_MID, scale);
-  plotRotRect(c, s, 3.6, bladeLen - 0.4, -3.0, -1.45, STEEL_LIT, scale);
-  plotRotRect(c, s, 5.4, bladeLen - 6.0, -0.55, 0.55, STEEL_DEEP, scale, false);
-  plotRotRect(c, s, 9.2, 11.0, -3.7, 3.7, STEEL_MID, scale);
-  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, 1.8, STEEL_LIT, scale);
-  plotRotRect(c, s, bladeLen + 3.8, bladeLen + 5.5, -0.7, 0.7, STEEL_LIT, scale);
+  plotRotRect(c, s, 3.0, bladeLen, -3.0, 3.0, STEEL_DARK, scale, true, 1);
+  plotRotRect(c, s, 3.0, bladeLen, -3.0, 0.25, STEEL_MID, scale, true, 2);
+  plotRotRect(c, s, 3.6, bladeLen - 0.4, -3.0, -1.45, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 5.4, bladeLen - 6.0, -0.55, 0.55, STEEL_DEEP, scale, false, 1);
+  plotRotRect(c, s, 9.2, 11.0, -3.7, 3.7, STEEL_MID, scale, true, 2);
+  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, 1.8, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, bladeLen + 3.8, bladeLen + 5.5, -0.7, 0.7, STEEL_LIT, scale, true, 3);
 }
 
 export function rasterizeSpearState(
@@ -502,11 +529,11 @@ export function rasterizeSpearState(
   plotRotRect(c, s, 25.0 - sh + lungeExt, 27.0 - sh + lungeExt, -1.2, 1.2, IRON_DARK, scale);
   plotRotRect(c, s, 27.0 - sh + lungeExt, 30.0 - sh + lungeExt, -3.2, 3.2, IRON_GUARD, scale);
   plotRotRect(c, s, 27.5 - sh + lungeExt, 29.4 - sh + lungeExt, -2.6, 2.6, STEEL_MID, scale);
-  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 2.1, STEEL_DARK, scale);
-  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 0.1, STEEL_MID, scale);
-  plotRotRect(c, s, 30.8 - sh + lungeExt, 40.6 - sh + lungeExt, -1.5, -0.35, STEEL_LIT, scale);
-  plotRotRect(c, s, 38.8 - sh + lungeExt, 42.6 - sh + lungeExt, -1.2, 1.2, STEEL_MID, scale);
-  plotRotRect(c, s, 41.2 - sh + lungeExt, 45.5 - sh + lungeExt, -0.65, 0.65, STEEL_LIT, scale);
+  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 2.1, STEEL_DARK, scale, true, 1);
+  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 0.1, STEEL_MID, scale, true, 2);
+  plotRotRect(c, s, 30.8 - sh + lungeExt, 40.6 - sh + lungeExt, -1.5, -0.35, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 38.8 - sh + lungeExt, 42.6 - sh + lungeExt, -1.2, 1.2, STEEL_MID, scale, true, 2);
+  plotRotRect(c, s, 41.2 - sh + lungeExt, 45.5 - sh + lungeExt, -0.65, 0.65, STEEL_LIT, scale, true, 3);
 }
 
 export function getSpearButtWorld(
@@ -542,15 +569,15 @@ export function rasterizeFittedGauntlet(
   plotRotRect(c, s, -6.6, -1.8, -1.9, -1.05, lit, scale);
   plotRotRect(c, s, -5.0, -4.3, -2.0, 2.0, IRON_DARK, scale, false);
   plotRotRect(c, s, -2.2, -1.5, -2.0, 2.0, IRON_DARK, scale, false);
-  plotRotRect(c, s, -1.2, 2.2, -2.05, 2.05, dark, scale);
-  plotRotRect(c, s, -0.8, 2.4, -1.95, -0.1, mid, scale);
-  plotRotRect(c, s, 1.7, 3.6, -2.15, 2.15, lit, scale);
-  plotRotRect(c, s, 2.7, 4.3, -1.95, -0.95, lit, scale);
-  plotRotRect(c, s, 2.9, 4.6, -0.45, 0.45, lit, scale);
-  plotRotRect(c, s, 2.7, 4.3, 0.95, 1.95, lit, scale);
+  plotRotRect(c, s, -1.2, 2.2, -2.05, 2.05, dark, scale, true, 1);
+  plotRotRect(c, s, -0.8, 2.4, -1.95, -0.1, mid, scale, true, 2);
+  plotRotRect(c, s, 1.7, 3.6, -2.15, 2.15, lit, scale, true, 3);
+  plotRotRect(c, s, 2.7, 4.3, -1.95, -0.95, lit, scale, true, 3);
+  plotRotRect(c, s, 2.9, 4.6, -0.45, 0.45, lit, scale, true, 3);
+  plotRotRect(c, s, 2.7, 4.3, 0.95, 1.95, lit, scale, true, 3);
   if (isLeadFist) {
     plotRotRect(c, s, -3.6, -2.8, -0.45, 0.45, BRONZE_RIVET, scale);
-    plotRotRect(c, s, 0.6, 1.6, -1.85, -1.0, STEEL_LIT, scale);
+    plotRotRect(c, s, 0.6, 1.6, -1.85, -1.0, STEEL_LIT, scale, true, 3);
   }
 }
 

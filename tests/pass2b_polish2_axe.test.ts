@@ -26,7 +26,7 @@ import {
   AXE_VICTORY_FLOURISH_CLIP,
   AXE_WHIFF_CLIP,
 } from '../src/presentation/render/clips/axe_clips.ts';
-import { DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
+import { DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
 import {
   AXE_GRIT_FLICK_START_MS,
   AXE_SHOULDER_SETTLE_GLINT_START_MS,
@@ -35,6 +35,8 @@ import {
 import { createRenderPools } from '../src/presentation/render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonArchetypeId } from '../src/presentation/render/skeletons.ts';
 import {
+  AXE_STEM_DARK_HEX,
+  AXE_STEM_LIT_HEX,
   HAFT_DARK_HEX,
   HAFT_LIT_HEX,
   getAxeBladeEdgeWorld,
@@ -576,5 +578,60 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
     for (const t of battleSet) {
       expect(physicsSet.has(t), `Duplicate test in battlePresentation & physics: ${t}`).toBe(false);
     }
+  });
+
+  it('renders wooden top haft stem above Axe steel eye (0 sub-floor bleed) and flips bearded crescent edge cleanly across Crit Hit 2', () => {
+    const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
+    const choreo = new BattleChoreographer({ clock, pools: createRenderPools(), attackerWeapon: 'axe' });
+    const snap = choreo.getSnapshot();
+    const hand = snap.attacker.frame.sockets.hand_main;
+    const zeroOffset = -(hand.angleRad - 0.92);
+    const stemDark = hexToAbgr(AXE_STEM_DARK_HEX);
+    const stemLit = hexToAbgr(AXE_STEM_LIT_HEX);
+    const bgAbgr = hexToAbgr('#000000');
+    const comp = new DualBufferCompositor({ createCanvas: null });
+    comp.clear('#000000');
+    renderMeleeWeapon(comp, { weaponId: 'axe', sockets: snap.attacker.frame.sockets, frame: snap.attacker.frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', customOriginX: 160, customOriginY: 160, swingAngleOffsetRad: zeroOffset });
+    let topStemPx = 0;
+    for (let y = 0; y < comp.height; y += 1) {
+      for (let x = toPx(160 + 18.6); x < comp.width; x += 1) {
+        const px = comp.colorPixels[y * comp.width + x] ?? 0;
+        if (px === stemDark || px === stemLit) topStemPx += 1;
+      }
+    }
+    expect(topStemPx).toBeGreaterThanOrEqual(8);
+
+    comp.clear('#000000');
+    renderMeleeWeapon(comp, { weaponId: 'axe', sockets: snap.attacker.frame.sockets, frame: snap.attacker.frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'back_holster', perspectiveState: 'holstered' });
+    const isShadedWood = (px: number): boolean => {
+      const r = px & 255; const g = (px >>> 8) & 255; const b = (px >>> 16) & 255;
+      return r >= 65 && r <= 125 && r > g + 8 && g > b + 6;
+    };
+    expect(comp.colorPixels.some(isShadedWood)).toBe(true);
+
+    const unflipped = getAxeBladeEdgeWorld(160, 160, 0.54, 1, 'diagonal_backhand', false);
+    const flipped = getAxeBladeEdgeWorld(160, 160, 0.54, 1, 'diagonal_backhand', true);
+    expect(flipped.edgeY).toBeLessThan(unflipped.edgeY - 8);
+    expect(flipped.edgeX).toBeGreaterThan(unflipped.edgeX + 4);
+
+    choreo.playMeleeAction({ weaponId: 'axe', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+    let hit1Flipped = false; let hit2Flipped = false; let hit3Flipped = false; let subFloorPx = 0;
+    stepChoreo(clock, choreo, 2200, 10, { now: 1000 }, (s) => {
+      const t = s.actionElapsedMs;
+      if (t >= 600 && t <= 710 && s.attacker.flipWeaponEdge) hit1Flipped = true;
+      if (t >= 900 && t <= 995) {
+        if (s.attacker.flipWeaponEdge) hit2Flipped = true;
+        comp.clear('#000000');
+        renderMeleeWeapon(comp, { weaponId: 'axe', sockets: s.attacker.frame.sockets, frame: s.attacker.frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', perspectiveState: s.attacker.perspectiveState, swingAngleOffsetRad: s.attacker.swingAngleOffsetRad, aimElevationRad: s.attacker.aimElevationRad, flipWeaponEdge: s.attacker.flipWeaponEdge });
+        for (let y = INTERNAL_FLOOR_Y + 1; y < comp.height; y += 1) {
+          for (let x = 0; x < comp.width; x += 1) if ((comp.colorPixels[y * comp.width + x] ?? 0) !== bgAbgr) subFloorPx += 1;
+        }
+      }
+      if (t >= 1120 && t <= 1850 && s.attacker.flipWeaponEdge) hit3Flipped = true;
+    });
+    expect(hit1Flipped).toBe(false);
+    expect(hit2Flipped).toBe(true);
+    expect(hit3Flipped).toBe(false);
+    expect(subFloorPx).toBe(0);
   });
 });

@@ -21,6 +21,7 @@ export interface ClipPlaybackResult {
   readonly perspectiveState: WeaponPerspectiveState;
   readonly weaponAngleRad: number;
   readonly trailActive: boolean;
+  readonly flipWeaponEdge?: boolean | undefined;
   readonly clampedToFloor: boolean;
   readonly violations?: readonly AnatomyViolation[] | undefined;
   readonly activeWhipLagMs?: number | undefined;
@@ -362,6 +363,7 @@ export function applySampledClipToRig(
     perspectiveState: sample.perspectiveState,
     weaponAngleRad: resolvedAngleRad,
     trailActive: sample.trailActive,
+    flipWeaponEdge: sample.flipWeaponEdge,
     clampedToFloor: grip.clampedToFloor,
     violations: combinedViolations,
     activeOvershootRad: overshootRad,

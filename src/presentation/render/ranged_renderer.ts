@@ -101,6 +101,7 @@ export interface RangedSceneSnapshot {
   readonly daggers?: DaggersSceneSnapshot | null | undefined;
   readonly astralOrb?: AstralOrbSceneSnapshot | null | undefined;
   readonly heresyTier?: HeresyVisualTier | undefined;
+  readonly heresySteelAlpha?: number | undefined;
 }
 
 export interface RangedWeaponRenderOptions {
@@ -120,6 +121,7 @@ export interface RangedWeaponRenderOptions {
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
   readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
   readonly heresyTier?: HeresyVisualTier | undefined;
+  readonly heresySteelAlpha?: number | undefined;
 }
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
@@ -154,7 +156,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       daggersState: options.daggersState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
       hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
       opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier, heresySteelAlpha: options.heresySteelAlpha,
     });
     return;
   }
@@ -164,7 +166,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       bowState: options.bowState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
       hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
       opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier, heresySteelAlpha: options.heresySteelAlpha,
     });
     return;
   }

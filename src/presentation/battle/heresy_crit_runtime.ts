@@ -27,6 +27,7 @@ import {
 } from '../render/clips/clip_registry.ts';
 import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
 import {
+  ECLIPSE_WARP_CROSSUP_MS,
   type EclipseWarpPreviewState,
   type EclipseWarpSample,
   type EclipseWarpVisualState,
@@ -367,6 +368,7 @@ export function stepActionGlintAndAirPull(input: ActionGlintStepInput): GlintEff
     for (let i = 0; i < windows.length; i += 1) {
       const w = windows[i];
       if (!w || act.elapsedMs < w.startMs || act.elapsedMs >= w.endMs) continue;
+      snapOffBladeLockedSlashEntries(input.slashArcs, input.pools, input.rng);
       const g = resolveFinisherGlintAnchor(input.attackerRig, request.weaponId, input.swingAngleRad, input.aimRad);
       const interval = Math.max(24, w.airPullIntervalMs ?? 42);
       act.airPullAccumMs += simDt;
@@ -402,7 +404,7 @@ export class HeresyCritRuntime {
   private readonly preview: EclipseWarpPreviewState = createEclipseWarpPreview();
   private readonly sampleScratch: EclipseWarpSample = createEclipseWarpSample();
   private readonly visualScratch: Mutable<EclipseWarpVisualState> = {
-    active: false, kind: 'crossup', phase: 'inactive', progress: 0, elapsedMs: 0, durationMs: 224,
+    active: false, kind: 'crossup', phase: 'inactive', progress: 0, elapsedMs: 0, durationMs: ECLIPSE_WARP_CROSSUP_MS,
     originX: 0, originY: ARENA_FLOOR_Y, destX: 0, destY: ARENA_FLOOR_Y, bodyWidthPx: 16, bodyHeightPx: 40,
     facing: 1, tier: 'heresy', seed: 0xec11, fighterAlpha: 1, isShredded: false, threadVisible: false,
   };

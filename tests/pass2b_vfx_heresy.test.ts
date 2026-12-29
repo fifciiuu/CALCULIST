@@ -15,13 +15,18 @@ import {
   DualBufferCompositor, INTERNAL_FLOOR_Y, RENDER_SCALE, hexToAbgr, toPx,
 } from '../src/presentation/render/compositor.ts';
 import {
+  HERESY_CRACKLE_CADENCE_MS, HERESY_STEEL_INFUSION,
   OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE,
   type HeresyCrackleSamplePoint, type HeresyVisualTier,
-  coreHeresyTierToVisual, drawObsidianCrimsonDisc, evaluateHeresyCrackleEnvelope,
-  renderHeresyArcCrackle, renderHeresyImpactBurst,
+  computeHeresySteelInfusionAlpha, coreHeresyTierToVisual, drawObsidianCrimsonDisc,
+  evaluateHeresyCrackleEnvelope, renderHeresyArcCrackle, renderHeresyImpactBurst,
   resolveImpactPalette, resolveProjectilePalette, resolveSlashPalette,
   sampleHeresyArcCrackle,
 } from '../src/presentation/render/heresy_vfx.ts';
+import {
+  AXE_STEM_DARK_HEX, AXE_STEM_LIT_HEX, HAFT_DARK_HEX, HAFT_LIT_HEX,
+  renderMeleeWeapon,
+} from '../src/presentation/render/weapon_renderer.ts';
 import {
   ECLIPSE_WARP_CROSSUP_MS, ECLIPSE_WARP_PREVIEW_HOLD_MS,
   ECLIPSE_WARP_PREVIEW_TOTAL_MS, ECLIPSE_WARP_RETURN_MS,
@@ -144,8 +149,9 @@ describe('Pass 2B-VFX — 1. Global OBSIDIAN_CRIMSON Dual-Buffer Contract', () =
   });
 });
 
-describe('Pass 2B-VFX-2 — 2. Progressive 4-Stage heresy_arc_crackle Lifecycle', () => {
-  it('progresses from pilot micro-sparks (u=0.08) -> escalating arcs (u=0.35) -> full peak forks (u=0.60) -> fading residual sparks (u=0.92) -> 0 at u=1.0', () => {
+describe('Pass 2B-H1b — 2. Sparse, Disconnected, Staccato-Flickering 4-Stage heresy_arc_crackle', () => {
+  it('progresses pilot -> escalating -> peak -> decay -> 0, separates concurrent origins >= 5px, and flickers off across consecutive 40ms buckets', () => {
+    expect(HERESY_CRACKLE_CADENCE_MS).toBe(40);
     const env0 = evaluateHeresyCrackleEnvelope(0, 'heresy');
     const envPilot = evaluateHeresyCrackleEnvelope(0.08, 'heresy');
     const envEsc = evaluateHeresyCrackleEnvelope(0.35, 'heresy');
@@ -171,23 +177,34 @@ describe('Pass 2B-VFX-2 — 2. Progressive 4-Stage heresy_arc_crackle Lifecycle'
     expect(envEnd.alpha).toBe(0);
 
     const ox = 240; const oy = 180;
+    const findPeakBucketMs = (seed: number, tier: HeresyVisualTier): number => {
+      let bestMs = 0;
+      let bestN = -1;
+      for (let b = 0; b < 4; b += 1) {
+        const ms = b * 40;
+        const n = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier, seed, simTimeMs: ms, lifeProgress: 0.6 });
+        if (n > bestN) { bestN = n; bestMs = ms; }
+      }
+      return bestMs;
+    };
+    const activeMs = findPeakBucketMs(0x4242, 'heresy');
+
     const pilotPts: HeresyCrackleSamplePoint[] = [];
     const escPts: HeresyCrackleSamplePoint[] = [];
     const peakPtsA: HeresyCrackleSamplePoint[] = [];
     const peakPtsB: HeresyCrackleSamplePoint[] = [];
     const decayPts: HeresyCrackleSamplePoint[] = [];
-    const endPts: HeresyCrackleSamplePoint[] = [];
 
-    const nPilot = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.08 }, pilotPts);
-    const nEsc = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.35 }, escPts);
-    const nPeakA = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.6 }, peakPtsA);
-    const nPeakB = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.6 }, peakPtsB);
-    const nDecay = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.92 }, decayPts);
-    const nEnd = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 1.0 }, endPts);
+    const nPilot = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.08 }, pilotPts);
+    const nEsc = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.35 }, escPts);
+    const nPeakA = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.6 }, peakPtsA);
+    const nPeakB = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.6 }, peakPtsB);
+    const nDecay = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.92 }, decayPts);
+    const nEnd = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 1.0 });
 
     expect(nPilot).toBeGreaterThan(0);
     expect(nPilot).toBeLessThan(nPeakA);
-    expect(maxDistFromOrigin(pilotPts, ox, oy)).toBeLessThan(maxDistFromOrigin(peakPtsA, ox, oy) * 0.55);
+    expect(maxDistFromOrigin(pilotPts, ox, oy)).toBeLessThan(maxDistFromOrigin(peakPtsA, ox, oy) * 0.58);
     expect(nEsc).toBeGreaterThan(nPilot);
     expect(maxDistFromOrigin(escPts, ox, oy)).toBeLessThan(maxDistFromOrigin(peakPtsA, ox, oy));
     expect(nPeakA).toBe(nPeakB);
@@ -196,9 +213,39 @@ describe('Pass 2B-VFX-2 — 2. Progressive 4-Stage heresy_arc_crackle Lifecycle'
     expect(nDecay).toBeLessThan(nPeakA);
     expect(nEnd).toBe(0);
 
+    const checkDisconnectedOrigins = (pts: readonly HeresyCrackleSamplePoint[], label: string): number => {
+      const origins = new Map<number, HeresyCrackleSamplePoint>();
+      for (const pt of pts) if (!origins.has(pt.forkIndex)) origins.set(pt.forkIndex, pt);
+      const list = [...origins.values()];
+      for (let i = 0; i < list.length; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          const d = Math.hypot(list[i]!.x - list[j]!.x, list[i]!.y - list[j]!.y);
+          expect(d, `${label} origin sep`).toBeGreaterThanOrEqual(5.0);
+        }
+      }
+      return list.length;
+    };
+
+    expect(checkDisconnectedOrigins(peakPtsA, 'heresy radial')).toBeLessThanOrEqual(2);
     const archPts: HeresyCrackleSamplePoint[] = [];
-    const nArch = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'arch_heresy', seed: 0x4242, simTimeMs: 96, lifeProgress: 0.6 }, archPts);
+    const nArch = sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 24, tier: 'arch_heresy', seed: 0x4242, simTimeMs: activeMs, lifeProgress: 0.6 }, archPts);
     expect(nArch).toBeGreaterThan(nPeakA);
+    const archForks = checkDisconnectedOrigins(archPts, 'arch_heresy radial');
+    expect(archForks).toBeGreaterThanOrEqual(2);
+    expect(archForks).toBeLessThanOrEqual(3);
+
+    const segPts: HeresyCrackleSamplePoint[] = [];
+    sampleHeresyArcCrackle({ mode: 'local', originX: 200, originY: 180, targetX: 222, targetY: 168, radiusPx: 14, tier: 'arch_heresy', seed: 0x3e1e, simTimeMs: findPeakBucketMs(0x3e1e, 'arch_heresy'), lifeProgress: 0.6 }, segPts);
+    expect(checkDisconnectedOrigins(segPts, 'arch_heresy local')).toBeGreaterThanOrEqual(2);
+
+    for (const tier of ['heresy', 'arch_heresy'] as const) {
+      const bucketCounts: number[] = [];
+      for (let b = 0; b < 4; b += 1) {
+        bucketCounts.push(sampleHeresyArcCrackle({ mode: 'radial', originX: ox, originY: oy, radiusPx: 20, tier, seed: 0x7711, simTimeMs: b * 40, lifeProgress: 0.6 }));
+      }
+      expect(bucketCounts.some((c) => c === 0), `${tier} off-gap`).toBe(true);
+      expect(bucketCounts.some((c) => c > 0), `${tier} on-flash`).toBe(true);
+    }
 
     const comp = new DualBufferCompositor({ createCanvas: null });
     const bgHex = '#14111c';
@@ -213,21 +260,89 @@ describe('Pass 2B-VFX-2 — 2. Progressive 4-Stage heresy_arc_crackle Lifecycle'
         simTimeMs: i * 16, lifeProgress: ((i % 20) + 1) / 21,
       });
     }
-    expect(totalSegs).toBeGreaterThan(600);
+    expect(totalSegs).toBeGreaterThan(200);
     expect(performance.now() - t0).toBeLessThan(200);
     const subFloor = countSubFloorNonBgPixels(comp, bgAbgr);
     expect(subFloor.color).toBe(0);
     expect(subFloor.light).toBe(0);
     expect(renderHeresyArcCrackle(comp, { mode: 'radial', originX: ox, originY: oy, radiusPx: 20, tier: 'heresy', seed: 9, lifeProgress: 1.0 })).toBe(0);
   });
+
+  it('smoothly fades HERESY_STEEL_INFUSION in/out and tints strictly metallic blades toward luminous light-red while keeping wood/leather/crossguards untinted', () => {
+    expect(computeHeresySteelInfusionAlpha(0, 1400, 'heresy')).toBe(0);
+    expect(computeHeresySteelInfusionAlpha(250, 1400, 'none')).toBe(0);
+    const earlyA = computeHeresySteelInfusionAlpha(16, 1400, 'heresy');
+    const midInA = computeHeresySteelInfusionAlpha(100, 1400, 'heresy');
+    const peakHer = computeHeresySteelInfusionAlpha(400, 1400, 'heresy');
+    const peakArch = computeHeresySteelInfusionAlpha(400, 1400, 'arch_heresy');
+    const midOutA = computeHeresySteelInfusionAlpha(1400 - 155, 1400, 'heresy');
+    const endA = computeHeresySteelInfusionAlpha(1400, 1400, 'heresy');
+
+    expect(earlyA).toBeGreaterThan(0);
+    expect(earlyA).toBeLessThan(0.15);
+    expect(midInA).toBeGreaterThan(earlyA);
+    expect(midInA).toBeLessThan(peakHer);
+    expect(peakHer).toBeCloseTo(HERESY_STEEL_INFUSION.peakAlphaHeresy, 5);
+    expect(peakArch).toBeCloseTo(HERESY_STEEL_INFUSION.peakAlphaArch, 5);
+    expect(midOutA).toBeGreaterThan(0.2);
+    expect(midOutA).toBeLessThan(peakHer);
+    expect(endA).toBe(0);
+
+    const rig = new SkeletonRig({ archetypeId: 'Humanoid', rootX: 160, floorY: ARENA_FLOOR_Y, facing: 1 });
+    const frame = rig.getSolvedFrame();
+    const hand = frame.sockets.hand_main;
+    const compCold = new DualBufferCompositor({ createCanvas: null });
+    const compHot = new DualBufferCompositor({ createCanvas: null });
+    const bgHex = '#000000';
+    const bgAbgr = hexToAbgr(bgHex);
+    const haftDark = hexToAbgr(HAFT_DARK_HEX);
+    const haftLit = hexToAbgr(HAFT_LIT_HEX);
+    const stemDark = hexToAbgr(AXE_STEM_DARK_HEX);
+    const stemLit = hexToAbgr(AXE_STEM_LIT_HEX);
+
+    for (const weaponId of ['sword', 'axe'] as const) {
+      const zeroOffset = -(hand.angleRad - (weaponId === 'sword' ? 0.55 : 0.92));
+      compCold.clear(bgHex);
+      compHot.clear(bgHex);
+      renderMeleeWeapon(compCold, { weaponId, sockets: frame.sockets, frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', customOriginX: 160, customOriginY: 160, swingAngleOffsetRad: zeroOffset, aimElevationRad: 0, heresySteelAlpha: 0 });
+      renderMeleeWeapon(compHot, { weaponId, sockets: frame.sockets, frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', customOriginX: 160, customOriginY: 160, swingAngleOffsetRad: zeroOffset, aimElevationRad: 0, heresySteelAlpha: 1.0 });
+
+      let lightRedBladePx = 0;
+      let woodCountCold = 0;
+      let woodCountHot = 0;
+      let stemCountCold = 0;
+      let stemCountHot = 0;
+      for (let i = 0; i < compCold.colorPixels.length; i += 1) {
+        const c0 = compCold.colorPixels[i] ?? 0;
+        const c1 = compHot.colorPixels[i] ?? 0;
+        if (c0 === haftDark || c0 === haftLit) woodCountCold += 1;
+        if (c1 === haftDark || c1 === haftLit) woodCountHot += 1;
+        if (c0 === stemDark || c0 === stemLit) stemCountCold += 1;
+        if (c1 === stemDark || c1 === stemLit) stemCountHot += 1;
+        if (c1 !== bgAbgr && c1 !== c0) {
+          const r = c1 & 255; const g = (c1 >>> 8) & 255;
+          if (r > g && g > 70) lightRedBladePx += 1;
+        }
+      }
+      expect(lightRedBladePx, `${weaponId} luminous light-red steel`).toBeGreaterThan(25);
+      expect(woodCountHot, `${weaponId} lower wood/grip untinted`).toBe(woodCountCold);
+      expect(woodCountCold).toBeGreaterThan(10);
+      if (weaponId === 'axe') {
+        expect(stemCountCold).toBeGreaterThan(4);
+        expect(stemCountHot).toBe(stemCountCold);
+      }
+      expect(compCold.countLitPixels()).toBe(0);
+      expect(compHot.countLitPixels()).toBeGreaterThan(15);
+    }
+  });
 });
 
-describe('Pass 2B-VFX-2 — 3. Scattered Thin Short eclipse_warp_strips (+40% Duration, 0 Connecting Line)', () => {
-  it('locks +40% durations (224ms/154ms/180ms), 0 connecting-line pixels across open lane, thin <=2px varying-height scattered silhouette streaks, and 0 sub-floor bleed', () => {
-    expect(ECLIPSE_WARP_CROSSUP_MS).toBe(224);
-    expect(ECLIPSE_WARP_RETURN_MS).toBe(154);
-    expect(ECLIPSE_WARP_PREVIEW_HOLD_MS).toBe(180);
-    expect(ECLIPSE_WARP_PREVIEW_TOTAL_MS).toBe(558);
+describe('Pass 2B-H1b — 3. Snappy 160ms/110ms Scattered Thin Short eclipse_warp_strips (0 Connecting Line)', () => {
+  it('locks snappy 160ms/110ms/140ms durations, 0 connecting-line pixels across open lane, thin <=2px varying-height scattered silhouette streaks, and 0 sub-floor bleed', () => {
+    expect(ECLIPSE_WARP_CROSSUP_MS).toBe(160);
+    expect(ECLIPSE_WARP_RETURN_MS).toBe(110);
+    expect(ECLIPSE_WARP_PREVIEW_HOLD_MS).toBe(140);
+    expect(ECLIPSE_WARP_PREVIEW_TOTAL_MS).toBe(410);
 
     const scratch = createEclipseWarpSample();
     for (const kind of ['crossup', 'return'] as const) {
@@ -334,7 +449,7 @@ describe('Pass 2B-VFX-2 — 3. Scattered Thin Short eclipse_warp_strips (+40% Du
     }
   });
 
-  it('runs the live choreographer warp preview (224ms cross-up -> 180ms poise -> 154ms return) and hides solid body mid-warp', () => {
+  it('runs the live choreographer warp preview (160ms cross-up -> 140ms poise -> 110ms return) and hides solid body mid-warp', () => {
     for (const lanePreset of ['desktop', 'portrait'] as const) {
       const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
       const pools = createRenderPools();
@@ -345,7 +460,7 @@ describe('Pass 2B-VFX-2 — 3. Scattered Thin Short eclipse_warp_strips (+40% Du
       choreo.playEclipseWarpPreview();
       expect(choreo.isWarpPreviewRunning()).toBe(true);
 
-      step(96, 4);
+      step(72, 4);
       const midCross = choreo.getSnapshot();
       expect(midCross.eclipseWarp?.active).toBe(true);
       expect(midCross.eclipseWarp?.kind).toBe('crossup');
@@ -353,7 +468,7 @@ describe('Pass 2B-VFX-2 — 3. Scattered Thin Short eclipse_warp_strips (+40% Du
       expect(midCross.eclipseWarp?.threadVisible).toBe(false);
       expect(midCross.attacker.renderAlpha).toBe(0);
 
-      step(190, 8);
+      step(140, 8);
       const holdSnap = choreo.getSnapshot();
       expect(holdSnap.attacker.x).toBeGreaterThan(homeX + 100);
       expect(holdSnap.attacker.facing).toBe(-1);

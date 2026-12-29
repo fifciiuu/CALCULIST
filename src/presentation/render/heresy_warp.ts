@@ -7,9 +7,9 @@ import {
 } from './heresy_vfx.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 
-export const ECLIPSE_WARP_CROSSUP_MS = 224;
-export const ECLIPSE_WARP_RETURN_MS = 154;
-export const ECLIPSE_WARP_PREVIEW_HOLD_MS = 180;
+export const ECLIPSE_WARP_CROSSUP_MS = 160;
+export const ECLIPSE_WARP_RETURN_MS = 110;
+export const ECLIPSE_WARP_PREVIEW_HOLD_MS = 140;
 export const ECLIPSE_WARP_PREVIEW_TOTAL_MS = ECLIPSE_WARP_CROSSUP_MS + ECLIPSE_WARP_PREVIEW_HOLD_MS + ECLIPSE_WARP_RETURN_MS;
 export const ECLIPSE_WARP_DEPART_END_T = 0.48;
 export const ECLIPSE_WARP_ARRIVE_START_T = 0.52;

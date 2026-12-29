@@ -5,9 +5,9 @@ import {
 } from '../physics/ranged_contact_solver.ts';
 import type { SteppedMotionBlurSample } from '../physics/secondary_springs.ts';
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
-import { type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
+import { type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE, hexToAbgr, mixAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
-import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianHotTipGlow, drawObsidianRimGlowSegment, isHeresyActive, renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr } from './heresy_vfx.ts';
+import { HERESY_STEEL_INFUSION, HERESY_STEEL_INFUSION_ABGR, type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianHotTipGlow, drawObsidianRimGlowSegment, isHeresyActive, renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr } from './heresy_vfx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE,
@@ -91,7 +91,7 @@ export interface BowWeaponRenderOptions {
   readonly ghostAlpha?: number | undefined; readonly opacity?: number | undefined;
   readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
-  readonly heresyTier?: HeresyVisualTier | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined; readonly heresySteelAlpha?: number | undefined;
 }
 export interface BowFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -243,13 +243,15 @@ function drawBowString(
 function paintArrowCore(
   compositor: DualBufferCompositor, tipPxX: number, tipPxY: number, angleRad: number, lengthLogicalPx: number,
   isHeavyCrit: boolean, isCritOverdrive: boolean, alpha: number, profile: HeroVfxProfile, clipPxY: number | null,
-  heresyTier: HeresyVisualTier = 'none',
+  heresyTier: HeresyVisualTier = 'none', steelInfusionAlpha = 0,
 ): void {
   const cosA = Math.cos(angleRad); const sinA = Math.sin(angleRad);
   const perpX = -sinA; const perpY = cosA;
   const lengthPx = lengthLogicalPx * RENDER_SCALE;
   const tailX = tipPxX - cosA * lengthPx; const tailY = tipPxY - sinA * lengthPx;
   const hOn = isHeresyActive(heresyTier);
+  const infA = steelInfusionAlpha > 0.01 ? clamp01(steelInfusionAlpha) : 0;
+  const useSteelOnly = infA > 0 && !hOn;
   const pal = resolveSlashPalette(profile, isCritOverdrive ? 'hero_overdrive' : 'base');
   const outlineCol = hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? CRIT_OUTLINE : INK_ABGR;
   const outlineThickness = isHeavyCrit || hOn ? 2 : 1;
@@ -267,7 +269,13 @@ function paintArrowCore(
     const halfW = u > 0.78 ? (isHeavyCrit ? 2.5 : 1.6) * (1 - (u - 0.78) / 0.28) : u < 0.2 ? (isHeavyCrit ? 2.1 : 1.35) : 0.45;
     const outW = Math.ceil(halfW) + outlineThickness;
     for (let o = -outW; o <= outW; o += 1) {
-      if (Math.abs(o) > halfW) plotSafe(bx + perpX * o, by + perpY * o, outlineCol, alpha);
+      if (Math.abs(o) > halfW) {
+        const px = bx + perpX * o; const py = by + perpY * o;
+        plotSafe(px, py, outlineCol, alpha);
+        if (useSteelOnly && u > 0.76 && Math.abs(o) === Math.ceil(halfW) + 1 && (clipPxY === null || snapPx(py) <= clipPxY)) {
+          compositor.addLightPixel(px, py, 251, 113, 133, HERESY_STEEL_INFUSION.lightGleamAlpha * infA * alpha);
+        }
+      }
     }
     if (i === steps) {
       for (let d = 1; d <= outlineThickness; d += 1) {
@@ -278,8 +286,10 @@ function paintArrowCore(
     }
   }
 
-  const headCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : isCritOverdrive ? STEEL_HOT : STEEL_MAIN;
-  const headRim = hOn ? resolveHeresyRimAbgr(heresyTier) : isCritOverdrive ? hexToAbgr(pal.rimHex) : STEEL_HOT;
+  const baseHeadCol = isCritOverdrive ? STEEL_HOT : STEEL_MAIN;
+  const baseHeadRim = isCritOverdrive ? hexToAbgr(pal.rimHex) : STEEL_HOT;
+  const headCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : useSteelOnly ? mixAbgr(baseHeadCol, HERESY_STEEL_INFUSION_ABGR.edge, infA) : baseHeadCol;
+  const headRim = hOn ? resolveHeresyRimAbgr(heresyTier) : useSteelOnly ? mixAbgr(baseHeadRim, HERESY_STEEL_INFUSION_ABGR.mid, infA) : baseHeadRim;
   const shaftCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : isHeavyCrit ? hexToAbgr(pal.rimHex) : isCritOverdrive ? STEEL_MAIN : SHAFT_WOOD;
   const fletchCol = hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? STEEL_HOT : isCritOverdrive ? hexToAbgr(pal.rimHex) : FLETCH_MAIN;
 
@@ -315,7 +325,7 @@ function paintArrowCore(
 }
 
 function drawNockedArrow(
-  compositor: DualBufferCompositor, bow: BowWeaponVisual, ox: number, oy: number, oxPx: number, oyPx: number, alpha: number, profile: HeroVfxProfile, heresyTier: HeresyVisualTier = 'none',
+  compositor: DualBufferCompositor, bow: BowWeaponVisual, ox: number, oy: number, oxPx: number, oyPx: number, alpha: number, profile: HeroVfxProfile, heresyTier: HeresyVisualTier = 'none', heresySteelAlpha = 0,
 ): void {
   if (!bow.nockedArrowVisible || bow.summonProgress <= 0.02) return;
   const cond = clamp01(bow.summonProgress);
@@ -334,7 +344,7 @@ function drawNockedArrow(
 
   paintArrowCore(
     compositor, tipPxX, tipPxY, arrowAngle, arrowLen, bow.isHeavyCritArrow, bow.isCritOverdrive,
-    alpha * (0.35 + 0.65 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx, heresyTier,
+    alpha * (0.35 + 0.65 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx, 'none', heresySteelAlpha,
   );
 
   // Summoned arrow condensation spark flash (~90ms)
@@ -390,7 +400,7 @@ export function renderBowWeapon(compositor: DualBufferCompositor, options: BowWe
 
   drawBowString(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
   drawWarbowStave(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
-  if (!options.ghostTintHex) drawNockedArrow(compositor, bow, ox, oy, oxPx, oyPx, drawAlpha, DEFAULT_HERO_VFX_PROFILE, options.heresyTier ?? 'none');
+  if (!options.ghostTintHex) drawNockedArrow(compositor, bow, ox, oy, oxPx, oyPx, drawAlpha, DEFAULT_HERO_VFX_PROFILE, options.heresyTier ?? 'none', options.heresySteelAlpha ?? 0);
 }
 
 export function renderBowArrow(

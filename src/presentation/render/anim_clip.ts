@@ -46,6 +46,7 @@ export interface WeaponAnimKeyframe {
   readonly handSlide: number;
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
+  readonly flipWeaponEdge?: boolean | undefined;
   readonly allowFloorContact?: boolean | undefined;
   readonly allowFloorBurial?: boolean | undefined;
   readonly allowOverheadReach?: boolean | undefined;
@@ -122,6 +123,7 @@ export interface SampledWeaponAnimClip {
   readonly handSlide: number;
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
+  readonly flipWeaponEdge: boolean;
   readonly allowFloorContact: boolean;
   readonly allowFloorBurial: boolean;
   readonly allowOverheadReach: boolean;
@@ -177,6 +179,7 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     handSlide: kf.handSlide,
     perspectiveState: kf.perspectiveState,
     trailActive: kf.trailActive,
+    flipWeaponEdge: kf.flipWeaponEdge === true,
     allowFloorContact: kf.allowFloorContact === true || kf.allowFloorBurial === true,
     allowFloorBurial: kf.allowFloorBurial === true,
     allowOverheadReach: kf.allowOverheadReach !== false,
@@ -209,6 +212,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       handSlide: 0,
       perspectiveState: 'profile',
       trailActive: false,
+      flipWeaponEdge: false,
       allowFloorContact: false,
       allowFloorBurial: false,
       allowOverheadReach: true,
@@ -271,6 +275,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     handSlide: lerp(a.handSlide, b.handSlide, easedU),
     perspectiveState: rawU < 0.5 ? a.perspectiveState : b.perspectiveState,
     trailActive: a.trailActive || (rawU >= 0.999 && b.trailActive),
+    flipWeaponEdge: rawU < 0.5 ? a.flipWeaponEdge === true : b.flipWeaponEdge === true,
     allowFloorContact:
       a.allowFloorContact === true ||
       a.allowFloorBurial === true ||

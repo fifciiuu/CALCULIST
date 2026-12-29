@@ -6,11 +6,11 @@ import {
 } from './clips/clip_contracts.ts';
 import {
   type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE,
-  snapPx, toPx, toSize,
+  hexToAbgr, snapPx, toPx, toSize,
 } from './compositor.ts';
 import {
-  HERESY_CRACKLE_CADENCE_MS, HERESY_CRACKLE_ESCALATE_END_U, HERESY_CRACKLE_PEAK_END_U,
-  HERESY_CRACKLE_PILOT_END_U, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE,
+  HERESY_CRACKLE_CADENCE_MS, HERESY_CRACKLE_ESCALATE_END_U, HERESY_CRACKLE_MIN_ORIGIN_SEP_PX,
+  HERESY_CRACKLE_PEAK_END_U, HERESY_CRACKLE_PILOT_END_U, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE,
   type HeresyArcCrackleParams, type HeresyCrackleEnvelope, type HeresyCrackleMode,
   type HeresyCrackleSamplePoint, type HeresyCrackleStage, type HeresyVisualTier,
   computeActionCrackleLifeProgress, drawObsidianHotTipGlow, evaluateHeresyCrackleEnvelope,
@@ -19,14 +19,32 @@ import {
 } from './heresy_crackle.ts';
 
 export {
-  HERESY_CRACKLE_CADENCE_MS, HERESY_CRACKLE_ESCALATE_END_U, HERESY_CRACKLE_PEAK_END_U,
-  HERESY_CRACKLE_PILOT_END_U, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE,
+  HERESY_CRACKLE_CADENCE_MS, HERESY_CRACKLE_ESCALATE_END_U, HERESY_CRACKLE_MIN_ORIGIN_SEP_PX,
+  HERESY_CRACKLE_PEAK_END_U, HERESY_CRACKLE_PILOT_END_U, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE,
   type HeresyArcCrackleParams, type HeresyCrackleEnvelope, type HeresyCrackleMode,
   type HeresyCrackleSamplePoint, type HeresyCrackleStage, type HeresyVisualTier,
   computeActionCrackleLifeProgress, drawObsidianHotTipGlow, evaluateHeresyCrackleEnvelope,
   isHeresyActive, renderAttackerHeresyCrackle, renderHeresyArcCrackle,
   resolveHeresyRimAbgr, resolveHeresyRimHex, sampleHeresyArcCrackle,
 };
+
+export const HERESY_STEEL_INFUSION = {
+  shadowHex: '#e11d48',
+  midHex: '#fb7185',
+  edgeHex: '#ffe4e6',
+  lightGleamHex: '#fb7185',
+  fadeInMs: 200,
+  fadeOutMs: 310,
+  peakAlphaHeresy: 0.88,
+  peakAlphaArch: 1.0,
+  lightGleamAlpha: 0.22,
+} as const;
+
+export const HERESY_STEEL_INFUSION_ABGR = {
+  shadow: hexToAbgr(HERESY_STEEL_INFUSION.shadowHex),
+  mid: hexToAbgr(HERESY_STEEL_INFUSION.midHex),
+  edge: hexToAbgr(HERESY_STEEL_INFUSION.edgeHex),
+} as const;
 
 export interface ObsidianCrimsonSlashPalette extends ResolvedSlashPalette {
   readonly isHeresy: boolean; readonly heresyTier: HeresyVisualTier;
@@ -69,6 +87,25 @@ export function coreHeresyTierToVisual(tier: HeresyTier | HeresyVisualTier | nul
   if (tier === 'ARCH_HERESY' || tier === 'arch_heresy') return 'arch_heresy';
   if (tier === 'HERESY' || tier === 'heresy') return 'heresy';
   return 'none';
+}
+
+// Pure closed-form scrub-safe light-red steel infusion envelope (0 -> peak over 200ms, peak -> 0 over 310ms)
+export function computeHeresySteelInfusionAlpha(
+  elapsedMs: number,
+  totalActionMs: number,
+  heresyTier: HeresyVisualTier,
+): number {
+  if (!isHeresyActive(heresyTier)) return 0;
+  if (!Number.isFinite(elapsedMs) || !Number.isFinite(totalActionMs) || totalActionMs <= 0) return 0;
+  if (elapsedMs <= 0 || elapsedMs >= totalActionMs) return 0;
+  const peak = heresyTier === 'arch_heresy' ? HERESY_STEEL_INFUSION.peakAlphaArch : HERESY_STEEL_INFUSION.peakAlphaHeresy;
+  const fadeIn = Math.min(HERESY_STEEL_INFUSION.fadeInMs, totalActionMs * 0.35);
+  const fadeOut = Math.min(HERESY_STEEL_INFUSION.fadeOutMs, totalActionMs * 0.45);
+  const uIn = clamp01(elapsedMs / Math.max(1, fadeIn));
+  const sIn = uIn * uIn * (3 - 2 * uIn);
+  const uOut = clamp01((totalActionMs - elapsedMs) / Math.max(1, fadeOut));
+  const sOut = uOut * uOut * (3 - 2 * uOut);
+  return peak * sIn * sOut;
 }
 
 export function resolveSlashPalette(
@@ -289,7 +326,7 @@ export function renderHeresyImpactBurst(compositor: DualBufferCompositor, burst:
   renderHeresyArcCrackle(compositor, {
     mode: 'radial', originX: burst.x, originY: burst.y, radiusPx: burst.radiusPx * (0.85 + p * 0.45),
     tier: burst.tier, seed: burst.seed, simTimeMs: burst.ageMs, lifeProgress: p,
-    forkCount: burst.isCritFinisher ? (burst.tier === 'arch_heresy' ? 5 : 4) : 3,
+    forkCount: burst.tier === 'arch_heresy' ? 3 : 2,
     offsetX: ox, offsetY: oy,
   });
 }
@@ -311,8 +348,8 @@ export function renderHeresyFinisherGlint(
   compositor.drawLine(cx - diag, cy + diag, cx + diag, cy - diag, OBSIDIAN_CRIMSON_ABGR.backGlowBright);
   compositor.fillRect(cx - 2, cy - 2, 5, 5, OBSIDIAN_CRIMSON_ABGR.voidCore);
   compositor.fillRect(cx - 1, cy - 1, 3, 3, OBSIDIAN_CRIMSON_ABGR.hotTip);
-  drawObsidianRimGlowRing(compositor, cx, cy, 2, toSize(10 + env * 7), tier, 0.56 * env);
-  drawObsidianHotTipGlow(compositor, cx, cy, 0.72 * env, 1);
+  drawObsidianRimGlowRing(compositor, cx, cy, 2, toSize(6 + env * 4.5), tier, 0.42 * env);
+  drawObsidianHotTipGlow(compositor, cx, cy, 0.68 * env, 1);
   renderHeresyArcCrackle(compositor, { mode: 'local', originX: x, originY: y, radiusPx: 11 + env * 6, tier, seed: 0x51a7 + snapPx(x), simTimeMs, lifeProgress: p, offsetX: ox, offsetY: oy });
 }
 

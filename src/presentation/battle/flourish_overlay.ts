@@ -359,7 +359,7 @@ export function renderBattleHeresyOverlay(
       seed: 0xc1a5,
       simTimeMs: simMs,
       lifeProgress: snapshot.activeDefenderCue.normalizedT,
-      forkCount: tier === 'arch_heresy' ? 5 : 4,
+      forkCount: tier === 'arch_heresy' ? 3 : 2,
       offsetX: ox,
       offsetY: oy,
     });

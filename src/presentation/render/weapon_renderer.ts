@@ -38,6 +38,8 @@ import {
 
 export {
   AXE_GRIP_RAIL_BOUNDS,
+  AXE_STEM_DARK_HEX,
+  AXE_STEM_LIT_HEX,
   BACK_HOLSTER_BRIGHTNESS,
   BACK_HOLSTER_SCALE,
   GREATSWORD_GRIP_RAIL_BOUNDS,
@@ -145,6 +147,8 @@ export interface MeleeWeaponRenderOptions {
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
   readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
   readonly heresyTier?: HeresyVisualTier | undefined;
+  readonly heresySteelAlpha?: number | undefined;
+  readonly flipWeaponEdge?: boolean | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -301,6 +305,7 @@ export function renderMeleeWeapon(
       daggersState: options.daggersState,
       astralOrbState: options.astralOrbState,
       heresyTier: options.heresyTier,
+      heresySteelAlpha: options.heresySteelAlpha,
     });
     return;
   }
@@ -315,6 +320,7 @@ export function renderMeleeWeapon(
   const opacity = options.opacity ?? 1;
   const glowMixHex = options.glowMixHex ?? null;
   const glowMixAmount = options.glowMixAmount ?? 0;
+  const heresySteelAlpha = options.heresySteelAlpha ?? 0;
 
   if (options.slot === 'back_holster') {
     if (options.weaponId === 'gauntlets' || opacity <= 0.02) return;
@@ -380,6 +386,7 @@ export function renderMeleeWeapon(
         opacity,
         glowMixHex,
         glowMixAmount,
+        heresySteelAlpha,
       );
     };
     const which = options.activeGauntletHand ?? 'both';
@@ -420,6 +427,7 @@ export function renderMeleeWeapon(
       opacity,
       glowMixHex,
       glowMixAmount,
+      heresySteelAlpha,
     );
     return;
   }
@@ -437,7 +445,7 @@ export function renderMeleeWeapon(
 
   resetWeaponBuffer();
   if (options.weaponId === 'sword') rasterizeSwordState(angleRad, state, 1.0);
-  else if (options.weaponId === 'axe') rasterizeAxeState(angleRad, state, 8, 1.0);
+  else if (options.weaponId === 'axe') rasterizeAxeState(angleRad, state, 8, 1.0, options.flipWeaponEdge === true);
   else if (options.weaponId === 'greatsword') rasterizeGreatswordState(angleRad, state, 10, 1.0);
   else rasterizeSpearState(angleRad, state, 1.0);
 
@@ -445,7 +453,7 @@ export function renderMeleeWeapon(
     options.allowFloorBurial === true
       ? toPx(options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y) + oyPx
       : options.weaponId === 'axe'
-        ? toPx((options.frame?.floorY ?? FLOOR_Y) + 2) + oyPx
+        ? toPx(options.frame?.floorY ?? FLOOR_Y) + oyPx
         : null;
 
   flushWeaponBuffer(
@@ -462,6 +470,7 @@ export function renderMeleeWeapon(
     opacity,
     glowMixHex,
     glowMixAmount,
+    heresySteelAlpha,
   );
   renderOffhandPropSocket(
     compositor,

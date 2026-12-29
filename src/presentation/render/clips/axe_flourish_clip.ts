@@ -33,6 +33,7 @@ export interface AxeKfInput {
   readonly gripOffDist?: number | null | undefined;
   readonly perspective?: WeaponPerspectiveState | undefined;
   readonly trail?: boolean | undefined;
+  readonly flipEdge?: boolean | undefined;
   readonly overhead?: boolean | undefined;
   readonly fullExt?: boolean | undefined;
   readonly expressive?: boolean | undefined;
@@ -93,6 +94,7 @@ export function axeKf(k: AxeKfInput): WeaponAnimKeyframe {
     handSlide: 0,
     perspectiveState: k.perspective ?? 'profile',
     trailActive: k.trail === true,
+    flipWeaponEdge: k.flipEdge === true,
     allowOverheadReach: k.overhead !== false,
     allowFullExtension: k.fullExt === true,
     expressiveSwing: k.expressive === true,

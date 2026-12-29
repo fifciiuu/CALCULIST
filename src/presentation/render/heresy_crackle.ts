@@ -58,16 +58,19 @@ export interface HeresyCrackleSamplePoint {
   readonly x: number; readonly y: number; readonly isHotVertex: boolean; readonly forkIndex: number;
 }
 
-export const HERESY_CRACKLE_CADENCE_MS = 48;
+export const HERESY_CRACKLE_CADENCE_MS = 40;
 export const HERESY_CRACKLE_PILOT_END_U = 0.22;
 export const HERESY_CRACKLE_ESCALATE_END_U = 0.48;
 export const HERESY_CRACKLE_PEAK_END_U = 0.76;
+export const HERESY_CRACKLE_MIN_ORIGIN_SEP_PX = 5.5;
 
-const MAX_BOLT_PTS = 12;
+const MAX_BOLT_PTS = 8;
 const boltX = new Float32Array(MAX_BOLT_PTS);
 const boltY = new Float32Array(MAX_BOLT_PTS);
-const branchX = new Float32Array(6);
-const branchY = new Float32Array(6);
+const branchX = new Float32Array(4);
+const branchY = new Float32Array(4);
+const originScratchX = new Float32Array(4);
+const originScratchY = new Float32Array(4);
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
@@ -128,31 +131,31 @@ export function evaluateHeresyCrackleEnvelope(
   if (rawU <= HERESY_CRACKLE_PILOT_END_U) {
     const t = rawU / HERESY_CRACKLE_PILOT_END_U;
     return {
-      stage: 'pilot', u: rawU, alpha: 0.75 * Math.pow(t, 0.52), reachScale: 0.2 + 0.16 * t,
-      forkScale: 0.5, segCountOverride: 1, branchEnabled: false, rimBloomScale: 0.34 * t,
+      stage: 'pilot', u: rawU, alpha: 0.72 * Math.pow(t, 0.52), reachScale: 0.2 + 0.16 * t,
+      forkScale: 0.5, segCountOverride: 1, branchEnabled: false, rimBloomScale: 0.32 * t,
       sparkOnly: true, sparkCount: isArch ? 3 : 2,
     };
   }
   if (rawU <= HERESY_CRACKLE_ESCALATE_END_U) {
     const t = (rawU - HERESY_CRACKLE_PILOT_END_U) / (HERESY_CRACKLE_ESCALATE_END_U - HERESY_CRACKLE_PILOT_END_U);
     return {
-      stage: 'escalating', u: rawU, alpha: 0.75 + 0.25 * t, reachScale: 0.5 + 0.3 * t,
-      forkScale: 0.68 + 0.24 * t, segCountOverride: isArch ? 4 : 3, branchEnabled: t >= 0.45,
-      rimBloomScale: 0.48 + 0.34 * t, sparkOnly: false, sparkCount: 0,
+      stage: 'escalating', u: rawU, alpha: 0.74 + 0.26 * t, reachScale: 0.5 + 0.28 * t,
+      forkScale: 0.65 + 0.3 * t, segCountOverride: isArch ? 3 : 2, branchEnabled: false,
+      rimBloomScale: 0.48 + 0.32 * t, sparkOnly: false, sparkCount: 0,
     };
   }
   if (rawU <= HERESY_CRACKLE_PEAK_END_U) {
     return {
       stage: 'peak', u: rawU, alpha: 1, reachScale: 1, forkScale: 1,
-      segCountOverride: 0, branchEnabled: true, rimBloomScale: isArch ? 1.18 : 1,
+      segCountOverride: 0, branchEnabled: isArch, rimBloomScale: isArch ? 1.05 : 0.92,
       sparkOnly: false, sparkCount: 0,
     };
   }
   const t = (rawU - HERESY_CRACKLE_PEAK_END_U) / (1 - HERESY_CRACKLE_PEAK_END_U);
   return {
-    stage: 'decay', u: rawU, alpha: Math.pow(1 - t, 1.05) * 0.88, reachScale: 0.4 * (1 - t * 0.5),
-    forkScale: 0.5, segCountOverride: 1, branchEnabled: false, rimBloomScale: 0.36 * (1 - t),
-    sparkOnly: true, sparkCount: isArch ? 4 : 3,
+    stage: 'decay', u: rawU, alpha: Math.pow(1 - t, 1.05) * 0.84, reachScale: 0.38 * (1 - t * 0.5),
+    forkScale: 0.5, segCountOverride: 1, branchEnabled: false, rimBloomScale: 0.32 * (1 - t),
+    sparkOnly: true, sparkCount: isArch ? 2 : 2,
   };
 }
 
@@ -178,88 +181,138 @@ export function computeActionCrackleLifeProgress(
   return HERESY_CRACKLE_PEAK_END_U + ru * (1 - HERESY_CRACKLE_PEAK_END_U);
 }
 
-function buildSparkSegment(
-  params: HeresyArcCrackleParams, f: number, sparkCount: number, baseSeed: number,
-  env: HeresyCrackleEnvelope, oxPx: number, oyPx: number, maxPxY: number, scaleToPx: boolean,
-): void {
+// Deterministic 40ms staccato flash/dark duty cycle: cycles 1 & 3 are clean dark-off gaps
+function resolveFlickerBucket(
+  seed: number, simTimeMs: number | undefined, maxCount: number, isArch: boolean,
+): { readonly activeCount: number; readonly bucket: number; readonly baseSeed: number; readonly slotOffset: number } {
+  const hasTime = simTimeMs !== undefined && Number.isFinite(simTimeMs);
+  const bucket = hasTime ? Math.floor(Math.max(0, simTimeMs) / HERESY_CRACKLE_CADENCE_MS) : 0;
+  const phase = hasTime ? mixHash32(seed) & 3 : 0;
+  const cycle = (bucket + phase) & 3;
+  const baseSeed = mixHash32((seed | 0) ^ Math.imul(bucket + 1, 0x9e3779b1));
+  if (cycle === 1 || cycle === 3) {
+    return { activeCount: 0, bucket, baseSeed, slotOffset: 0 };
+  }
+  const cap = Math.max(1, Math.min(isArch ? 3 : 2, maxCount));
+  const activeCount = cycle === 0 ? cap : Math.max(1, cap - 1);
+  return { activeCount, bucket, baseSeed, slotOffset: cycle === 2 ? 1 : 0 };
+}
+
+function computeDisconnectedOrigin(
+  params: HeresyArcCrackleParams, f: number, activeCount: number, slotOffset: number,
+  bucket: number, baseSeed: number, oxPx: number, oyPx: number, maxY: number, scaleToPx: boolean,
+  ringScale = 1,
+): { readonly ax: number; readonly ay: number; readonly dirAng: number } {
+  const scale = scaleToPx ? RENDER_SCALE : 1;
+  const minSep = HERESY_CRACKLE_MIN_ORIGIN_SEP_PX * scale;
   const rawOx = Number.isFinite(params.originX) ? params.originX : 0;
   const rawOy = Number.isFinite(params.originY) ? params.originY : 0;
   const sx0 = scaleToPx ? toPx(rawOx) + oxPx : rawOx;
-  const sy0 = Math.min(maxPxY, scaleToPx ? toPx(rawOy) + oyPx : rawOy);
-  const scale = scaleToPx ? RENDER_SCALE : 1;
+  const sy0 = Math.min(maxY, scaleToPx ? toPx(rawOy) + oyPx : rawOy);
   const hasTarget = params.targetX !== undefined && params.targetY !== undefined;
-  const isDecay = env.stage === 'decay';
-  const decayT = isDecay ? (env.u - HERESY_CRACKLE_PEAK_END_U) / (1 - HERESY_CRACKLE_PEAK_END_U) : 0;
-  const baseRadius = Math.max(4, Number.isFinite(params.radiusPx ?? 14) ? (params.radiusPx ?? 14) : 14);
+  const baseRadius = Math.max(5.5, Number.isFinite(params.radiusPx ?? 14) ? (params.radiusPx ?? 14) : 14);
+  const slotId = f + slotOffset;
 
-  let ax: number; let ay: number;
+  let ax: number; let ay: number; let dirAng: number;
   if (hasTarget) {
     const tx = scaleToPx ? toPx(Number.isFinite(params.targetX!) ? params.targetX! : rawOx) + oxPx : (Number.isFinite(params.targetX!) ? params.targetX! : rawOx);
     const ty = scaleToPx ? toPx(Number.isFinite(params.targetY!) ? params.targetY! : rawOy) + oyPx : (Number.isFinite(params.targetY!) ? params.targetY! : rawOy);
-    const along = 0.16 + hashFloat01(baseSeed, f, 31) * 0.72;
     const dxT = tx - sx0; const dyT = ty - sy0;
-    const lenT = Math.max(1, Math.hypot(dxT, dyT));
-    const sideSign = f % 2 === 0 ? 1 : -1;
-    const perpDist = (isDecay ? 4.2 + decayT * 5.5 : 3.2 + hashFloat01(baseSeed, f, 32) * 3.0) * scale;
-    ax = sx0 + dxT * along + (-dyT / lenT) * sideSign * perpDist;
-    ay = Math.min(maxPxY, sy0 + dyT * along + (dxT / lenT) * sideSign * perpDist);
+    const segLen = Math.hypot(dxT, dyT);
+    const utx = segLen > 1 ? dxT / segLen : 1;
+    const uty = segLen > 1 ? dyT / segLen : 0;
+    const unx = -uty; const uny = utx;
+    const rA = hashFloat01(baseSeed, slotId, 31);
+    const rP = hashFloat01(baseSeed, slotId, 32);
+    const along = activeCount === 1
+      ? 0.24 + rA * 0.52
+      : activeCount === 2
+        ? (f === 0 ? 0.1 + rA * 0.14 : 0.72 + rA * 0.18)
+        : (f === 0 ? 0.06 + rA * 0.1 : f === 1 ? 0.44 + rA * 0.12 : 0.8 + rA * 0.12);
+    const side = slotId % 2 === 0 ? 1 : -1;
+    const perpDist = (3.4 + rP * 2.2) * scale;
+    ax = sx0 + dxT * along + unx * side * perpDist;
+    ay = Math.min(maxY, sy0 + dyT * along + uny * side * perpDist);
+    dirAng = Math.atan2(uty, utx) + side * (0.45 + (hashFloat01(baseSeed, slotId, 35) - 0.5) * 0.8);
   } else {
-    const ang = (f / Math.max(1, sparkCount)) * Math.PI * 2 + (hashFloat01(baseSeed, f, 31) - 0.5) * 1.1;
-    const ringR = isDecay
-      ? Math.min(baseRadius * 0.62, 3.8 + decayT * 5.8) * scale
-      : Math.min(baseRadius * 0.34, 2.5 + hashFloat01(baseSeed, f, 32) * 3.0) * scale;
-    ax = sx0 + Math.cos(ang) * ringR;
-    ay = Math.min(maxPxY, sy0 + Math.sin(ang) * ringR);
+    const sector = ((f + (slotOffset * 0.5)) / Math.max(1, activeCount)) * Math.PI * 2;
+    const baseAng = sector + bucket * 1.17 + (hashFloat01(baseSeed, slotId, 3) - 0.5) * 0.45;
+    const minRing = ringScale < 0.7 ? 2.9 : HERESY_CRACKLE_MIN_ORIGIN_SEP_PX;
+    const rawR = minRing + hashFloat01(baseSeed, slotId, 4) * (3.8 * ringScale);
+    const ringR = Math.max(minRing, Math.min(baseRadius * 0.62 * ringScale, rawR)) * scale;
+    ax = sx0 + Math.cos(baseAng) * ringR;
+    ay = Math.min(maxY, sy0 + Math.sin(baseAng) * ringR);
+    dirAng = baseAng + (hashFloat01(baseSeed, slotId, 35) - 0.5) * 0.75;
   }
-  const tickAng = hashFloat01(baseSeed, f, 35) * Math.PI * 2;
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let p = 0; p < f; p += 1) {
+      const px = originScratchX[p] ?? 0; const py = originScratchY[p] ?? 0;
+      const ddx = ax - px; const ddy = ay - py;
+      const d = Math.hypot(ddx, ddy);
+      if (d < minSep) {
+        const push = minSep - d + 0.8 * scale;
+        const ux = d > 0.05 ? ddx / d : (f % 2 === 0 ? 1 : -1);
+        const uy = d > 0.05 ? ddy / d : -0.35;
+        ax += ux * push;
+        ay = Math.min(maxY, ay + uy * push);
+        if (Math.hypot(ax - px, ay - py) < minSep) {
+          ax = px + (ax >= px ? 1 : -1) * (minSep + 0.5 * scale);
+        }
+      }
+    }
+  }
+  originScratchX[f] = ax;
+  originScratchY[f] = ay;
+  return { ax, ay, dirAng };
+}
+
+function buildSparkSegment(
+  params: HeresyArcCrackleParams, f: number, activeCount: number, slotOffset: number,
+  bucket: number, baseSeed: number, env: HeresyCrackleEnvelope,
+  oxPx: number, oyPx: number, maxY: number, scaleToPx: boolean,
+): void {
+  const { ax, ay, dirAng } = computeDisconnectedOrigin(
+    params, f, activeCount, slotOffset, bucket, baseSeed, oxPx, oyPx, maxY, scaleToPx,
+    env.stage === 'pilot' ? 0.52 : 0.72,
+  );
+  const isDecay = env.stage === 'decay';
+  const decayT = isDecay ? (env.u - HERESY_CRACKLE_PEAK_END_U) / (1 - HERESY_CRACKLE_PEAK_END_U) : 0;
   const tickNativePx = isDecay
-    ? (3.0 + hashFloat01(baseSeed, f, 36) * 2.4) * (1 - decayT * 0.4)
-    : 3.4 + hashFloat01(baseSeed, f, 36) * 2.0;
+    ? (2.6 + hashFloat01(baseSeed, f, 36) * 1.8) * (1 - decayT * 0.4)
+    : 2.6 + hashFloat01(baseSeed, f, 36) * 1.6;
   const tickLen = scaleToPx ? tickNativePx : tickNativePx / RENDER_SCALE;
   boltX[0] = scaleToPx ? snapPx(ax) : ax;
-  boltY[0] = Math.min(maxPxY, scaleToPx ? snapPx(ay) : ay);
-  boltX[1] = scaleToPx ? snapPx(ax + Math.cos(tickAng) * tickLen) : ax + Math.cos(tickAng) * tickLen;
-  boltY[1] = Math.min(maxPxY, scaleToPx ? snapPx(ay + Math.sin(tickAng) * tickLen) : ay + Math.sin(tickAng) * tickLen);
+  boltY[0] = Math.min(maxY, scaleToPx ? snapPx(ay) : ay);
+  boltX[1] = scaleToPx ? snapPx(ax + Math.cos(dirAng) * tickLen) : ax + Math.cos(dirAng) * tickLen;
+  boltY[1] = Math.min(maxY, scaleToPx ? snapPx(ay + Math.sin(dirAng) * tickLen) : ay + Math.sin(dirAng) * tickLen);
 }
 
 function buildCrackleFork(
-  params: HeresyArcCrackleParams, f: number, forkCount: number, segCount: number, baseSeed: number,
-  isArch: boolean, reachScale: number, oxPx: number, oyPx: number, maxPxY: number, scaleToPx: boolean,
+  params: HeresyArcCrackleParams, f: number, activeCount: number, slotOffset: number,
+  segCount: number, bucket: number, baseSeed: number, isArch: boolean, reachScale: number,
+  oxPx: number, oyPx: number, maxY: number, scaleToPx: boolean,
 ): { readonly dist: number; readonly dx: number; readonly dy: number } {
-  const rawOx = Number.isFinite(params.originX) ? params.originX : 0;
-  const rawOy = Number.isFinite(params.originY) ? params.originY : 0;
-  const sx0 = scaleToPx ? toPx(rawOx) + oxPx : rawOx;
-  const sy0 = Math.min(maxPxY, scaleToPx ? toPx(rawOy) + oyPx : rawOy);
-  const hasTarget = params.targetX !== undefined && params.targetY !== undefined;
-  const baseRadius = Math.max(4, Number.isFinite(params.radiusPx ?? 14) ? (params.radiusPx ?? 14) : 14);
-  const radius = (scaleToPx ? baseRadius * RENDER_SCALE : baseRadius) * reachScale;
-  let ex: number; let ey: number;
-  if (hasTarget) {
-    const rawTx = scaleToPx ? toPx(Number.isFinite(params.targetX!) ? params.targetX! : rawOx) + oxPx : (Number.isFinite(params.targetX!) ? params.targetX! : rawOx);
-    const rawTy = scaleToPx ? toPx(Number.isFinite(params.targetY!) ? params.targetY! : rawOy) + oyPx : (Number.isFinite(params.targetY!) ? params.targetY! : rawOy);
-    const tx = sx0 + (rawTx - sx0) * reachScale;
-    const ty = sy0 + (rawTy - sy0) * reachScale;
-    const sp = (isArch ? 7 : 5) * (scaleToPx ? RENDER_SCALE : 1) * reachScale;
-    ex = tx + (hashFloat01(baseSeed, f, 1) - 0.5) * sp;
-    ey = Math.min(maxPxY, ty + (hashFloat01(baseSeed, f, 2) - 0.5) * sp);
-  } else {
-    const baseAng = params.mode === 'radial'
-      ? (f / forkCount) * Math.PI * 2 + (hashFloat01(baseSeed, f, 3) - 0.5) * 0.55
-      : hashFloat01(baseSeed, f, 4) * Math.PI * 2;
-    const len = radius * (0.68 + hashFloat01(baseSeed, f, 5) * (isArch ? 0.55 : 0.38));
-    ex = sx0 + Math.cos(baseAng) * len;
-    ey = Math.min(maxPxY, sy0 + Math.sin(baseAng) * len);
-  }
-  const dx = ex - sx0; const dy = ey - sy0; const dist = Math.max(1, Math.hypot(dx, dy));
+  const { ax, ay, dirAng } = computeDisconnectedOrigin(
+    params, f, activeCount, slotOffset, bucket, baseSeed, oxPx, oyPx, maxY, scaleToPx,
+    0.72 + 0.28 * reachScale,
+  );
+  const scale = scaleToPx ? RENDER_SCALE : 1;
+  const baseRadius = Math.max(5, Number.isFinite(params.radiusPx ?? 14) ? (params.radiusPx ?? 14) : 14);
+  const maxLen = Math.min(baseRadius * 0.68, isArch ? 12.5 : 10.5);
+  const len = (5.5 + hashFloat01(baseSeed, f + slotOffset, 5) * Math.max(1.5, maxLen - 5.5)) * reachScale * scale;
+  const ex = ax + Math.cos(dirAng) * len;
+  const ey = Math.min(maxY, ay + Math.sin(dirAng) * len);
+  const dx = ex - ax; const dy = ey - ay; const dist = Math.max(1, Math.hypot(dx, dy));
   const nx = -dy / dist; const ny = dx / dist;
-  const jagAmp = Math.min((scaleToPx ? 8.5 : 6.5) * reachScale, dist * (isArch ? 0.28 : 0.22));
+  const jagAmp = Math.min((scaleToPx ? 5.5 : 4.2) * reachScale, dist * (isArch ? 0.28 : 0.24));
   for (let s = 0; s <= segCount; s += 1) {
     const u = s / segCount;
     const envSin = s === 0 || s === segCount ? 0 : Math.sin(u * Math.PI);
-    const jitter = (hashFloat01(baseSeed, f * 17 + s, 9) - 0.5) * 2 * jagAmp * envSin;
-    boltX[s] = scaleToPx ? snapPx(sx0 + dx * u + nx * jitter) : sx0 + dx * u + nx * jitter;
-    const py = scaleToPx ? snapPx(sy0 + dy * u + ny * jitter) : sy0 + dy * u + ny * jitter;
-    boltY[s] = py > maxPxY ? maxPxY : py;
+    const jitter = (hashFloat01(baseSeed, (f + slotOffset) * 17 + s, 9) - 0.5) * 2 * jagAmp * envSin;
+    boltX[s] = scaleToPx ? snapPx(ax + dx * u + nx * jitter) : ax + dx * u + nx * jitter;
+    const py = scaleToPx ? snapPx(ay + dy * u + ny * jitter) : ay + dy * u + ny * jitter;
+    boltY[s] = py > maxY ? maxY : py;
   }
   return { dist, dx, dy };
 }
@@ -269,14 +322,14 @@ export function sampleHeresyArcCrackle(params: HeresyArcCrackleParams, outPoints
   const env = evaluateHeresyCrackleEnvelope(params.lifeProgress, params.tier);
   if (env.stage === 'inactive' || env.alpha <= 0.02) return 0;
   const isArch = params.tier === 'arch_heresy';
-  const bucket = Math.floor(Math.max(0, Number.isFinite(params.simTimeMs ?? 0) ? (params.simTimeMs ?? 0) : 0) / HERESY_CRACKLE_CADENCE_MS);
-  const baseSeed = mixHash32((params.seed | 0) ^ Math.imul(bucket + 1, 0x9e3779b1));
   const maxY = params.clampAboveFloor !== false ? INTERNAL_FLOOR_Y / RENDER_SCALE : 270;
 
   if (env.sparkOnly) {
+    const fl = resolveFlickerBucket(params.seed, params.simTimeMs, env.sparkCount, isArch);
+    if (fl.activeCount === 0) return 0;
     let total = 0;
-    for (let f = 0; f < env.sparkCount; f += 1) {
-      buildSparkSegment(params, f, env.sparkCount, baseSeed, env, 0, 0, maxY, false);
+    for (let f = 0; f < fl.activeCount; f += 1) {
+      buildSparkSegment(params, f, fl.activeCount, fl.slotOffset, fl.bucket, fl.baseSeed, env, 0, 0, maxY, false);
       if (outPoints) {
         outPoints.push({ x: boltX[0]!, y: boltY[0]!, isHotVertex: env.stage === 'pilot', forkIndex: f });
         outPoints.push({ x: boltX[1]!, y: boltY[1]!, isHotVertex: true, forkIndex: f });
@@ -286,15 +339,17 @@ export function sampleHeresyArcCrackle(params: HeresyArcCrackleParams, outPoints
     return total;
   }
 
-  const rawForks = Math.max(1, Math.min(6, params.forkCount ?? (params.mode === 'radial' ? (isArch ? 5 : 4) : (isArch ? 3 : 2))));
-  const forkCount = Math.max(1, Math.min(rawForks, Math.ceil(rawForks * env.forkScale)));
-  const fullSegs = Math.min(MAX_BOLT_PTS - 1, params.mode === 'radial' ? (isArch ? 6 : 5) : (isArch ? 5 : 4));
+  const rawMax = Math.max(1, Math.min(isArch ? 3 : 2, params.forkCount ?? (isArch ? 3 : 2)));
+  const scaledMax = Math.max(1, Math.min(rawMax, Math.ceil(rawMax * env.forkScale)));
+  const fl = resolveFlickerBucket(params.seed, params.simTimeMs, scaledMax, isArch);
+  if (fl.activeCount === 0) return 0;
+  const fullSegs = isArch ? 4 : 3;
   const segCount = env.segCountOverride > 0 ? Math.min(fullSegs, env.segCountOverride) : fullSegs;
   let total = 0;
-  for (let f = 0; f < forkCount; f += 1) {
-    buildCrackleFork(params, f, forkCount, segCount, baseSeed, isArch, env.reachScale, 0, 0, maxY, false);
+  for (let f = 0; f < fl.activeCount; f += 1) {
+    buildCrackleFork(params, f, fl.activeCount, fl.slotOffset, segCount, fl.bucket, fl.baseSeed, isArch, env.reachScale, 0, 0, maxY, false);
     for (let s = 0; s <= segCount; s += 1) {
-      if (outPoints) outPoints.push({ x: boltX[s]!, y: boltY[s]!, isHotVertex: s === segCount || (s > 0 && s % 2 === 0), forkIndex: f });
+      if (outPoints) outPoints.push({ x: boltX[s]!, y: boltY[s]!, isHotVertex: s === segCount, forkIndex: f });
       total += 1;
     }
   }
@@ -307,81 +362,62 @@ export function renderHeresyArcCrackle(compositor: DualBufferCompositor, params:
   const alpha = clamp01((params.alpha ?? 1) * env.alpha);
   if (env.stage === 'inactive' || alpha <= 0.03) return 0;
   const isArch = params.tier === 'arch_heresy';
-  const bucket = Math.floor(Math.max(0, Number.isFinite(params.simTimeMs ?? 0) ? (params.simTimeMs ?? 0) : 0) / HERESY_CRACKLE_CADENCE_MS);
-  const baseSeed = mixHash32((params.seed | 0) ^ Math.imul(bucket + 1, 0x9e3779b1));
   const oxPx = toPx(params.offsetX ?? 0); const oyPx = toPx(params.offsetY ?? 0);
   const maxPxY = params.clampAboveFloor !== false ? INTERNAL_FLOOR_Y + oyPx : compositor.bufferOriginY + compositor.height - 1;
   const rimAbgr = resolveHeresyRimAbgr(params.tier);
   const cg = isArch ? 0 : 23; const cb = isArch ? 40 : 43;
 
   if (env.sparkOnly) {
+    const fl = resolveFlickerBucket(params.seed, params.simTimeMs, env.sparkCount, isArch);
+    if (fl.activeCount === 0) return 0;
     const isPilot = env.stage === 'pilot';
     let drawn = 0;
-    for (let f = 0; f < env.sparkCount; f += 1) {
-      buildSparkSegment(params, f, env.sparkCount, baseSeed, env, oxPx, oyPx, maxPxY, true);
+    for (let f = 0; f < fl.activeCount; f += 1) {
+      buildSparkSegment(params, f, fl.activeCount, fl.slotOffset, fl.bucket, fl.baseSeed, env, oxPx, oyPx, maxPxY, true);
       const ax = boltX[0]!; const ay = boltY[0]!; const bx = boltX[1]!; const by = boltY[1]!;
-      compositor.drawLineAlpha(ax, Math.min(maxPxY, ay + 1), bx, Math.min(maxPxY, by + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.92);
+      compositor.drawLineAlpha(ax, Math.min(maxPxY, ay + 1), bx, Math.min(maxPxY, by + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.9);
       compositor.drawLineAlpha(ax, ay, bx, by, isPilot || f % 2 === 0 ? rimAbgr : OBSIDIAN_CRIMSON_ABGR.backGlowBright, alpha);
       const hotX = isPilot ? ax : bx; const hotY = isPilot ? ay : by;
-      compositor.blendPixel(hotX, hotY, OBSIDIAN_CRIMSON_ABGR.hotTip, Math.min(1, alpha * (isPilot ? 1.12 : 0.88)));
-      if (isPilot) {
-        if (hotY - 1 >= 0) compositor.blendPixel(hotX, hotY - 1, rimAbgr, alpha * 0.9);
-        if (hotY + 1 <= maxPxY) compositor.blendPixel(hotX, hotY + 1, rimAbgr, alpha * 0.9);
-        compositor.blendPixel(hotX - 1, hotY, rimAbgr, alpha * 0.9);
-        compositor.blendPixel(hotX + 1, hotY, rimAbgr, alpha * 0.9);
-      } else {
-        const ex = snapPx(bx + (bx - ax) * 0.75);
-        const ey = Math.min(maxPxY, snapPx(by + (by - ay) * 0.75));
-        compositor.blendPixel(ex, Math.min(maxPxY, ey + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.78);
-        compositor.blendPixel(ex, ey, f === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimAbgr, Math.min(1, alpha * 0.95));
-      }
-      drawObsidianHotTipGlow(compositor, hotX, hotY, (isPilot ? 0.52 : 0.34) * alpha, 1, maxPxY);
+      compositor.blendPixel(hotX, hotY, OBSIDIAN_CRIMSON_ABGR.hotTip, Math.min(1, alpha * 0.96));
+      compositor.addLightPixel(hotX, hotY, 255, cg, cb, (isPilot ? 0.4 : 0.34) * alpha);
       drawn += 1;
     }
     return drawn;
   }
 
-  const rawForks = Math.max(1, Math.min(6, params.forkCount ?? (params.mode === 'radial' ? (isArch ? 5 : 4) : (isArch ? 3 : 2))));
-  const forkCount = Math.max(1, Math.min(rawForks, Math.ceil(rawForks * env.forkScale)));
-  const fullSegs = Math.min(MAX_BOLT_PTS - 1, params.mode === 'radial' ? (isArch ? 6 : 5) : (isArch ? 5 : 4));
+  const rawMax = Math.max(1, Math.min(isArch ? 3 : 2, params.forkCount ?? (isArch ? 3 : 2)));
+  const scaledMax = Math.max(1, Math.min(rawMax, Math.ceil(rawMax * env.forkScale)));
+  const fl = resolveFlickerBucket(params.seed, params.simTimeMs, scaledMax, isArch);
+  if (fl.activeCount === 0) return 0;
+  const fullSegs = isArch ? 4 : 3;
   const segCount = env.segCountOverride > 0 ? Math.min(fullSegs, env.segCountOverride) : fullSegs;
-  const lightW = (isArch ? 0.54 : 0.4) * alpha * env.rimBloomScale;
+  const lightW = Math.min(0.48, (isArch ? 0.44 : 0.36) * alpha * env.rimBloomScale);
   const vertexHotAlpha = env.stage === 'peak' ? alpha : alpha * 0.82;
   let segmentsDrawn = 0;
 
-  for (let f = 0; f < forkCount; f += 1) {
-    const { dist, dx, dy } = buildCrackleFork(params, f, forkCount, segCount, baseSeed, isArch, env.reachScale, oxPx, oyPx, maxPxY, true);
+  for (let f = 0; f < fl.activeCount; f += 1) {
+    const { dist, dx, dy } = buildCrackleFork(
+      params, f, fl.activeCount, fl.slotOffset, segCount, fl.bucket, fl.baseSeed, isArch, env.reachScale, oxPx, oyPx, maxPxY, true,
+    );
     for (let s = 0; s < segCount; s += 1) {
       const ax = boltX[s]!; const ay = boltY[s]!; const bx = boltX[s + 1]!; const by = boltY[s + 1]!;
       compositor.drawLineAlpha(ax, Math.min(maxPxY, ay + 1), bx, Math.min(maxPxY, by + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.9);
       compositor.drawLineAlpha(ax, ay, bx, by, rimAbgr, alpha);
-      const mx = snapPx((ax + bx) * 0.5); const my = snapPx((ay + by) * 0.5);
-      compositor.addLightPixel(mx + 1, my, 255, cg, cb, lightW);
-      compositor.addLightPixel(mx - 1, my, 255, cg, cb, lightW);
-      compositor.addLightPixel(mx, Math.min(maxPxY, my + 1), 255, cg, cb, lightW * 0.8);
-      compositor.addLightPixel(mx, my - 1, 255, cg, cb, lightW * 0.8);
+      compositor.addLightPixel(snapPx((ax + bx) * 0.5), Math.min(maxPxY, snapPx((ay + by) * 0.5)), 255, cg, cb, lightW);
       segmentsDrawn += 1;
     }
-    for (let s = 1; s <= segCount; s += 1) {
-      if (s === segCount || s % 2 === 0) {
-        compositor.blendPixel(boltX[s]!, boltY[s]!, OBSIDIAN_CRIMSON_ABGR.hotTip, vertexHotAlpha);
-        drawObsidianHotTipGlow(compositor, boltX[s]!, boltY[s]!, 0.52 * vertexHotAlpha * env.rimBloomScale, 1, maxPxY);
-      }
-    }
-    if (env.branchEnabled && segCount >= 3 && (isArch || f % 2 === 0)) {
+    const endX = boltX[segCount]!; const endY = boltY[segCount]!;
+    compositor.blendPixel(endX, endY, OBSIDIAN_CRIMSON_ABGR.hotTip, vertexHotAlpha);
+    compositor.addLightPixel(endX, endY, 255, 241, 242, Math.min(0.46, 0.42 * vertexHotAlpha));
+    if (env.branchEnabled && segCount >= 3 && isArch && f === 0) {
       const midIdx = segCount >> 1; const b0x = boltX[midIdx]!; const b0y = boltY[midIdx]!;
-      const side = f % 2 === 0 ? 1 : -1; const bLen = dist * (env.stage === 'peak' ? 0.34 : 0.26);
-      const bAng = Math.atan2(dy, dx) + side * (0.55 + hashFloat01(baseSeed, f, 23) * 0.45);
+      const bLen = dist * 0.24;
+      const bAng = Math.atan2(dy, dx) + (fl.bucket % 2 === 0 ? 0.65 : -0.65);
       branchX[0] = b0x; branchY[0] = b0y;
-      branchX[1] = snapPx(b0x + Math.cos(bAng) * (bLen * 0.55));
-      branchY[1] = Math.min(maxPxY, snapPx(b0y + Math.sin(bAng) * (bLen * 0.55)));
-      branchX[2] = snapPx(b0x + Math.cos(bAng + side * 0.3) * bLen);
-      branchY[2] = Math.min(maxPxY, snapPx(b0y + Math.sin(bAng + side * 0.3) * bLen));
-      for (let k = 0; k < 2; k += 1) {
-        compositor.drawLineAlpha(branchX[k]!, Math.min(maxPxY, branchY[k]! + 1), branchX[k + 1]!, Math.min(maxPxY, branchY[k + 1]! + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.85);
-        compositor.drawLineAlpha(branchX[k]!, branchY[k]!, branchX[k + 1]!, branchY[k + 1]!, rimAbgr, alpha * 0.9);
-      }
-      compositor.blendPixel(branchX[2]!, branchY[2]!, OBSIDIAN_CRIMSON_ABGR.hotTip, vertexHotAlpha * 0.9);
+      branchX[1] = snapPx(b0x + Math.cos(bAng) * bLen);
+      branchY[1] = Math.min(maxPxY, snapPx(b0y + Math.sin(bAng) * bLen));
+      compositor.drawLineAlpha(branchX[0]!, Math.min(maxPxY, branchY[0]! + 1), branchX[1]!, Math.min(maxPxY, branchY[1]! + 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha * 0.84);
+      compositor.drawLineAlpha(branchX[0]!, branchY[0]!, branchX[1]!, branchY[1]!, rimAbgr, alpha * 0.88);
     }
   }
   return segmentsDrawn;
@@ -395,7 +431,7 @@ export function renderAttackerHeresyCrackle(
   if (!isHeresyActive(tier)) return;
   renderHeresyArcCrackle(compositor, {
     mode: 'local', originX: handX, originY: handY, targetX: targetX ?? handX + facing * 14, targetY: targetY ?? handY - 6,
-    radiusPx: 13, tier, seed: 0x3e1e + (facing > 0 ? 7 : 19), simTimeMs, lifeProgress,
+    radiusPx: 12, tier, seed: 0x3e1e + (facing > 0 ? 7 : 19), simTimeMs, lifeProgress,
     forkCount: tier === 'arch_heresy' ? 3 : 2, offsetX: ox, offsetY: oy,
   });
 }

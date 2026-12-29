@@ -200,27 +200,27 @@ export const AXE_CRIT_CLIP: WeaponAnimClip = {
     axePoseKf({
       tMs: 805, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 1.6,
       torsoLeanRad: 0.14, headNodRad: 0.03, px: 2.6, py: -16.0, offX: 6.4, offY: -16.2,
-      angleRad: 1.62, fullExt: true, expressive: true, cloth: -0.2,
+      angleRad: 1.62, flipEdge: true, fullExt: true, expressive: true, cloth: -0.2,
     }),
     axePoseKf({
       tMs: 880, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: -1.4, pelvisDropPx: 1.8,
       torsoLeanRad: 0.06, headNodRad: 0.01, px: -10.2, py: -15.8, offX: 12.2, offY: -19.5,
-      angleRad: 2.26, perspective: 'diagonal_backhand', fullExt: true, expressive: true, cloth: 1.8,
+      angleRad: 2.26, perspective: 'diagonal_backhand', flipEdge: true, fullExt: true, expressive: true, cloth: 1.8,
     }),
     axePoseKf({
       tMs: 908, phase: 'swingArc', easing: 'linear', rootOffsetX: 0.2, pelvisDropPx: 2.0,
       torsoLeanRad: 0.12, headNodRad: 0.02, px: -0.8, py: -15.6, offX: 8.2, offY: -18.4,
-      angleRad: 1.42, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: 0.6,
+      angleRad: 1.42, perspective: 'diagonal_backhand', trail: true, flipEdge: true, fullExt: true, expressive: true, cloth: 0.6,
     }),
     axePoseKf({
       tMs: 938, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.8, pelvisDropPx: 2.0,
       torsoLeanRad: 0.18, headNodRad: 0.03, px: 8.6, py: -16.2, offX: 4.0, offY: -17.5,
-      angleRad: 0.54, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
+      angleRad: 0.54, perspective: 'diagonal_backhand', trail: true, flipEdge: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
     axePoseKf({
       tMs: 990, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.4, pelvisDropPx: 1.5,
       torsoLeanRad: 0.06, headNodRad: -0.02, px: 10.6, py: -33.6, offX: -3.2, offY: -17.8,
-      angleRad: -0.82, perspective: 'diagonal_backhand', trail: true, fullExt: true, expressive: true, cloth: -2.2,
+      angleRad: -0.82, perspective: 'diagonal_backhand', trail: true, flipEdge: true, fullExt: true, expressive: true, cloth: -2.2,
     }),
     axePoseKf({
       tMs: 1055, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 2.4, pelvisDropPx: 1.6,

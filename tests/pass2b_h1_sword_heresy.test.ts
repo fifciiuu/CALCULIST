@@ -14,6 +14,7 @@ import {
 import type { AnatomyViolation } from '../src/presentation/physics/anatomy_constraints.ts';
 import { sampleAnimClip } from '../src/presentation/render/anim_clip.ts';
 import { DEFAULT_WEAPON_CLIP_REGISTRY, applySampledClipToRig } from '../src/presentation/render/clips/clip_registry.ts';
+import { SWORD_CRIT_CLIP } from '../src/presentation/render/clips/sword_clips.ts';
 import {
   SWORD_HERESY_BLINK1_END_MS, SWORD_HERESY_BLINK1_START_MS,
   SWORD_HERESY_BLINK2_END_MS, SWORD_HERESY_BLINK2_START_MS,
@@ -72,38 +73,86 @@ function countSubFloorPixels(comp: DualBufferCompositor, bgAbgr: number): { colo
   return { color, light };
 }
 
-describe('Pass 2B-H1 — 1. Sword Heresy Script, Clip Registration & Escalated Pacing', () => {
-  it('registers sword_heresy_crit in WEAPON_ACTION_REGISTRY and sword heresy_crit in DEFAULT_WEAPON_CLIP_REGISTRY', () => {
+function pointToSegmentDistPx(
+  px: number, py: number, ax: number, ay: number, bx: number, by: number,
+): number {
+  const dx = bx - ax; const dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  if (l2 <= 1e-6) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+describe('Pass 2B-H1b — 1. Sword Heresy Standard-Crit Prefix Sync, Blade-Locked Glint & Teleport Finale', () => {
+  it('syncs sword_heresy_crit Hits 1-3 exactly to sword_crit timing/keyframes and locks Hit-3 glint dead-on the live blade', () => {
     const regScript = WEAPON_ACTION_REGISTRY.get('sword_heresy_crit');
     expect(regScript).toBeDefined();
     expect(regScript).toBe(SWORD_HERESY_CRIT);
     expect(getWeaponById('sword').heresyCritScript).toBe(SWORD_HERESY_CRIT);
     expect(validateActionScript(SWORD_HERESY_CRIT).valid).toBe(true);
 
+    const stdSword = getWeaponById('sword').critScript;
+    expect(stdSword.id).toBe('sword_crit');
+    expect(stdSword.hits).toHaveLength(3);
+    expect(stdSword.hits.map((h) => h.dmgWeight)).toEqual([0.25, 0.3, 0.45]);
+
+    expect(SWORD_HERESY_CRIT.windupMs).toBe(stdSword.windupMs);
+    expect(SWORD_HERESY_CRIT.dashMs).toBe(stdSword.dashMs);
     expect(SWORD_HERESY_CRIT.hits).toHaveLength(4);
     expect(SWORD_HERESY_CRIT.hits.map((h) => h.dmgWeight)).toEqual([0.15, 0.15, 0.25, 0.45]);
     const weightSum = SWORD_HERESY_CRIT.hits.reduce((s, h) => s + h.dmgWeight, 0);
     expect(Math.abs(weightSum - 1.0)).toBeLessThanOrEqual(1e-6);
 
+    for (let i = 0; i < 3; i += 1) {
+      expect(SWORD_HERESY_CRIT.hits[i]!.t, `Hit ${i + 1} relative t`).toBe(stdSword.hits[i]!.t);
+      expect(getHitAbsoluteTimeMs(SWORD_HERESY_CRIT, i), `Hit ${i + 1} absolute t`).toBe(getHitAbsoluteTimeMs(stdSword, i));
+    }
+
     const simMs = getActionTotalDurationMs(SWORD_HERESY_CRIT);
     const freezeMs = SWORD_HERESY_CRIT.hits.reduce((s, h) => s + h.freezeMs, 0);
     const realMs = simMs + freezeMs;
     expect(simMs).toBe(SWORD_HERESY_DURATION_MS);
-    expect(realMs).toBeGreaterThanOrEqual(5100);
-    expect(realMs).toBeLessThanOrEqual(5800);
+    expect(realMs).toBeGreaterThanOrEqual(3500);
+    expect(realMs).toBeLessThanOrEqual(4100);
     expect(SWORD_HERESY_CRIT.hits[3]!.freezeMs).toBe(260);
 
     const clip = DEFAULT_WEAPON_CLIP_REGISTRY.getClip('sword', 'heresy_crit');
     expect(clip).toBe(SWORD_HERESY_CRIT_CLIP);
     expect(clip?.durationMs).toBe(simMs);
     expect(clip?.warpCues).toHaveLength(2);
-    expect(clip?.warpCues?.[0]?.durationMs).toBe(ECLIPSE_WARP_CROSSUP_MS);
-    expect(clip?.warpCues?.[1]?.durationMs).toBe(ECLIPSE_WARP_RETURN_MS);
+    expect(clip?.warpCues?.[0]?.durationMs).toBe(160);
+    expect(clip?.warpCues?.[1]?.durationMs).toBe(110);
+    expect(ECLIPSE_WARP_CROSSUP_MS).toBe(160);
+    expect(ECLIPSE_WARP_RETURN_MS).toBe(110);
 
-    const stdSword = getWeaponById('sword').critScript;
-    expect(stdSword.id).toBe('sword_crit');
-    expect(stdSword.hits).toHaveLength(3);
-    expect(stdSword.hits.map((h) => h.dmgWeight)).toEqual([0.25, 0.3, 0.45]);
+    const stdPrefix = SWORD_CRIT_CLIP.keyframes.filter((kf) => kf.tMs <= 2035);
+    const heresyPrefix = SWORD_HERESY_CRIT_CLIP.keyframes.filter((kf) => kf.tMs <= 2035);
+    expect(heresyPrefix).toEqual(stdPrefix);
+
+    const gClock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
+    const gPools = createRenderPools();
+    const gChoreo = new BattleChoreographer({ clock: gClock, pools: gPools, attackerWeapon: 'sword' });
+    gChoreo.setHeresyTier('heresy');
+    const gStep = createStepper(gClock, gChoreo);
+    gChoreo.playMeleeAction({ weaponId: 'sword', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+    let hit3GlintSamples = 0;
+    let maxHit3GlintDistPx = 0;
+    gStep(2600, 8, (snap) => {
+      if (snap.activeGlint && snap.actionElapsedMs >= 1450 && snap.actionElapsedMs < 1830) {
+        const hm = snap.attacker.frame.sockets.hand_main;
+        const f = snap.attacker.facing;
+        const localH = f === 1 ? hm.angleRad : Math.PI - hm.angleRad;
+        const bladeAng = localH - 0.55 + snap.attacker.aimElevationRad + snap.attacker.swingAngleOffsetRad;
+        const baseX = hm.x + Math.cos(bladeAng) * 3.55 * f;
+        const baseY = hm.y + Math.sin(bladeAng) * 3.55;
+        const tip = getWeaponTipWorld('sword', hm.x, hm.y, bladeAng, f, snap.attacker.perspectiveState);
+        const dist = pointToSegmentDistPx(snap.activeGlint.x, snap.activeGlint.y, baseX, baseY, tip.x, tip.y);
+        if (dist > maxHit3GlintDistPx) maxHit3GlintDistPx = dist;
+        hit3GlintSamples += 1;
+      }
+    });
+    expect(hit3GlintSamples).toBeGreaterThanOrEqual(20);
+    expect(maxHit3GlintDistPx).toBeLessThanOrEqual(6.0);
   });
 });
 
@@ -262,7 +311,7 @@ describe('Pass 2B-H1 — 3. Ping-Pong Cross-Up Spatial Invariants Across All 5 S
         expect(sawPanicCue, `${lanePreset}/${defenderArchetype} panic cue`).toBe(true);
         expect(maxDefenderX, `${lanePreset}/${defenderArchetype} Hit 3 shoved +X`).toBeGreaterThan(enemyHomeX + 2.5);
         if (defenderArchetype === 'Humanoid') {
-          const expectedShove = lanePreset === 'portrait' ? 19 : 38;
+          const expectedShove = lanePreset === 'portrait' ? 18 : 36;
           expect(maxDefenderX - enemyHomeX, `${lanePreset} Humanoid shove`).toBeGreaterThanOrEqual(expectedShove - 3);
           expect(maxDefenderX - enemyHomeX, `${lanePreset} Humanoid shove`).toBeLessThanOrEqual(expectedShove + 4);
         }
@@ -375,16 +424,16 @@ describe('Pass 2B-H1 — 4. Undodgeable Parity, Layer 4 Flash, Lethal Collapse &
     const step = createStepper(clock, choreo);
     choreo.playMeleeAction({ weaponId: 'sword', verdict: 'Crit', targetHp: 500, targetMaxHp: 500 });
 
-    step(3650, 8);
+    step(2620, 8);
     expect(choreo.getSnapshot().attacker.facing).toBe(-1);
     expect(choreo.requestSurrender()).toBe('queued');
     expect(choreo.isPendingSurrender()).toBe(true);
     expect(choreo.isSurrenderRunning()).toBe(false);
 
-    step(1000, 8);
+    step(420, 8);
     expect(choreo.isPendingSurrender()).toBe(true);
 
-    step(1500, 8);
+    step(1100, 8);
     const snap = choreo.getSnapshot();
     expect(snap.actionRunning).toBe(false);
     expect(snap.surrenderRunning).toBe(true);

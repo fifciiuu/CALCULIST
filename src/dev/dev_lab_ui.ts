@@ -197,7 +197,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   btnLethal.dataset.control = 'lethal';
   const btnHeresy = makeKbdBtn('H', 'HERESY: OFF', 'Cycle Heresy mode (OFF, HERESY, ARCH)', cb.onCycleHeresy);
   btnHeresy.dataset.control = 'heresy';
-  const btnWarp = makeKbdBtn('V', 'WARP', 'Preview 224ms cross-up and 154ms return eclipse warp strips', cb.onPlayWarp);
+  const btnWarp = makeKbdBtn('V', 'WARP', 'Preview 160ms cross-up, 140ms poise, and 110ms return eclipse warp strips', cb.onPlayWarp);
   btnWarp.dataset.control = 'warp';
   const btnVictory = makeKbdBtn('C', 'VICTORY', 'Play victory flourish', cb.onPlayVictory);
   btnVictory.dataset.control = 'victory';

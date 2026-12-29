@@ -8,7 +8,7 @@ import {
 } from '../physics/anatomy_constraints.ts';
 import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kinematics_solver.ts';
 import type { DefenderReactionKind } from '../render/melee_poses.ts';
-import type { HeresyImpactBurstVisual, HeresyVisualTier } from '../render/heresy_vfx.ts';
+import { type HeresyImpactBurstVisual, type HeresyVisualTier, computeHeresySteelInfusionAlpha } from '../render/heresy_vfx.ts';
 import type { EclipseWarpVisualState } from '../render/heresy_warp.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
@@ -64,6 +64,7 @@ export interface SnapshotBuildParams {
   readonly attackerCustomOrigin: { readonly x: number; readonly y: number } | null;
   readonly attackerSwingAngleRad: number;
   readonly attackerAimRad: number;
+  readonly attackerFlipWeaponEdge?: boolean | undefined;
   readonly attackerHitFlashHex: string | null;
   readonly attackerRenderAlpha?: number | undefined;
   readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
@@ -197,6 +198,10 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     blackBars: p.actionRunning || p.victoryFlourishRunning,
     canceledByLethal: false,
   };
+  const attackerHeresySteelAlpha =
+    p.actionRunning && !surr.active && !p.victoryFlourishRunning
+      ? computeHeresySteelInfusionAlpha(p.actionElapsedMs, p.actionDurationMs, heresyTier)
+      : 0;
   return {
     lanePreset: p.lanePreset,
     heresyTier,
@@ -240,6 +245,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
       customWeaponOrigin: p.attackerCustomOrigin,
       swingAngleOffsetRad: p.attackerSwingAngleRad,
       aimElevationRad: p.attackerAimRad,
+      flipWeaponEdge: p.attackerFlipWeaponEdge,
+      heresySteelAlpha: attackerHeresySteelAlpha,
       hitFlashHex: p.attackerHitFlashHex,
       renderAlpha: p.attackerRenderAlpha,
       weaponOpacity: p.attackerSwapVisual?.weaponOpacity,
