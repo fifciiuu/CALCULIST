@@ -443,7 +443,7 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
     let hit3MinEdgeDy = Number.POSITIVE_INFINITY;
     let hit3MaxTipY = 0;
 
-    stepChoreo(clock, choreo, 2500, 10, { now: 1000 }, (snap) => {
+    stepChoreo(clock, choreo, 2700, 10, { now: 1000 }, (snap) => {
       const t = snap.actionElapsedMs;
       const hand = snap.attacker.frame.sockets.hand_main;
       const ang = resolveFighterWeaponAngleRad(snap.attacker);
@@ -452,10 +452,10 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
       if (Math.abs(t - 720) <= 6 && hit1EndEdgeDx === null) {
         hit1EndEdgeDx = blade.edgeX - hand.x;
       }
-      if (t >= 1055 && t <= 1250) {
+      if (t >= 1055 && t <= 1410) {
         hit2CarryMaxBackRad = Math.min(hit2CarryMaxBackRad, ang);
       }
-      if (t >= 1860 && t <= 2100) {
+      if (t >= 2140 && t <= 2350) {
         hit3PostBreakSamples += 1;
         hit3MinEdgeDx = Math.min(hit3MinEdgeDx, blade.edgeX - hand.x);
         hit3MinEdgeDy = Math.min(hit3MinEdgeDy, blade.edgeY - hand.y);
@@ -467,8 +467,8 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
     expect(hit1EndEdgeDx!).toBeGreaterThan(2.5);
     expect(hit2CarryMaxBackRad).toBeGreaterThanOrEqual(-2.36);
     expect(hit3PostBreakSamples).toBeGreaterThanOrEqual(10);
-    expect(hit3MinEdgeDx).toBeGreaterThan(3.0);
-    expect(hit3MinEdgeDy).toBeGreaterThan(12.0);
+    expect(hit3MinEdgeDx).toBeGreaterThan(8.0);
+    expect(hit3MinEdgeDy).toBeGreaterThan(8.5);
     expect(hit3MaxTipY).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2 + 0.5);
   });
 
@@ -517,8 +517,8 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
       expect(viols, `${weaponId} dodged clip VIOL ${firstViol}`).toBe(0);
 
       if (weaponId === 'axe') {
-        expect(rawScript.activeMs - resolvedScript.activeMs).toBe(440);
-        expect(endSnap.triggeredGates[2]!.firedAtActionMs).toBeLessThanOrEqual(1375);
+        expect(rawScript.activeMs - resolvedScript.activeMs).toBe(590);
+        expect(endSnap.triggeredGates[2]!.firedAtActionMs).toBeLessThanOrEqual(1560);
       } else if (weaponId === 'sword') {
         expect(rawScript.activeMs - resolvedScript.activeMs).toBe(265);
         expect(endSnap.triggeredGates[1]!.firedAtActionMs).toBeLessThanOrEqual(1060);

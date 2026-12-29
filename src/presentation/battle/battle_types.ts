@@ -190,6 +190,9 @@ export interface DefenderCueVisualState {
   readonly contactX: number;
   readonly contactY: number;
   readonly tremorPx: number;
+  readonly clashBeat?: 'stalemate' | 'surge' | 'break' | undefined;
+  readonly heroSurgeIntensity?: number | undefined;
+  readonly defenderCrackIntensity?: number | undefined;
 }
 
 export interface BattleSceneSnapshot {

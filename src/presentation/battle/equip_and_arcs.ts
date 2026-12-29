@@ -449,15 +449,18 @@ export function applyDefenderHitReaction(
     return true;
   }
 
-  // Dedicated finisher knockdowns/buckles own the defender reaction directly so no zombie flinch fires after stand-up
-  if (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) {
+  // Dedicated finisher knockdowns/buckles & Axe Heresy Hit-3 yank own the defender reaction directly
+  if (
+    (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) ||
+    (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2)
+  ) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
     return false;
   }
 
-  const isAxeKneelSetup = weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1;
+  const isAxeKneelSetup = weaponId === 'axe' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1;
   const hitWeight = resolveFlinchHitWeight(weaponId, verdict, totalHits, isFinalHit, willBeDead);
   const tier: 1 | 2 | 3 = isAxeKneelSetup ? 2 : hitWeight === 'setup' ? 1 : hitWeight === 'finisher' ? 3 : 2;
   const durationMs = isAxeKneelSetup ? 220 : hitWeight === 'finisher' ? 290 : hitWeight === 'heavy' ? 245 : hitWeight === 'normal' ? 210 : 145;

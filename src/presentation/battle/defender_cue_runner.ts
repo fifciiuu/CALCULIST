@@ -9,17 +9,11 @@ import { resolveDefenderCueHitIndex } from '../render/anim_clip.ts';
 import type { WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import { FLOOR_Y } from '../render/compositor.ts';
 import { spawnAnvilDropDustPlume } from '../render/gauntlet_fx.ts';
-import {
-  evaluateMeleeStancePose,
-  isMeleeWeaponId,
-} from '../render/melee_poses.ts';
+import { type HeresyVisualTier, isHeresyActive, resolveHeresyRimHex } from '../render/heresy_vfx.ts';
+import { evaluateMeleeStancePose, isMeleeWeaponId } from '../render/melee_poses.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
-import {
-  ARCHETYPE_SPECS,
-  type JointPose,
-  type SkeletonRig,
-  evaluateIdleFramePose,
-} from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type JointPose, type SkeletonRig, evaluateIdleFramePose } from '../render/skeletons.ts';
+import { spawnBootPlowFrictionSparks } from './axe_heresy_runtime.ts';
 import type { DefenderCueVisualState, DodgeGhostState, LanePreset, MeleeVerdict } from './battle_types.ts';
 import {
   type FlinchTracker,
@@ -113,11 +107,12 @@ export function createDefenderCueTracker(): DefenderCueTracker {
   };
 }
 
-export const X_GUARD_BEAT_A_FRAC = 0.415;
+export const X_GUARD_BEAT_A_FRAC = 270 / 620;
+export const X_GUARD_SURGE_END_FRAC = 0.855;
 
 function computeXGuardPushRamp(normalizedT: number): number {
   if (normalizedT <= X_GUARD_BEAT_A_FRAC) return 0;
-  const u = Math.min(1, (normalizedT - X_GUARD_BEAT_A_FRAC) / (0.86 - X_GUARD_BEAT_A_FRAC));
+  const u = Math.min(1, (normalizedT - X_GUARD_BEAT_A_FRAC) / (X_GUARD_SURGE_END_FRAC - X_GUARD_BEAT_A_FRAC));
   return u * u * (3 - 2 * u);
 }
 
@@ -129,9 +124,10 @@ function buildCuePose(
   isFloating: boolean,
 ): JointPose {
   const isXGuard = cue.kind === 'x_guard_clash';
+  const isStalemate = isXGuard && !sample.guardBroken && sample.normalizedT < X_GUARD_BEAT_A_FRAC;
   const pushRamp = isXGuard ? computeXGuardPushRamp(sample.normalizedT) : 0;
-  const effTremor = isXGuard && !sample.guardBroken ? sample.tremorPx * (1 + pushRamp * 0.85) : sample.tremorPx;
-  const localX = (sample.offsetX + effTremor) * facing;
+  const effTremor = isXGuard ? (sample.guardBroken || isStalemate ? 0 : sample.tremorPx * (0.65 + pushRamp * 1.15)) : sample.tremorPx;
+  const localX = ((isStalemate ? 0 : sample.offsetX) + effTremor) * facing;
   const isOverheadGuard = isXGuard || cue.targetSocket === 'overhead';
   let frontSh = basePose.frontShoulderRad;
   let frontEl = basePose.frontElbowFlexRad;
@@ -180,6 +176,22 @@ function buildCuePose(
     };
   }
 
+  if (cue.kind === 'resist_dig_in') {
+    const isHeavy = sample.archetypeAdapter === 'colossal_single_knee_brace' || sample.archetypeAdapter === 'clockwork_shield_plate';
+    const lean = isHeavy ? -0.18 : -0.3;
+    return {
+      ...basePose, rootOffsetX: localX,
+      pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + sample.kneeSinkPx * (isHeavy ? 1.1 : 1.55),
+      hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY * 0.5 : 0,
+      torsoLeanRad: lean * (0.65 + 0.35 * sample.normalizedT), headNodRad: -0.22,
+      frontShoulderRad: isHeavy ? 0.42 : 0.74, frontElbowFlexRad: isHeavy ? 1.1 : 1.18,
+      backShoulderRad: isHeavy ? 0.28 : 0.42, backElbowFlexRad: isHeavy ? 0.85 : 0.96,
+      frontFootOffsetX: basePose.frontFootOffsetX - (isHeavy ? 2.4 : 4.2),
+      backFootOffsetX: basePose.backFootOffsetX + (isHeavy ? 1.8 : 2.8),
+      clothSwayBias: 2.3,
+    };
+  }
+
   if (cue.kind === 'failed_sidestep') {
     const uIn = Math.min(1, sample.normalizedT / 0.35);
     const ease = uIn * uIn * (3 - 2 * uIn);
@@ -221,33 +233,36 @@ function buildCuePose(
     backSh = isXGuard ? (sample.guardBroken ? 0.18 : 0.22) : basePose.backShoulderRad;
     backEl = isXGuard ? (sample.guardBroken ? 0.45 : 0.36) : basePose.backElbowFlexRad;
   } else {
-    frontSh = sample.guardBroken ? -0.26 : isOverheadGuard ? 1.68 : 0.96;
-    frontEl = sample.guardBroken ? 0.65 : isOverheadGuard ? 1.24 : 1.62;
-    backSh = sample.guardBroken ? 0.25 : isOverheadGuard ? 1.54 : 0.88;
-    backEl = sample.guardBroken ? 0.74 : isOverheadGuard ? 1.18 : 1.48;
+    frontSh = sample.guardBroken ? (isXGuard ? 0.14 : -0.26) : isOverheadGuard ? 1.68 : 0.96;
+    frontEl = sample.guardBroken ? (isXGuard ? 1.18 : 0.65) : isOverheadGuard ? 1.24 : 1.62;
+    backSh = sample.guardBroken ? (isXGuard ? 0.42 : 0.25) : isOverheadGuard ? 1.54 : 0.88;
+    backEl = sample.guardBroken ? (isXGuard ? 1.12 : 0.74) : isOverheadGuard ? 1.18 : 1.48;
   }
 
   const isColossalKneel = isXGuard && sample.archetypeAdapter === 'colossal_single_knee_brace';
   const kneelBaseDrop =
     isXGuard && !isFloating
       ? isColossalKneel
-        ? 14.5 + pushRamp * 3.2
+        ? 14.5 + pushRamp * 3.4
         : sample.archetypeAdapter === 'clockwork_shield_plate'
-          ? 1.8 + pushRamp * 2.2
-          : 2.6 + pushRamp * 3.6
+          ? 2.2 + pushRamp * 2.6
+          : 3.0 + pushRamp * 4.2
       : 0;
-
-  const isHighShellBodyBreak =
-    cue.kind === 'desperate_guard_break' && cue.targetSocket === 'overhead' && sample.guardBroken;
+  const isHighShellBodyBreak = cue.kind === 'desperate_guard_break' && cue.targetSocket === 'overhead' && sample.guardBroken;
   const breakDrop = isHighShellBodyBreak && !isFloating ? 3.0 : 0;
+  const effKneeSink = isXGuard ? (isColossalKneel || isStalemate ? 0 : sample.kneeSinkPx * pushRamp) : sample.kneeSinkPx;
+  const effTorsoLean =
+    isHighShellBodyBreak ? 0.34
+      : isColossalKneel ? (sample.guardBroken ? -0.18 : 0.22 + pushRamp * 0.08)
+        : isStalemate ? 0.14 : sample.torsoPitchRad;
 
   const isShieldEyes = cue.kind === 'shield_eyes_brace';
   return {
     ...basePose,
     rootOffsetX: localX,
-    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + (isColossalKneel ? 0 : sample.kneeSinkPx),
-    hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - sample.offsetY : 0,
-    torsoLeanRad: isHighShellBodyBreak ? 0.34 : isColossalKneel ? (sample.guardBroken ? -0.18 : 0.22 + pushRamp * 0.08) : sample.torsoPitchRad,
+    pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + effKneeSink,
+    hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - (isStalemate ? 2.2 : sample.offsetY) : 0,
+    torsoLeanRad: effTorsoLean,
     headNodRad: isHighShellBodyBreak ? 0.24 : isShieldEyes ? -0.16 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
@@ -260,48 +275,28 @@ function buildCuePose(
 }
 
 function spawnRawCueSparks(
-  pools: RenderPools,
-  rng: SeededRng,
-  x: number,
-  y: number,
-  facing: 1 | -1,
+  pools: RenderPools, rng: SeededRng, x: number, y: number, facing: 1 | -1, heresyTier: HeresyVisualTier = 'none',
 ): void {
+  const hOn = isHeresyActive(heresyTier);
+  const rimHex = hOn ? resolveHeresyRimHex(heresyTier) : '#f5b855';
   for (let i = 0; i < 5; i += 1) {
     const ang = (rng.next() - 0.5) * 1.4;
     const spd = 28 + rng.next() * 44;
     pools.spawnCombatFx({
-      priority: POOL_PRIORITY.HIGH,
-      maxLifeMs: 130 + rng.nextInt(0, 80),
-      layer: 'front',
-      shape: i % 2 === 0 ? 'spark_line' : 'pixel',
-      x,
-      y,
-      vx: Math.cos(ang) * spd * facing,
-      vy: Math.sin(ang) * spd - 24,
-      gravityPxPerSec2: 220,
-      dragPerSec: 1.8,
-      sizePx: 1,
-      colorHex: i === 0 ? '#fff3b0' : i % 2 === 0 ? '#f5b855' : '#dce6f5',
-      lightColorHex: '#f5b855',
-      lightRadiusPx: 5,
-      lightIntensity: 0.28,
-      glowBands: 2,
+      priority: POOL_PRIORITY.HIGH, maxLifeMs: 130 + rng.nextInt(0, 80), layer: 'front',
+      shape: i % 2 === 0 ? 'spark_line' : 'pixel', x, y,
+      vx: Math.cos(ang) * spd * facing, vy: Math.sin(ang) * spd - 24,
+      gravityPxPerSec2: 220, dragPerSec: 1.8, sizePx: 1,
+      colorHex: hOn ? (i === 0 ? '#ffd6dc' : i % 2 === 0 ? rimHex : '#b91c1c') : (i === 0 ? '#fff3b0' : i % 2 === 0 ? '#f5b855' : '#dce6f5'),
+      lightColorHex: rimHex, lightRadiusPx: 5, lightIntensity: 0.28, glowBands: 2,
     });
   }
 }
 
 export function stepActiveDefenderCues(
-  tracker: DefenderCueTracker,
-  cues: readonly DefenderCue[] | undefined,
-  actionElapsedMs: number,
-  simDtMs: number,
-  defenderRig: SkeletonRig,
-  defenderHomeX: number,
-  defenderWeapon: WeaponId | null,
-  idleIdx: number,
-  pools: RenderPools,
-  rng: SeededRng,
-  attackerFacing: 1 | -1 = 1,
+  tracker: DefenderCueTracker, cues: readonly DefenderCue[] | undefined, actionElapsedMs: number, simDtMs: number,
+  defenderRig: SkeletonRig, defenderHomeX: number, defenderWeapon: WeaponId | null, idleIdx: number,
+  pools: RenderPools, rng: SeededRng, attackerFacing: 1 | -1 = 1, heresyTier: HeresyVisualTier = 'none',
 ): boolean {
   if (!cues || cues.length === 0) {
     tracker.active = false;
@@ -369,7 +364,13 @@ export function stepActiveDefenderCues(
   const isXGuard = matchCue.kind === 'x_guard_clash';
   const isOverhead = isXGuard || matchCue.targetSocket === 'overhead';
   const pushRamp = isXGuard ? computeXGuardPushRamp(sample.normalizedT) : 0;
-  const isBeatB = isXGuard && sample.normalizedT >= X_GUARD_BEAT_A_FRAC;
+  const isBeatAStalemate = isXGuard && !sample.guardBroken && sample.normalizedT < X_GUARD_BEAT_A_FRAC;
+  const isBeatBSurge = isXGuard && !sample.guardBroken && sample.normalizedT >= X_GUARD_BEAT_A_FRAC;
+  const surgeU = isBeatBSurge ? Math.min(1, (sample.normalizedT - X_GUARD_BEAT_A_FRAC) / (X_GUARD_SURGE_END_FRAC - X_GUARD_BEAT_A_FRAC)) : 0;
+  const heroSurgeIntensity = isBeatBSurge ? Math.sin(surgeU * Math.PI * 0.9) : 0;
+  const defenderCrackIntensity = !isXGuard || spec.isFloating ? 0 : sample.guardBroken ? 1 : isBeatBSurge ? Math.min(1, surgeU * 1.15) : 0;
+  const effSparks = isXGuard ? (sample.normalizedT < 0.06 || (isBeatBSurge && surgeU >= 0.32) || sample.guardBroken) : sample.emitsRawSparks;
+  const effTremor = isXGuard ? (sample.guardBroken || isBeatAStalemate ? 0 : sample.tremorPx * (0.65 + pushRamp * 1.15)) : sample.tremorPx;
   let contactX = (isOverhead ? sockets.head.x : sockets.hand_main.x) + facing * 3;
   let contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 7;
   if (isXGuard) {
@@ -387,62 +388,56 @@ export function stepActiveDefenderCues(
   }
 
   if (isNewCue && isXGuard) {
+    const hOn = isHeresyActive(heresyTier);
+    const catchCol = hOn ? resolveHeresyRimHex(heresyTier) : '#fff3b0';
+    const catchGlow = hOn ? resolveHeresyRimHex(heresyTier) : '#f5b855';
     pools.spawnCombatFx({
-      priority: POOL_PRIORITY.CORE_BURST,
-      maxLifeMs: 145,
-      layer: 'front',
-      shape: 'ring',
-      x: contactX,
-      y: contactY,
-      vx: 0,
-      vy: 0,
-      sizePx: 6,
-      colorHex: '#fff3b0',
-      lightColorHex: '#f5b855',
-      lightRadiusPx: 11,
-      lightIntensity: 0.48,
-      glowBands: 2,
+      priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 145, layer: 'front', shape: 'ring',
+      x: contactX, y: contactY, vx: 0, vy: 0, sizePx: 6,
+      colorHex: catchCol, lightColorHex: catchGlow, lightRadiusPx: 11, lightIntensity: 0.48, glowBands: 2,
     });
-    spawnRawCueSparks(pools, rng, contactX, contactY, facing);
+    spawnRawCueSparks(pools, rng, contactX, contactY, facing, heresyTier);
   }
 
-  if (sample.emitsRawSparks) {
+  if (effSparks && !(isXGuard && sample.normalizedT < 0.06)) {
     tracker.sparkAccumMs += simDtMs;
-    const interval = isXGuard ? (isBeatB ? Math.max(18, 42 - pushRamp * 24) : 68) : 28;
+    const interval = isXGuard ? Math.max(18, 44 - pushRamp * 26) : 28;
     while (tracker.sparkAccumMs >= interval) {
       tracker.sparkAccumMs -= interval;
-      spawnRawCueSparks(pools, rng, contactX, contactY, facing);
+      spawnRawCueSparks(pools, rng, contactX, contactY, facing, heresyTier);
     }
   }
   if (sample.emitsBootDust) {
+    const footX = defenderRig.getRootX() || defenderHomeX;
     if (isXGuard) {
-      if (isBeatB) {
+      if (isBeatBSurge) {
         tracker.dustAccumMs += simDtMs;
-        while (tracker.dustAccumMs >= 75) {
-          tracker.dustAccumMs -= 75;
-          spawnGroundDustFx(pools, rng, defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+        while (tracker.dustAccumMs >= 58) {
+          tracker.dustAccumMs -= 58;
+          spawnGroundDustFx(pools, rng, footX, FLOOR_Y, 4, '#5e566e');
         }
+      }
+    } else if (matchCue.kind === 'resist_dig_in') {
+      tracker.dustAccumMs += simDtMs;
+      while (tracker.dustAccumMs >= 42) {
+        tracker.dustAccumMs -= 42;
+        spawnGroundDustFx(pools, rng, footX, FLOOR_Y, 5, '#9b93a8');
+        spawnBootPlowFrictionSparks(pools, rng, footX, FLOOR_Y, heresyTier, 3);
       }
     } else if (!tracker.dustFired) {
       tracker.dustFired = true;
-      spawnGroundDustFx(pools, rng, defenderRig.getRootX() || defenderHomeX, FLOOR_Y, 4, '#9b93a8');
+      spawnGroundDustFx(pools, rng, footX, FLOOR_Y, 4, '#9b93a8');
     }
   }
 
   tracker.active = true;
   tracker.visual = {
-    active: true,
-    kind: matchCue.kind,
-    archetypeAdapter: sample.archetypeAdapter,
-    guardBroken: sample.guardBroken,
-    normalizedT: sample.normalizedT,
-    emitsRawSparks: sample.emitsRawSparks,
-    emitsCrackingWardPane: sample.emitsCrackingWardPane,
-    emitsSilverDome: false,
-    emitsSilverGhosts: false,
-    contactX,
-    contactY,
-    tremorPx: isXGuard && !sample.guardBroken ? sample.tremorPx * (1 + pushRamp * 0.85) : sample.tremorPx,
+    active: true, kind: matchCue.kind, archetypeAdapter: sample.archetypeAdapter, guardBroken: sample.guardBroken,
+    normalizedT: sample.normalizedT, emitsRawSparks: effSparks, emitsCrackingWardPane: sample.emitsCrackingWardPane,
+    emitsSilverDome: false, emitsSilverGhosts: false, contactX, contactY, tremorPx: effTremor,
+    clashBeat: isXGuard ? (sample.guardBroken ? 'break' : isBeatBSurge ? 'surge' : 'stalemate') : undefined,
+    heroSurgeIntensity: isXGuard ? heroSurgeIntensity : undefined,
+    defenderCrackIntensity: isXGuard ? defenderCrackIntensity : undefined,
   };
   return true;
 }
@@ -542,17 +537,8 @@ export function stepDefenderLifecycle(input: DefenderLifecycleInput): void {
       return c.kind !== 'air_flail_catch' && !finalHitFired;
     });
     cueActive = stepActiveDefenderCues(
-      input.cueTracker,
-      cues,
-      act.elapsedMs,
-      input.simDtMs,
-      input.defenderRig,
-      input.defenderHomeX,
-      input.defenderWeapon,
-      input.idleIdx,
-      input.pools,
-      input.rng,
-      input.attackerFacing ?? 1,
+      input.cueTracker, cues, act.elapsedMs, input.simDtMs, input.defenderRig, input.defenderHomeX,
+      input.defenderWeapon, input.idleIdx, input.pools, input.rng, input.attackerFacing ?? 1, act.request.heresyTier ?? 'none',
     );
     if (cueActive && !input.launch.active) clearFlinchTracker(input.flinch);
   } else {

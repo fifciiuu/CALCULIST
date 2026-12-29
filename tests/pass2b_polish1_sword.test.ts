@@ -276,14 +276,17 @@ describe('Pass 2B-POLISH-1b — Dense 4ms Zero-Violation Sweep, Standing Pommel-
 
     const normalFt = sampleAnimClip(SWORD_NORMAL_CLIP, 700);
     expect(normalFt.expressiveSwing).toBe(true);
-    expect(normalFt.weaponAngleRad).toBeGreaterThanOrEqual(0.95);
+    expect(normalFt.weaponAngleRad).toBeGreaterThanOrEqual(0.48);
+    expect(normalFt.weaponAngleRad).toBeLessThanOrEqual(0.66);
     expect(sampleAnimClip(SWORD_IDLE_CLIP, 200).expressiveSwing).toBe(false);
 
     const whiffFt = sampleAnimClip(SWORD_WHIFF_CLIP, 560);
-    expect(whiffFt.weaponAngleRad).toBeGreaterThanOrEqual(0.95);
+    expect(whiffFt.weaponAngleRad).toBeGreaterThanOrEqual(0.48);
+    expect(whiffFt.weaponAngleRad).toBeLessThanOrEqual(0.68);
 
     const critH1Ft = sampleAnimClip(SWORD_CRIT_CLIP, 650);
-    expect(critH1Ft.weaponAngleRad).toBeGreaterThanOrEqual(0.95);
+    expect(critH1Ft.weaponAngleRad).toBeGreaterThanOrEqual(0.48);
+    expect(critH1Ft.weaponAngleRad).toBeLessThanOrEqual(0.66);
     const critH2Windup = sampleAnimClip(SWORD_CRIT_CLIP, 920);
     expect(critH2Windup.weaponAngleRad).toBeGreaterThanOrEqual(1.95);
     const critH2Ft = sampleAnimClip(SWORD_CRIT_CLIP, 1410);

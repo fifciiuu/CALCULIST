@@ -168,7 +168,8 @@ function drawCombatFxParticle(
     const steps = Math.max(24, radius * 5);
     for (let i = 0; i < steps; i += 1) {
       const a = (i / steps) * Math.PI * 2;
-      compositor.blendPixel(sx + Math.cos(a) * radius, sy + Math.sin(a) * radius, abgr, tailAlpha);
+      const py = sy + Math.sin(a) * radius;
+      if (py <= INTERNAL_FLOOR_Y + oyPx) compositor.blendPixel(sx + Math.cos(a) * radius, py, abgr, tailAlpha);
     }
   } else if (fx.shape === 'shard') {
     const sz = fx.sizePx <= 1 ? 1 : toSize(fx.sizePx);
@@ -237,7 +238,7 @@ function drawFighterBody(
               offsetX: ox, offsetY: oy, hitFlashHex: flashHex,
               glowMixHex: fighter.phaseTintHex ?? fighter.weaponGlowHex,
               glowMixAmount: fighter.phaseTintHex ? (fighter.phaseTintMix ?? 0) * 0.24 : fighter.weaponGlowMix,
-              allowFloorBurial: fighter.collapseProgress >= 0.45, burialFloorY: FLOOR_Y,
+              allowFloorBurial: fighter.role === 'defender' || fighter.collapseProgress >= 0.45, burialFloorY: FLOOR_Y,
             });
           }
         : undefined,

@@ -29,13 +29,14 @@ export {
 };
 
 export const HERESY_STEEL_INFUSION = {
-  shadowHex: '#e11d48',
-  midHex: '#fb7185',
-  edgeHex: '#ffe4e6',
-  lightGleamHex: '#fb7185',
+  shadowHex: '#9f1239',
+  midHex: '#dc2626',
+  edgeHex: '#fb7185',
+  lightGleamHex: '#ef4444',
+  lightEdgeGleamHex: '#fb7185',
   fadeInMs: 200,
   fadeOutMs: 310,
-  peakAlphaHeresy: 0.88,
+  peakAlphaHeresy: 0.9,
   peakAlphaArch: 1.0,
   lightGleamAlpha: 0.22,
 } as const;

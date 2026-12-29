@@ -288,7 +288,7 @@ export function renderMeleeSlashArc(
   const steps = Math.max(112, Math.ceil(scaledRadiusX * arcSpan * 2.8));
   const leadCut = p * 0.38;
   const inkCol = hexToAbgr(INK_CONTOUR_HEX);
-  const maxFloorY = isGreatswordOverhead ? INTERNAL_FLOOR_Y + toPx(offsetY) : Number.POSITIVE_INFINITY;
+  const maxFloorY = INTERNAL_FLOOR_Y + toPx(offsetY);
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;

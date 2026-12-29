@@ -272,8 +272,8 @@ describe('Pass 2B-M2 — Law 2 Continuity, Coiled Back-Hop Parity & Backlash 0-X
 });
 
 describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle Graze & Flourish FX', () => {
-  it('fires ~470ms two-beat x_guard_clash with raw sparks, tremor, 0 silver dome, and 5-skeleton fallbacks followed by Hit 3 brief floor crush & recovery', () => {
-    expect(AXE_CRIT_CLASH_DURATION_MS).toBe(470);
+  it('fires ~620ms 3-beat stalemate-surge x_guard_clash with raw sparks, surge tremor, 0 silver dome, and 5-skeleton fallbacks followed by Hit 3 brief floor crush & recovery', () => {
+    expect(AXE_CRIT_CLASH_DURATION_MS).toBe(620);
 
     for (const targetArch of SKELETON_ARCHETYPE_IDS) {
       const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
@@ -313,8 +313,8 @@ describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle
         }
       });
 
-      expect(clashLastMs - clashFirstMs).toBeGreaterThanOrEqual(420);
-      expect(clashLastMs - clashFirstMs).toBeLessThanOrEqual(480);
+      expect(clashLastMs - clashFirstMs).toBeGreaterThanOrEqual(560);
+      expect(clashLastMs - clashFirstMs).toBeLessThanOrEqual(640);
       expect(sawRawSparks).toBe(true);
       expect(sawTremor).toBe(true);
       expect(sawGuardBroken).toBe(true);

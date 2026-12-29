@@ -1,47 +1,40 @@
 import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { type ActionScript, getActionTotalDurationMs } from '../../core/timing/action_schema.ts';
-import { ARENA_FLOOR_Y, LOGICAL_ARENA_WIDTH } from '../../data/biomes.ts';
 import { getWeaponById } from '../../data/weapons.ts';
-import {
-  computeEffectiveSkidMu,
-  computeTotalMassKg,
-} from '../physics/kinematics_solver.ts';
-import {
-  BIOME_SURFACE_PROFILES,
-  FORCE_TIER_BETA,
-  HEROIC_GRAVITY_PX_S2,
-  PUSH_MASS_EXPONENT,
-  REFERENCE_MASS_KG,
-  RUNWAY_EDGE_MARGIN_PX,
-} from '../physics/physics_types.ts';
-import { type ClipShoveCue, type ClipWarpCue, type WeaponAnimClip, compileResolvedActionTimeline } from '../render/anim_clip.ts';
-import {
-  PORTRAIT_LANE_LEFT_X,
-  PORTRAIT_LANE_RIGHT_X,
-} from '../render/clips/clip_contracts.ts';
+import { type WeaponAnimClip, compileResolvedActionTimeline } from '../render/anim_clip.ts';
 import {
   type WeaponClipRegistry,
   type WeaponClipRegistrySlot,
   verdictToClipSlot,
 } from '../render/clips/clip_registry.ts';
 import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
-import {
-  ECLIPSE_WARP_CROSSUP_MS,
-  type EclipseWarpPreviewState,
-  type EclipseWarpSample,
-  type EclipseWarpVisualState,
-  clearEclipseWarpPreview,
-  createEclipseWarpPreview,
-  createEclipseWarpSample,
-  sampleEclipseWarpStrips,
-  startEclipseWarpPreview,
-  stepEclipseWarpPreview,
-} from '../render/heresy_warp.ts';
+import type { EclipseWarpVisualState, startEclipseWarpPreview } from '../render/heresy_warp.ts';
 import type { RenderPools } from '../render/pools.ts';
 import { isRangedWeaponId } from '../render/ranged_renderer.ts';
-import { ARCHETYPE_SPECS, type FacingDirection, type SkeletonRig } from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type SkeletonRig } from '../render/skeletons.ts';
 import { computeMeleeAimAngle } from '../render/weapon_renderer.ts';
+import {
+  AXE_HERESY_CLASH_DURATION_MS,
+  AXE_HERESY_CLASH_START_MS,
+  AXE_HERESY_COLOSSAL_STEP_IN_PX,
+  AXE_HERESY_HIT2_BLAST_DESKTOP_PX,
+  AXE_HERESY_HIT2_BLAST_PORTRAIT_PX,
+  AXE_HERESY_HIT4_ABS_MS,
+  AXE_HERESY_HOOK_CATCH_MS,
+  AXE_HERESY_STEP_START_MS,
+  AXE_HERESY_TUG_START_MS,
+  AXE_HERESY_YANK_DURATION_MS,
+  AXE_HERESY_YANK_HIT_MS,
+  AXE_HERESY_YANK_PULL_PX,
+  AXE_HERESY_YANK_SETTLE_MS,
+  AxeHeresyRuntime,
+  type AxeHeresyYankPlan,
+  computeAxeHeresyHit2BlastDistancePx,
+  computeAxeHeresyYankPlan,
+  spawnAxeHeresyFloorCrushShockwave,
+  spawnBootPlowFrictionSparks,
+} from './axe_heresy_runtime.ts';
 import type { GlintEffectState, LanePreset, MeleeActionRequest, MeleeVerdict } from './battle_types.ts';
 import {
   type LiveActionState,
@@ -52,7 +45,7 @@ import {
   spawnAirPullParticle,
   stepCoiledBackHopReturn,
 } from './choreographer_fx.ts';
-import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_recovery.ts';
+import type { DefenderSkidTracker } from './defender_recovery.ts';
 import {
   type ActiveSlashEntry,
   resolveActionDashX,
@@ -61,63 +54,62 @@ import {
 } from './equip_and_arcs.ts';
 import { computeRangedAimAngle, resolveRangedDefaultDamageType } from './ranged_runner.ts';
 import type { SecondaryMotionRuntime } from './secondary_motion_runtime.ts';
+import {
+  type CrossupLandingInput,
+  type CrossupLandingResult,
+  DESKTOP_CROSSUP_CLEARANCE_PX,
+  DESKTOP_CROSSUP_MAX_X,
+  type LiveWarpStepInput,
+  type LiveWarpStepResult,
+  PORTRAIT_CROSSUP_CLEARANCE_PX,
+  PORTRAIT_CROSSUP_MAX_X,
+  SwordWarpRuntime,
+  computeCrossupLandingX,
+  computeSafeForwardShoveMaxPx,
+  computeShoveImpulseForTargetDistance,
+  getCrossupBounds,
+  triggerClipShoveIfPresent,
+} from './sword_heresy_runtime.ts';
 
-export const DESKTOP_CROSSUP_MAX_X = 452;
-export const PORTRAIT_CROSSUP_MAX_X = 384;
-export const DESKTOP_CROSSUP_CLEARANCE_PX = 14;
-export const PORTRAIT_CROSSUP_CLEARANCE_PX = 12;
-
-const HUMANOID_SWORD_REF_MASS_KG = computeTotalMassKg('Humanoid', 'medium', 'sword');
-const STONE_MU_EFF = computeEffectiveSkidMu(BIOME_SURFACE_PROFILES.ashlar_stone.muKinetic);
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+export {
+  AXE_HERESY_CLASH_DURATION_MS,
+  AXE_HERESY_CLASH_START_MS,
+  AXE_HERESY_COLOSSAL_STEP_IN_PX,
+  AXE_HERESY_HIT2_BLAST_DESKTOP_PX,
+  AXE_HERESY_HIT2_BLAST_PORTRAIT_PX,
+  AXE_HERESY_HIT4_ABS_MS,
+  AXE_HERESY_HOOK_CATCH_MS,
+  AXE_HERESY_STEP_START_MS,
+  AXE_HERESY_TUG_START_MS,
+  AXE_HERESY_YANK_DURATION_MS,
+  AXE_HERESY_YANK_HIT_MS,
+  AXE_HERESY_YANK_PULL_PX,
+  AXE_HERESY_YANK_SETTLE_MS,
+  type AxeHeresyYankPlan,
+  type CrossupLandingInput,
+  type CrossupLandingResult,
+  DESKTOP_CROSSUP_CLEARANCE_PX,
+  DESKTOP_CROSSUP_MAX_X,
+  type LiveWarpStepInput,
+  type LiveWarpStepResult,
+  PORTRAIT_CROSSUP_CLEARANCE_PX,
+  PORTRAIT_CROSSUP_MAX_X,
+  computeAxeHeresyHit2BlastDistancePx,
+  computeAxeHeresyYankPlan,
+  computeCrossupLandingX,
+  computeSafeForwardShoveMaxPx,
+  computeShoveImpulseForTargetDistance,
+  getCrossupBounds,
+  spawnAxeHeresyFloorCrushShockwave,
+  spawnBootPlowFrictionSparks,
+  triggerClipShoveIfPresent,
+};
 
 export interface ResolvedActionDispatch {
   readonly script: ActionScript;
   readonly clipSlot: WeaponClipRegistrySlot | null;
   readonly clip: WeaponAnimClip | null;
   readonly isBespokeHeresyCrit: boolean;
-}
-
-export interface CrossupLandingInput {
-  readonly defenderX: number;
-  readonly defenderBodyHalfW: number;
-  readonly attackerBodyHalfW?: number | undefined;
-  readonly lanePreset: LanePreset;
-  readonly facing?: FacingDirection | undefined;
-}
-
-export interface CrossupLandingResult {
-  readonly x: number;
-  readonly clamped: boolean;
-  readonly clearancePx: number;
-  readonly maxX: number;
-}
-
-export interface LiveWarpStepInput {
-  readonly clip: WeaponAnimClip | null;
-  readonly elapsedMs: number;
-  readonly attackerHomeX: number;
-  readonly dashX: number;
-  readonly defenderX: number;
-  readonly defenderSettledX: number;
-  readonly defenderBodyHalfW: number;
-  readonly attackerBodyHalfW: number;
-  readonly bodyWidthPx: number;
-  readonly bodyHeightPx: number;
-  readonly lanePreset: LanePreset;
-  readonly heresyTier: HeresyVisualTier;
-}
-
-export interface LiveWarpStepResult {
-  inWarp: boolean;
-  overrideX: number | null;
-  facing: FacingDirection;
-  attackerAlpha: number;
-  snappedToDest: boolean;
-  inReturnWarp: boolean;
-  returnedHome: boolean;
-  visual: EclipseWarpVisualState | null;
 }
 
 export interface ActionGlintStepInput {
@@ -134,10 +126,6 @@ export interface ActionGlintStepInput {
   readonly pools: RenderPools;
   readonly rng: SeededRng;
   readonly onLegacyGlintPose: (lastHitIndex: number) => void;
-}
-
-function clamp(v: number, min: number, max: number): number {
-  return v < min ? min : v > max ? max : v;
 }
 
 export function resolveActionScriptAndClip(
@@ -213,6 +201,7 @@ export function stepRecoveryOrWarpReturn(input: {
   readonly hasClip: boolean;
   readonly hasReturnWarp: boolean;
   readonly warpReturnedHome: boolean;
+  readonly recoveryStartX?: number | null | undefined;
   readonly attackerRig: SkeletonRig;
   readonly attackerHomeX: number;
   readonly idleIdx: number;
@@ -228,8 +217,9 @@ export function stepRecoveryOrWarpReturn(input: {
     return { setCameraIdle: input.warpReturnedHome, resetLegacySwing: false };
   }
   const recU = act.script.recoveryMs > 0 ? Math.min(1, (act.elapsedMs - input.activeEnd) / act.script.recoveryMs) : 1;
+  const startX = input.recoveryStartX ?? act.dashX;
   const res = stepCoiledBackHopReturn({
-    attackerRig: input.attackerRig, attackerHomeX: input.attackerHomeX, dashX: act.dashX, dashMs: act.script.dashMs,
+    attackerRig: input.attackerRig, attackerHomeX: input.attackerHomeX, dashX: startX, dashMs: act.script.dashMs,
     request: act.request, recU, idleIdx: input.idleIdx, aimElevationRad: input.aimElevationRad,
     pushOffDustFired: act.pushOffDustFired, landingDustFired: act.landingDustFired,
     setPhasePose: (p, hi, ii, b) => { if (!input.hasClip) input.onDispatchLegacyPhase(p, hi, ii, b); },
@@ -240,122 +230,6 @@ export function stepRecoveryOrWarpReturn(input: {
   act.landingDustFired = res.landingDustFired;
   if (res.heroReturnedHome) act.heroReturnedHome = true;
   return { setCameraIdle: false, resetLegacySwing: !input.hasClip };
-}
-
-export function getCrossupBounds(
-  lanePreset: LanePreset,
-  attackerBodyHalfW = 9,
-): { readonly minX: number; readonly maxX: number; readonly clearancePx: number } {
-  const halfW = Math.max(6, attackerBodyHalfW);
-  if (lanePreset === 'portrait') {
-    return {
-      minX: PORTRAIT_LANE_LEFT_X + RUNWAY_EDGE_MARGIN_PX + halfW,
-      maxX: Math.min(PORTRAIT_CROSSUP_MAX_X, PORTRAIT_LANE_RIGHT_X - RUNWAY_EDGE_MARGIN_PX),
-      clearancePx: PORTRAIT_CROSSUP_CLEARANCE_PX,
-    };
-  }
-  return {
-    minX: RUNWAY_EDGE_MARGIN_PX + halfW,
-    maxX: Math.min(DESKTOP_CROSSUP_MAX_X, LOGICAL_ARENA_WIDTH - RUNWAY_EDGE_MARGIN_PX - halfW),
-    clearancePx: DESKTOP_CROSSUP_CLEARANCE_PX,
-  };
-}
-
-// Computes safe cross-up landing X behind the pushed-back defender strictly clamped for Desktop 480x270 & Portrait 320x210
-export function computeCrossupLandingX(input: CrossupLandingInput): CrossupLandingResult {
-  const atkHalfW = Math.max(6, input.attackerBodyHalfW ?? 9);
-  const defHalfW = Math.max(6, input.defenderBodyHalfW);
-  const facing: FacingDirection = input.facing ?? 1;
-  const { minX, maxX, clearancePx } = getCrossupBounds(input.lanePreset, atkHalfW);
-  const rawX = input.defenderX + facing * (defHalfW + atkHalfW + clearancePx);
-  const x = clamp(rawX, minX, maxX);
-  return {
-    x,
-    clamped: Math.abs(x - rawX) > 1e-5,
-    clearancePx,
-    maxX,
-  };
-}
-
-export function computeSafeForwardShoveMaxPx(input: {
-  readonly defenderHomeX: number;
-  readonly defenderBodyHalfW: number;
-  readonly attackerBodyHalfW?: number | undefined;
-  readonly lanePreset: LanePreset;
-}): number {
-  const atkHalfW = Math.max(6, input.attackerBodyHalfW ?? 9);
-  const defHalfW = Math.max(6, input.defenderBodyHalfW);
-  const { maxX, clearancePx } = getCrossupBounds(input.lanePreset, atkHalfW);
-  const maxDefX = maxX - (defHalfW + atkHalfW + clearancePx);
-  return Math.max(0, maxDefX - input.defenderHomeX);
-}
-
-export function computeShoveImpulseForTargetDistance(
-  targetDistPx: number,
-  massKg: number = HUMANOID_SWORD_REF_MASS_KG,
-): number {
-  const safeDist = Math.max(0, Number.isFinite(targetDistPx) ? targetDistPx : 0);
-  if (safeDist <= 0.05) return 0;
-  const vx = Math.sqrt(2 * STONE_MU_EFF * HEROIC_GRAVITY_PX_S2 * safeDist);
-  return (vx * Math.pow(Math.max(1, massKg) / REFERENCE_MASS_KG, PUSH_MASS_EXPONENT)) / FORCE_TIER_BETA.crit;
-}
-
-export function triggerClipShoveIfPresent(
-  clip: WeaponAnimClip | null,
-  hitIndex: number,
-  triggerLethalNow: boolean,
-  skidTracker: DefenderSkidTracker,
-  defenderRig: SkeletonRig,
-  defenderHomeX: number,
-  lanePreset: LanePreset,
-  defenderWeapon: WeaponId | null,
-): boolean {
-  const cues = clip?.shoveCues;
-  if (!cues || cues.length === 0) return false;
-  let match: ClipShoveCue | null = null;
-  for (let i = 0; i < cues.length; i += 1) {
-    const c = cues[i];
-    if (c && c.hitIndex === hitIndex) { match = c; break; }
-  }
-  if (!match) return false;
-  if (triggerLethalNow) return true;
-
-  const arch = defenderRig.getArchetypeId();
-  const defHalfW = ARCHETYPE_SPECS[arch].hurtboxHalfWidthPx;
-  const currentX = defenderRig.getRootX();
-
-  if (match.direction === -1 && match.returnToHome) {
-    const distToHome = Math.max(0, currentX - defenderHomeX);
-    if (distToHome <= 0.5) {
-      skidTracker.holdAtEnd = false;
-      return true;
-    }
-    const defMassKg = computeTotalMassKg(arch, 'medium', defenderWeapon ?? undefined);
-    const impulse = computeShoveImpulseForTargetDistance(distToHome, defMassKg) * 1.08;
-    const boundX = defenderHomeX - defHalfW - RUNWAY_EDGE_MARGIN_PX;
-    triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon, impulse, {
-      startX: currentX,
-      boundX,
-      direction: -1,
-      holdAtEnd: false,
-    });
-    return true;
-  }
-
-  const rawTarget = lanePreset === 'portrait' ? match.portraitTargetPx : match.desktopTargetPx;
-  const safeMax = match.reserveCrossupRoom
-    ? computeSafeForwardShoveMaxPx({ defenderHomeX, defenderBodyHalfW: defHalfW, attackerBodyHalfW: 9, lanePreset })
-    : Math.max(rawTarget, 48);
-  const maxAllowed = Math.max(0, Math.min(safeMax, rawTarget * 1.12));
-  const impulse = computeShoveImpulseForTargetDistance(rawTarget, HUMANOID_SWORD_REF_MASS_KG);
-  const boundX = currentX + maxAllowed + defHalfW + RUNWAY_EDGE_MARGIN_PX;
-  triggerDefenderCoulombSkid(skidTracker, defenderRig, defenderHomeX, lanePreset, defenderWeapon, impulse, {
-    startX: currentX,
-    boundX,
-    direction: match.direction,
-    holdAtEnd: match.holdAfterSkid === true,
-  });
-  return true;
 }
 
 export function stepActionGlintAndAirPull(input: ActionGlintStepInput): GlintEffectState | null {
@@ -401,82 +275,82 @@ export function stepActionGlintAndAirPull(input: ActionGlintStepInput): GlintEff
 }
 
 export class HeresyCritRuntime {
-  private readonly preview: EclipseWarpPreviewState = createEclipseWarpPreview();
-  private readonly sampleScratch: EclipseWarpSample = createEclipseWarpSample();
-  private readonly visualScratch: Mutable<EclipseWarpVisualState> = {
-    active: false, kind: 'crossup', phase: 'inactive', progress: 0, elapsedMs: 0, durationMs: ECLIPSE_WARP_CROSSUP_MS,
-    originX: 0, originY: ARENA_FLOOR_Y, destX: 0, destY: ARENA_FLOOR_Y, bodyWidthPx: 16, bodyHeightPx: 40,
-    facing: 1, tier: 'heresy', seed: 0xec11, fighterAlpha: 1, isShredded: false, threadVisible: false,
-  };
-  private readonly stepScratch: LiveWarpStepResult = {
-    inWarp: false, overrideX: null, facing: 1, attackerAlpha: 1,
-    snappedToDest: false, inReturnWarp: false, returnedHome: false, visual: null,
-  };
-
-  private crossupLockedX: number | null = null;
-  private snappedWarpMask = 0;
-  private previewWasAtDest = false;
-  private attackerAlpha = 1;
-  private liveWarpVisualActive = false;
+  private readonly swordWarp = new SwordWarpRuntime();
+  private readonly axeHeresy = new AxeHeresyRuntime();
 
   reset(): void {
-    clearEclipseWarpPreview(this.preview);
-    this.crossupLockedX = null;
-    this.snappedWarpMask = 0;
-    this.previewWasAtDest = false;
-    this.attackerAlpha = 1;
-    this.liveWarpVisualActive = false;
-    this.visualScratch.active = false;
+    this.swordWarp.reset();
+    this.axeHeresy.reset();
   }
 
-  getAttackerAlpha(): number { return this.attackerAlpha; }
-  setAttackerAlpha(alpha: number): void { this.attackerAlpha = alpha; }
-  isPreviewRunning(): boolean { return this.preview.active; }
-
-  getActiveWarpVisual(): EclipseWarpVisualState | null {
-    if (this.liveWarpVisualActive && this.visualScratch.active) return this.visualScratch;
-    return this.preview.visual;
-  }
+  getAttackerAlpha(): number { return this.swordWarp.getAttackerAlpha(); }
+  setAttackerAlpha(alpha: number): void { this.swordWarp.setAttackerAlpha(alpha); }
+  isPreviewRunning(): boolean { return this.swordWarp.isPreviewRunning(); }
+  getActiveWarpVisual(): EclipseWarpVisualState | null { return this.swordWarp.getActiveWarpVisual(); }
+  hasReturnWarp(clip: WeaponAnimClip | null): boolean { return this.swordWarp.hasReturnWarp(clip); }
 
   startPreview(input: Parameters<typeof startEclipseWarpPreview>[1], bodyW: number, bodyH: number): void {
-    this.liveWarpVisualActive = false;
-    this.visualScratch.active = false;
-    this.previewWasAtDest = false;
-    startEclipseWarpPreview(this.preview, input);
-    const first = stepEclipseWarpPreview(this.preview, 0, bodyW, bodyH);
-    if (first) this.attackerAlpha = first.fighterAlpha;
-  }
-
-  stepPreview(
-    simDtMs: number, bodyW: number, bodyH: number,
-  ): { readonly active: boolean; readonly rootX: number; readonly facing: FacingDirection; readonly fighterAlpha: number; readonly snappedToDest: boolean } | null {
-    if (!this.preview.active) return null;
-    const prevFacing = this.preview.visual?.facing ?? 1;
-    const res = stepEclipseWarpPreview(this.preview, simDtMs, bodyW, bodyH);
-    if (!res) return null;
-    this.attackerAlpha = res.fighterAlpha;
-    const atDestNow = res.active && ((this.preview.visual === null && res.facing === -1) || (this.preview.visual !== null && this.preview.visual.progress >= 0.5));
-    const snapped = (atDestNow && !this.previewWasAtDest) || (res.facing !== prevFacing && this.preview.visual !== null && this.preview.visual.progress >= 0.5 && !this.previewWasAtDest);
-    this.previewWasAtDest = atDestNow;
-    return { active: res.active, rootX: res.rootX, facing: res.facing, fighterAlpha: res.fighterAlpha, snappedToDest: snapped };
+    this.swordWarp.startPreview(input, bodyW, bodyH);
   }
 
   applyPreviewStep(
     simDtMs: number, attackerRig: SkeletonRig, secondaryMotion: SecondaryMotionRuntime,
   ): { readonly active: boolean; readonly rootX: number; readonly snappedToDest: boolean } | null {
-    if (!this.preview.active) return null;
-    const hb = attackerRig.getSockets().hurtbox;
-    const wRes = this.stepPreview(simDtMs, hb.width, hb.height);
-    if (!wRes) return null;
-    attackerRig.setRootX(wRes.rootX);
-    attackerRig.setFacing(wRes.facing);
-    if (wRes.snappedToDest) secondaryMotion.snapFighterToRig(0, attackerRig);
-    return { active: wRes.active, rootX: wRes.rootX, snappedToDest: wRes.snappedToDest };
+    return this.swordWarp.applyPreviewStep(simDtMs, attackerRig, secondaryMotion);
+  }
+
+  onHitGate(input: {
+    readonly clip: WeaponAnimClip | null;
+    readonly hitIndex: number;
+    readonly triggerLethalNow: boolean;
+    readonly attackerHomeX: number;
+    readonly dashX: number;
+    readonly defenderHomeX: number;
+    readonly lanePreset: LanePreset;
+    readonly defenderRig: SkeletonRig;
+    readonly defenderWeapon: WeaponId | null;
+    readonly defenderSkid: DefenderSkidTracker;
+    readonly pools: RenderPools;
+    readonly rng: SeededRng;
+    readonly heresyTier: HeresyVisualTier;
+  }): boolean {
+    if (input.clip?.id === 'axe_heresy_crit') {
+      return this.axeHeresy.onHitGate({
+        clipId: input.clip.id,
+        hitIndex: input.hitIndex,
+        triggerLethalNow: input.triggerLethalNow,
+        attackerHomeX: input.attackerHomeX,
+        dashX: input.dashX,
+        defenderHomeX: input.defenderHomeX,
+        lanePreset: input.lanePreset,
+        defenderRig: input.defenderRig,
+        defenderWeapon: input.defenderWeapon,
+        defenderSkid: input.defenderSkid,
+        pools: input.pools,
+        rng: input.rng,
+        heresyTier: input.heresyTier,
+      });
+    }
+    return triggerClipShoveIfPresent(
+      input.clip,
+      input.hitIndex,
+      input.triggerLethalNow,
+      input.defenderSkid,
+      input.defenderRig,
+      input.defenderHomeX,
+      input.lanePreset,
+      input.defenderWeapon,
+    );
   }
 
   applyLiveActionWarp(input: {
     readonly act: LiveActionState;
     readonly attackerHomeX: number;
+    readonly defenderHomeX: number;
+    readonly simDtMs: number;
+    readonly idleIdx: number;
+    readonly pools: RenderPools;
+    readonly rng: SeededRng;
     readonly attackerRig: SkeletonRig;
     readonly defenderRig: SkeletonRig;
     readonly defenderSkid: DefenderSkidTracker;
@@ -488,13 +362,14 @@ export class HeresyCritRuntime {
       ? input.defenderSkid.startX + input.defenderSkid.params.totalDistancePx
       : input.defenderRig.getRootX();
     const atkHb = input.attackerRig.getSockets().hurtbox;
-    const res = this.stepLiveActionWarp({
+    const hTier = input.act.request.heresyTier ?? input.defaultHeresyTier;
+    const res = this.swordWarp.stepLiveActionWarp({
       clip: input.act.resolvedClip, elapsedMs: input.act.elapsedMs, attackerHomeX: input.attackerHomeX, dashX: input.act.dashX,
       defenderX: input.defenderRig.getRootX(), defenderSettledX: defSettledX,
       defenderBodyHalfW: ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx,
       attackerBodyHalfW: ARCHETYPE_SPECS[input.attackerRig.getArchetypeId()].hurtboxHalfWidthPx,
       bodyWidthPx: atkHb.width, bodyHeightPx: atkHb.height, lanePreset: input.lanePreset,
-      heresyTier: input.act.request.heresyTier ?? input.defaultHeresyTier,
+      heresyTier: hTier,
     });
     if (res.overrideX !== null) {
       input.attackerRig.setRootX(res.overrideX);
@@ -502,137 +377,30 @@ export class HeresyCritRuntime {
       input.attackerRig.setAirborneLiftPx(0);
       input.attackerRig.setLegOverride(null);
       if (res.snappedToDest) input.secondaryMotion.snapFighterToRig(0, input.attackerRig);
+      return res;
+    }
+    const axeRes = this.axeHeresy.stepLiveAction({
+      clipId: input.act.resolvedClip?.id ?? null,
+      elapsedMs: input.act.elapsedMs,
+      simDtMs: input.simDtMs,
+      attackerHomeX: input.attackerHomeX,
+      dashX: input.act.dashX,
+      defenderHomeX: input.defenderHomeX,
+      lanePreset: input.lanePreset,
+      defenderRig: input.defenderRig,
+      defenderSkid: input.defenderSkid,
+      idleIdx: input.idleIdx,
+      pools: input.pools,
+      rng: input.rng,
+      heresyTier: hTier,
+    });
+    if (axeRes.overrideHeroX !== null) {
+      res.overrideX = axeRes.overrideHeroX;
+      res.recoveryStartX = axeRes.recoveryStartX;
+      if (input.act.elapsedMs < input.act.script.windupMs + input.act.script.dashMs + input.act.script.activeMs) {
+        input.attackerRig.setRootX(axeRes.overrideHeroX);
+      }
     }
     return res;
-  }
-
-  hasReturnWarp(clip: WeaponAnimClip | null): boolean {
-    const cues = clip?.warpCues;
-    if (!cues) return false;
-    for (let i = 0; i < cues.length; i += 1) {
-      if (cues[i]?.kind === 'return') return true;
-    }
-    return false;
-  }
-
-  private resolveTargetX(
-    target: ClipWarpCue['fromTarget'],
-    input: LiveWarpStepInput,
-  ): number {
-    if (target === 'home') return input.attackerHomeX;
-    if (target === 'dash') return input.dashX;
-    if (this.crossupLockedX === null) {
-      const refDefX = Math.max(input.defenderX, input.defenderSettledX);
-      this.crossupLockedX = computeCrossupLandingX({
-        defenderX: refDefX,
-        defenderBodyHalfW: input.defenderBodyHalfW,
-        attackerBodyHalfW: input.attackerBodyHalfW,
-        lanePreset: input.lanePreset,
-        facing: 1,
-      }).x;
-    }
-    return this.crossupLockedX;
-  }
-
-  stepLiveActionWarp(input: LiveWarpStepInput): LiveWarpStepResult {
-    const out = this.stepScratch;
-    out.inWarp = false;
-    out.overrideX = null;
-    out.facing = 1;
-    out.attackerAlpha = 1;
-    out.snappedToDest = false;
-    out.inReturnWarp = false;
-    out.returnedHome = false;
-    out.visual = null;
-    this.liveWarpVisualActive = false;
-    this.visualScratch.active = false;
-
-    const cues = input.clip?.warpCues;
-    if (!cues || cues.length === 0) {
-      this.attackerAlpha = 1;
-      return out;
-    }
-
-    const t = input.elapsedMs;
-    const tier: HeresyVisualTier = isHeresyActive(input.heresyTier) ? input.heresyTier : 'heresy';
-
-    let lastFinishedIdx = -1;
-    for (let i = 0; i < cues.length; i += 1) {
-      const cue = cues[i];
-      if (!cue) continue;
-      const cueEnd = cue.startMs + cue.durationMs;
-      const mask = 1 << i;
-
-      if (t >= cue.startMs && t < cueEnd) {
-        const fromX = this.resolveTargetX(cue.fromTarget, input);
-        const toX = this.resolveTargetX(cue.toTarget, input);
-        const localMs = t - cue.startMs;
-        const sample = sampleEclipseWarpStrips(
-          {
-            kind: cue.kind,
-            elapsedMs: localMs,
-            durationMs: cue.durationMs,
-            originX: fromX,
-            originY: ARENA_FLOOR_Y,
-            destX: toX,
-            destY: ARENA_FLOOR_Y,
-            bodyWidthPx: input.bodyWidthPx,
-            bodyHeightPx: input.bodyHeightPx,
-            facing: cue.fromFacing,
-            tier,
-            seed: cue.seed,
-          },
-          this.sampleScratch,
-        );
-
-        const vs = this.visualScratch;
-        vs.active = sample.active; vs.kind = cue.kind; vs.phase = sample.phase;
-        vs.progress = sample.progress; vs.elapsedMs = localMs; vs.durationMs = sample.durationMs;
-        vs.originX = fromX; vs.originY = ARENA_FLOOR_Y; vs.destX = toX; vs.destY = ARENA_FLOOR_Y;
-        vs.bodyWidthPx = input.bodyWidthPx; vs.bodyHeightPx = input.bodyHeightPx;
-        vs.facing = cue.fromFacing; vs.tier = tier; vs.seed = cue.seed;
-        vs.fighterAlpha = sample.fighterAlpha; vs.isShredded = sample.isShredded; vs.threadVisible = false;
-
-        this.liveWarpVisualActive = sample.active;
-        this.attackerAlpha = sample.fighterAlpha;
-        const atDest = sample.atDestination;
-        let snapped = false;
-        if (atDest && (this.snappedWarpMask & mask) === 0) {
-          this.snappedWarpMask |= mask;
-          snapped = true;
-        }
-        out.inWarp = true;
-        out.overrideX = atDest ? toX : fromX;
-        out.facing = atDest ? cue.toFacing : cue.fromFacing;
-        out.attackerAlpha = sample.fighterAlpha;
-        out.snappedToDest = snapped;
-        out.inReturnWarp = cue.kind === 'return';
-        out.returnedHome = cue.kind === 'return' && atDest;
-        out.visual = sample.active ? vs : null;
-        return out;
-      }
-
-      if (t >= cueEnd) {
-        lastFinishedIdx = i;
-      }
-    }
-
-    if (lastFinishedIdx >= 0) {
-      const doneCue = cues[lastFinishedIdx]!;
-      const destX = this.resolveTargetX(doneCue.toTarget, input);
-      const mask = 1 << lastFinishedIdx;
-      let snapped = false;
-      if ((this.snappedWarpMask & mask) === 0) {
-        this.snappedWarpMask |= mask;
-        snapped = true;
-      }
-      out.overrideX = destX;
-      out.facing = doneCue.toFacing;
-      out.attackerAlpha = 1;
-      out.snappedToDest = snapped;
-      out.returnedHome = doneCue.kind === 'return';
-    }
-    this.attackerAlpha = 1;
-    return out;
   }
 }

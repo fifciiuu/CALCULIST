@@ -442,14 +442,14 @@ describe('Pass 2B-H1 — 4. Undodgeable Parity, Layer 4 Flash, Lethal Collapse &
   });
 });
 
-describe('Pass 2B-H1 — 5. Other 9 Weapons Fallback Parity & Dual-Buffer Render Cleanliness', () => {
-  it('falls back cleanly to OBSIDIAN_CRIMSON Standard Crits for the other 9 weapons (2B-H2..H10) and renders Sword Heresy Crit with 0 errors', () => {
+describe('Pass 2B-H1 — 5. Other Weapons Fallback Parity & Dual-Buffer Render Cleanliness', () => {
+  it('falls back cleanly to OBSIDIAN_CRIMSON Standard Crits for unauthored weapons (2B-H3..H10) and renders Sword Heresy Crit with 0 errors', () => {
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      if (weaponId === 'sword') {
+      if (weaponId === 'sword' || weaponId === 'axe') {
         expect(res.isBespokeHeresyCrit).toBe(true);
         expect(res.clipSlot).toBe('heresy_crit');
-        expect(res.script.id).toBe('sword_heresy_crit');
+        expect(res.script.id).toBe(`${weaponId}_heresy_crit`);
       } else {
         expect(res.isBespokeHeresyCrit, `${weaponId} fallback`).toBe(false);
         expect(res.clipSlot, `${weaponId} fallback`).toBe('crit');

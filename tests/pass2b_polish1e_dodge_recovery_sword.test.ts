@@ -438,11 +438,11 @@ describe('Pass 2B-POLISH-1e — 4. Sword Final Polish (Arm Extension, Dialed Fol
     expect(idleFlex).toBeGreaterThan(1.2);
 
     const normalFt = sampleAnimClip(SWORD_NORMAL_CLIP, 740);
-    expect(normalFt.weaponAngleRad).toBeGreaterThanOrEqual(1.13);
-    expect(normalFt.weaponAngleRad).toBeLessThanOrEqual(1.22);
+    expect(normalFt.weaponAngleRad).toBeGreaterThanOrEqual(0.5);
+    expect(normalFt.weaponAngleRad).toBeLessThanOrEqual(0.62);
     const whiffFt = sampleAnimClip(SWORD_WHIFF_CLIP, 585);
-    expect(whiffFt.weaponAngleRad).toBeGreaterThanOrEqual(1.18);
-    expect(whiffFt.weaponAngleRad).toBeLessThanOrEqual(1.26);
+    expect(whiffFt.weaponAngleRad).toBeGreaterThanOrEqual(0.5);
+    expect(whiffFt.weaponAngleRad).toBeLessThanOrEqual(0.64);
     const critH3Ft = sampleAnimClip(SWORD_CRIT_CLIP, 2000);
     const critWrap = wrapAngleRad(critH3Ft.weaponAngleRad);
     expect(critWrap).toBeGreaterThanOrEqual(-2.34);

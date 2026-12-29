@@ -141,8 +141,8 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
   },
   greatsword_rising_z: {
     plane: 'greatsword_rising_z',
-    perspectiveTiltRad: -0.34,
-    depthSquash: 0.38,
+    perspectiveTiltRad: -0.14,
+    depthSquash: 0.34,
     startThetaRad: -2.18,
     endThetaRad: 1.22,
     radiusScale: 1.3,
@@ -277,10 +277,7 @@ export function renderPerspectiveSlash(
   const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
   const steps = Math.max(108, Math.ceil(safeRadius * arcSpan * 2.7));
   const leadCut = p * 0.42;
-  const maxFloorY =
-    geom.plane === 'axe_vertical_crush' || geom.plane === 'sword_vertical_cleave'
-      ? INTERNAL_FLOOR_Y + toPx(offsetY)
-      : Number.POSITIVE_INFINITY;
+  const maxFloorY = INTERNAL_FLOOR_Y + toPx(offsetY);
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;

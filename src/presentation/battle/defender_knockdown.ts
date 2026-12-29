@@ -176,7 +176,7 @@ export function stepDefenderBriefFloorCrush(
     if (u >= 1) {
       if (!crush.dustFired) {
         crush.dustFired = true;
-        onGroundDust(defenderHomeX, 8, '#c6d4e1');
+        onGroundDust(defenderRig.getRootX() || defenderHomeX, 8, '#c6d4e1');
       }
       if (crush.lethal) {
         crush.active = false;
@@ -210,7 +210,7 @@ export function stepDefenderBriefFloorCrush(
   const res = applyThreeBeatGetUpFrame(defenderRig, ru, crush.targetCollapse, fromPose, defenderWeapon, idleIdx);
   if (!crush.riseDustFired && ru >= 0.4 && !ARCHETYPE_SPECS[arch].isFloating) {
     crush.riseDustFired = true;
-    onGroundDust(defenderHomeX, 3, '#9b93a8');
+    onGroundDust(defenderRig.getRootX() || defenderHomeX, 3, '#9b93a8');
   }
   if (res.done) {
     crush.active = false;

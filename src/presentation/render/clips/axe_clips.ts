@@ -18,9 +18,9 @@ export {
 };
 
 export const AXE_BACKLASH_DURATION_MS = 780;
-export const AXE_CRIT_CLASH_START_MS = 1300;
-export const AXE_CRIT_CLASH_BEAT_A_MS = 195;
-export const AXE_CRIT_CLASH_DURATION_MS = 470;
+export const AXE_CRIT_CLASH_START_MS = 1480;
+export const AXE_CRIT_CLASH_BEAT_A_MS = 270;
+export const AXE_CRIT_CLASH_DURATION_MS = 620;
 
 export const AXE_IDLE_CLIP: WeaponAnimClip = {
   id: 'axe_idle',
@@ -91,22 +91,22 @@ export const AXE_NORMAL_CLIP: WeaponAnimClip = {
     axePoseKf({
       tMs: 688, phase: 'swingArc', easing: 'linear', rootOffsetX: 1.4, pelvisDropPx: 1.7,
       torsoLeanRad: 0.14, headNodRad: 0.02, px: 12.4, py: -32.1, offX: -3.2, offY: -17.6,
-      angleRad: -0.76, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
+      angleRad: -0.72, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
     axePoseKf({
-      tMs: 720, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
-      torsoLeanRad: 0.3, headNodRad: 0.08, px: 15.14, py: -25.1, offX: -2.4, offY: -17.4,
-      angleRad: 0.24, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
+      tMs: 720, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 3.8, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.3, headNodRad: 0.08, px: 14.3, py: -22.0, offX: -2.4, offY: -17.4,
+      angleRad: 0.18, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
     }),
     axePoseKf({
-      tMs: 775, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.2,
-      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.42, py: -23.9, offX: -2.2, offY: -17.2,
-      angleRad: 1.26, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.6,
+      tMs: 775, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.34, headNodRad: 0.09, px: 13.7, py: -19.0, offX: -2.2, offY: -17.2,
+      angleRad: 0.44, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.4,
     }),
     axePoseKf({
-      tMs: 855, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
-      torsoLeanRad: 0.32, headNodRad: 0.09, px: 15.1, py: -24.0, offX: -1.8, offY: -17.0,
-      angleRad: 1.22, fullExt: true, expressive: true, cloth: -2.0,
+      tMs: 855, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 3.9, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.32, headNodRad: 0.08, px: 13.6, py: -19.2, offX: -1.8, offY: -17.0,
+      angleRad: 0.42, fullExt: true, expressive: true, cloth: -1.9,
     }),
     axePoseKf({
       tMs: 930, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.8, pelvisDropPx: 2.2,
@@ -130,7 +130,7 @@ export const AXE_NORMAL_CLIP: WeaponAnimClip = {
 export const AXE_CRIT_CLIP: WeaponAnimClip = {
   id: 'axe_crit',
   verdictKey: 'crit',
-  durationMs: 3180,
+  durationMs: 3230,
   weaponCues: [{ tMs: 0, mainSlot: 'axe', swapSpeed: 'standard', swapFx: 'none' }],
   defenderCues: [
     {
@@ -143,16 +143,16 @@ export const AXE_CRIT_CLIP: WeaponAnimClip = {
     },
   ],
   contactHolds: [
-    { hitIndex: 2, startMs: AXE_CRIT_CLASH_START_MS, endMs: 1768, bypassBridgeMs: 28 },
+    { hitIndex: 2, startMs: AXE_CRIT_CLASH_START_MS, endMs: 2098, bypassBridgeMs: 28 },
   ],
   anchorTrack: {
     keyframes: [
       { tMs: 0, laneT: 0 },
       { tMs: 260, laneT: 0, easing: 'easeInQuad' },
       { tMs: 500, laneT: 1, easing: 'easeOutQuad' },
-      { tMs: 2480, laneT: 1, easing: 'linear' },
-      { tMs: 3040, laneT: 0, yOffsetPx: -13, easing: 'easeOutQuad' },
-      { tMs: 3180, laneT: 0, yOffsetPx: 0, easing: 'easeInOutCubic' },
+      { tMs: 2540, laneT: 1, easing: 'linear' },
+      { tMs: 3090, laneT: 0, yOffsetPx: -13, easing: 'easeOutQuad' },
+      { tMs: 3230, laneT: 0, yOffsetPx: 0, easing: 'easeInOutCubic' },
     ],
   },
   keyframes: [
@@ -188,14 +188,14 @@ export const AXE_CRIT_CLIP: WeaponAnimClip = {
       angleRad: -0.74, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.6,
     }),
     axePoseKf({
-      tMs: 640, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 4.2, pelvisDropPx: 1.4,
-      torsoLeanRad: 0.3, headNodRad: 0.08, px: 15.14, py: -25.1, offX: -2.4, offY: -17.4,
-      angleRad: 0.26, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
+      tMs: 640, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 3.8, pelvisDropPx: 1.8,
+      torsoLeanRad: 0.3, headNodRad: 0.08, px: 14.3, py: -22.0, offX: -2.4, offY: -17.4,
+      angleRad: 0.18, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
     }),
     axePoseKf({
-      tMs: 720, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 1.2,
-      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.42, py: -23.9, offX: -2.0, offY: -17.2,
-      angleRad: 0.9, perspective: 'diagonal_forehand', fullExt: true, expressive: true, cloth: -2.2,
+      tMs: 720, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.0, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.32, headNodRad: 0.09, px: 13.7, py: -19.2, offX: -2.0, offY: -17.2,
+      angleRad: 0.42, perspective: 'diagonal_forehand', fullExt: true, expressive: true, cloth: -2.1,
     }),
     axePoseKf({
       tMs: 805, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 1.6,
@@ -223,22 +223,22 @@ export const AXE_CRIT_CLIP: WeaponAnimClip = {
       angleRad: -0.82, perspective: 'diagonal_backhand', trail: true, flipEdge: true, fullExt: true, expressive: true, cloth: -2.2,
     }),
     axePoseKf({
-      tMs: 1055, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 2.4, pelvisDropPx: 1.6,
+      tMs: 1090, phase: 'anticipation', easing: 'easeOutQuad', rootOffsetX: 2.2, pelvisDropPx: 1.6,
       torsoLeanRad: -0.08, headNodRad: -0.04, px: 5.8, py: -38.4, offX: 2.2, offY: -22.0,
       angleRad: -1.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 0.6,
     }),
     axePoseKf({
-      tMs: 1165, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.6, pelvisDropPx: 1.6,
-      torsoLeanRad: -0.2, headNodRad: -0.06, px: 2.2, py: -39.9, offX: 9.2, offY: -29.2,
-      angleRad: -2.08, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.8,
+      tMs: 1245, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -0.8, pelvisDropPx: 1.6,
+      torsoLeanRad: -0.2, headNodRad: -0.06, px: 2.0, py: -39.9, offX: 9.2, offY: -29.2,
+      angleRad: -2.14, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 1.9,
     }),
     axePoseKf({
-      tMs: 1245, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.3, pelvisDropPx: 1.5,
-      torsoLeanRad: -0.24, headNodRad: -0.08, px: 1.4, py: -40.2, offX: 10.4, offY: -31.0,
-      angleRad: -2.24, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 2.2,
+      tMs: 1410, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: -1.5, pelvisDropPx: 1.5,
+      torsoLeanRad: -0.26, headNodRad: -0.08, px: 1.3, py: -40.3, offX: 10.6, offY: -31.2,
+      angleRad: -2.28, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: 2.4,
     }),
     axePoseKf({
-      tMs: 1278, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 1.2, pelvisDropPx: 1.9,
+      tMs: 1452, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 1.2, pelvisDropPx: 1.9,
       torsoLeanRad: 0.06, headNodRad: 0.0, px: 10.2, py: -34.2, offX: 2.0, offY: -22.8,
       angleRad: -1.16, perspective: 'overhead_hoist', trail: true, fullExt: true, expressive: true, cloth: -0.8,
     }),
@@ -248,61 +248,61 @@ export const AXE_CRIT_CLIP: WeaponAnimClip = {
       angleRad: -0.44, perspective: 'overhead_hoist', trail: true, fullExt: true, expressive: true, cloth: -1.6,
     }),
     axePoseKf({
-      tMs: AXE_CRIT_CLASH_START_MS + AXE_CRIT_CLASH_BEAT_A_MS, phase: 'anticipation', easing: 'linear', rootOffsetX: 3.5, pelvisDropPx: 2.3,
-      torsoLeanRad: 0.19, headNodRad: 0.05, px: 13.9, py: -29.2, offX: -2.2, offY: -18.0,
-      angleRad: -0.42, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -1.6,
+      tMs: AXE_CRIT_CLASH_START_MS + AXE_CRIT_CLASH_BEAT_A_MS, phase: 'anticipation', easing: 'linear', rootOffsetX: 3.4, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.18, headNodRad: 0.04, px: 13.8, py: -29.4, offX: -2.0, offY: -18.2,
+      angleRad: -0.44, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -1.6,
     }),
     axePoseKf({
-      tMs: 1625, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: 4.3, pelvisDropPx: 3.4,
-      torsoLeanRad: 0.29, headNodRad: 0.08, px: 14.3, py: -27.8, offX: 2.4, offY: -20.2,
-      angleRad: -0.32, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.0,
+      tMs: 1890, phase: 'anticipation', easing: 'easeInOutCubic', rootOffsetX: 4.2, pelvisDropPx: 3.3,
+      torsoLeanRad: 0.28, headNodRad: 0.07, px: 14.2, py: -28.0, offX: 2.6, offY: -20.2,
+      angleRad: -0.34, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.1,
     }),
     axePoseKf({
-      tMs: 1735, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: 5.0, pelvisDropPx: 4.5,
-      torsoLeanRad: 0.36, headNodRad: 0.11, px: 14.6, py: -26.4, offX: 5.8, offY: -21.2,
-      angleRad: -0.22, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.4,
+      tMs: 2040, phase: 'anticipation', easing: 'easeInQuad', rootOffsetX: 4.9, pelvisDropPx: 4.4,
+      torsoLeanRad: 0.35, headNodRad: 0.1, px: 14.6, py: -26.4, offX: 5.8, offY: -21.2,
+      angleRad: -0.22, perspective: 'overhead_hoist', fullExt: true, expressive: true, cloth: -2.5,
     }),
     axePoseKf({
-      tMs: 1768, phase: 'swingArc', easing: 'linear', rootOffsetX: 5.0, pelvisDropPx: 2.6,
-      torsoLeanRad: 0.36, headNodRad: 0.11, px: 15.0, py: -25.4, offX: -1.8, offY: -17.6,
-      angleRad: 0.06, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.7,
+      tMs: 2098, phase: 'swingArc', easing: 'linear', rootOffsetX: 4.8, pelvisDropPx: 2.5,
+      torsoLeanRad: 0.35, headNodRad: 0.1, px: 14.4, py: -22.2, offX: -1.8, offY: -17.6,
+      angleRad: 0.14, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.7,
     }),
     axePoseKf({
-      tMs: 1790, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 5.3, pelvisDropPx: 1.5,
-      torsoLeanRad: 0.36, headNodRad: 0.12, px: 15.2, py: -24.4, offX: -2.2, offY: -17.4,
-      angleRad: 0.36, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.9,
+      tMs: 2120, phase: 'contact', easing: 'easeOutQuad', rootOffsetX: 4.8, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.36, headNodRad: 0.11, px: 13.6, py: -18.8, offX: -2.2, offY: -17.4,
+      angleRad: 0.42, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.8,
     }),
     axePoseKf({
-      tMs: 1865, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 5.2, pelvisDropPx: 1.2,
-      torsoLeanRad: 0.38, headNodRad: 0.12, px: 15.4, py: -23.9, offX: -2.0, offY: -17.2,
-      angleRad: 0.84, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.8,
+      tMs: 2195, phase: 'swingArc', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.36, headNodRad: 0.11, px: 13.2, py: -18.2, offX: -2.0, offY: -17.2,
+      angleRad: 0.48, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.6,
     }),
     axePoseKf({
-      tMs: 2095, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.4,
-      torsoLeanRad: 0.34, headNodRad: 0.1, px: 15.1, py: -24.1, offX: -1.8, offY: -17.0,
-      angleRad: 0.8, fullExt: true, expressive: true, cloth: -2.2,
+      tMs: 2350, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 2.1,
+      torsoLeanRad: 0.33, headNodRad: 0.09, px: 13.2, py: -18.4, offX: -1.8, offY: -17.0,
+      angleRad: 0.46, fullExt: true, expressive: true, cloth: -2.1,
     }),
     axePoseKf({
-      tMs: 2300, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 2.2, pelvisDropPx: 2.2,
-      torsoLeanRad: 0.22, headNodRad: 0.06, px: 10.4, py: -26.2, offX: 4.2, offY: -14.8,
+      tMs: 2450, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 2.2, pelvisDropPx: 2.2,
+      torsoLeanRad: 0.22, headNodRad: 0.06, px: 10.4, py: -24.6, offX: 4.2, offY: -14.8,
       angleRad: -0.46, fullExt: true, expressive: true, cloth: 0.0,
     }),
     axePoseKf({
-      tMs: 2480, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.0,
+      tMs: 2540, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 0.8, pelvisDropPx: 2.0,
       torsoLeanRad: 0.16, headNodRad: 0.04, px: 3.4, py: -27.2, offX: 9.4, offY: -13.6,
       angleRad: -2.04, fullExt: false, cloth: 0.6,
     }),
     axePoseKf({
-      tMs: 2760, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 1.8,
+      tMs: 2820, phase: 'backHop', easing: 'easeOutQuad', rootOffsetX: -0.7, pelvisDropPx: 1.8,
       torsoLeanRad: 0.14, headNodRad: 0.03, px: 3.0, py: -27.0, offX: 10.6, offY: -13.2,
       angleRad: -2.14, fullExt: false, cloth: 2.3,
     }),
     axePoseKf({
-      tMs: 3030, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.8,
+      tMs: 3090, phase: 'land', easing: 'easeInOutCubic', rootOffsetX: -0.2, pelvisDropPx: 1.8,
       torsoLeanRad: 0.13, headNodRad: 0.03, px: 2.75, py: -26.9, offX: 11.2, offY: -12.7,
       angleRad: -2.2, fullExt: false, cloth: 0.9,
     }),
-    axeIdleGuardKf(3180, 'land', 'easeOutQuad'),
+    axeIdleGuardKf(3230, 'land', 'easeOutQuad'),
   ],
 };
 
@@ -344,14 +344,14 @@ export const AXE_GRAZE_CLIP: WeaponAnimClip = {
       angleRad: -0.68, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -0.5,
     }),
     axePoseKf({
-      tMs: 580, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 1.4, pelvisDropPx: 1.8,
-      torsoLeanRad: 0.24, headNodRad: 0.06, px: 12.6, py: -25.2, offX: -4.8, offY: -16.5,
-      angleRad: 0.16, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.6,
+      tMs: 580, phase: 'contact', easing: 'easeInQuad', rootOffsetX: 1.4, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.24, headNodRad: 0.06, px: 12.6, py: -22.2, offX: -4.8, offY: -16.5,
+      angleRad: 0.12, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.6,
     }),
     axePoseKf({
-      tMs: 650, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 1.8, pelvisDropPx: 1.7,
-      torsoLeanRad: 0.28, headNodRad: 0.08, px: 13.6, py: -24.2, offX: -4.2, offY: -16.2,
-      angleRad: 1.06, fullExt: true, expressive: true, cloth: -1.4,
+      tMs: 650, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 1.8, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.28, headNodRad: 0.08, px: 13.0, py: -20.6, offX: -4.2, offY: -16.2,
+      angleRad: 0.28, fullExt: true, expressive: true, cloth: -1.4,
     }),
     axePoseKf({
       tMs: 760, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.0, pelvisDropPx: 2.1,
@@ -406,18 +406,18 @@ export const AXE_WHIFF_CLIP: WeaponAnimClip = {
     }),
     axePoseKf({
       tMs: 528, phase: 'swingArc', easing: 'linear', rootOffsetX: 2.0, pelvisDropPx: 1.6,
-      torsoLeanRad: 0.16, headNodRad: 0.03, px: 13.0, py: -31.1, offX: -3.0, offY: -17.6,
+      torsoLeanRad: 0.16, headNodRad: 0.03, px: 13.8, py: -30.5, offX: -3.0, offY: -17.6,
       angleRad: -0.62, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -1.0,
     }),
     axePoseKf({
-      tMs: 572, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 4.8, pelvisDropPx: 1.2,
-      torsoLeanRad: 0.36, headNodRad: 0.11, px: 15.65, py: -23.8, offX: -2.0, offY: -17.2,
-      angleRad: 1.32, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.6,
+      tMs: 572, phase: 'swingArc', easing: 'easeInQuad', rootOffsetX: 4.4, pelvisDropPx: 1.9,
+      torsoLeanRad: 0.36, headNodRad: 0.1, px: 14.4, py: -18.8, offX: -2.0, offY: -17.2,
+      angleRad: 0.48, perspective: 'diagonal_forehand', trail: true, fullExt: true, expressive: true, cloth: -2.5,
     }),
     axePoseKf({
-      tMs: 655, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.6, pelvisDropPx: 1.3,
-      torsoLeanRad: 0.38, headNodRad: 0.12, px: 15.6, py: -23.9, offX: -1.8, offY: -17.0,
-      angleRad: 1.28, fullExt: true, expressive: true, cloth: -2.2,
+      tMs: 655, phase: 'followThrough', easing: 'easeOutQuad', rootOffsetX: 4.2, pelvisDropPx: 2.0,
+      torsoLeanRad: 0.36, headNodRad: 0.1, px: 13.5, py: -19.0, offX: -1.8, offY: -17.0,
+      angleRad: 0.46, fullExt: true, expressive: true, cloth: -2.1,
     }),
     axePoseKf({
       tMs: 745, phase: 'crouch', easing: 'easeInOutCubic', rootOffsetX: 1.6, pelvisDropPx: 2.2,

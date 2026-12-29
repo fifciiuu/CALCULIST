@@ -14,6 +14,7 @@ import {
 import type { SkeletonRig } from '../skeletons.ts';
 import { ASTRAL_ORB_BACKLASH_CLIP, ASTRAL_ORB_CLIP_SET } from './astral_orb_clips.ts';
 import { AXE_BACKLASH_CLIP, AXE_CLIP_SET } from './axe_clips.ts';
+import { AXE_HERESY_CRIT_CLIP } from './axe_heresy_clip.ts';
 import { BOW_BACKLASH_CLIP, BOW_CLIP_SET } from './bow_clips.ts';
 import { DAGGERS_BACKLASH_CLIP, DAGGERS_CLIP_SET } from './daggers_clips.ts';
 import {
@@ -175,6 +176,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('sword', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('axe', {
   ...AXE_CLIP_SET,
   backlash: AXE_BACKLASH_CLIP,
+  heresy_crit: AXE_HERESY_CRIT_CLIP,
   surrender: MELEE_SURRENDER_CLIPS.axe,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('greatsword', {
@@ -264,6 +266,57 @@ export function applyWeaponIdlePlayback(
   };
 }
 
+// C0-continuous whip-lag envelope ramping smoothly into/out of swingArc segments (zero phase-edge snaps)
+function computeContinuousSwingLagWeight(
+  clip: WeaponAnimClip,
+  elapsedMs: number,
+  phase: string,
+  segProgress: number,
+): number {
+  if (phase !== 'swingArc') return 0;
+  const keys = clip.keyframes;
+  let segIdx = 0;
+  for (let i = 0; i < keys.length - 1; i += 1) {
+    const next = keys[i + 1];
+    if (next && elapsedMs <= next.tMs) { segIdx = i; break; }
+  }
+  const prevIsSwing = segIdx > 0 && keys[segIdx - 1]?.phase === 'swingArc';
+  const nextIsSwing = keys[segIdx + 1]?.phase === 'swingArc';
+  const u = segProgress <= 0 ? 0 : segProgress >= 1 ? 1 : segProgress;
+  const smooth = (t: number): number => t * t * (3 - 2 * t);
+  let env = 1;
+  if (!prevIsSwing && !nextIsSwing) env = Math.sin(u * Math.PI);
+  else if (!prevIsSwing) env = smooth(u);
+  else if (!nextIsSwing) env = smooth(1 - u);
+  return 0.28 * env;
+}
+
+// Infers constant follow-through swing sign from incoming segment velocity (zero sign flips across 0 rad)
+function resolveFollowThroughOvershootDir(
+  clip: WeaponAnimClip,
+  elapsedMs: number,
+  segProgress: number,
+): number {
+  const keys = clip.keyframes;
+  let segIdx = 0;
+  for (let i = 0; i < keys.length - 1; i += 1) {
+    const next = keys[i + 1];
+    if (next && elapsedMs <= next.tMs) { segIdx = i; break; }
+  }
+  const cur = keys[segIdx];
+  const prev = segIdx > 0 ? keys[segIdx - 1] : undefined;
+  const next = keys[segIdx + 1];
+  if (!cur || !prev || cur.allowFloorContact === true) return 0;
+  const inDelta = cur.weaponAngleRad - prev.weaponAngleRad;
+  if (Math.abs(inDelta) < 0.08) return 0;
+  const dir = inDelta > 0 ? 1 : -1;
+  const outDelta = next ? next.weaponAngleRad - cur.weaponAngleRad : 0;
+  const isReversing = outDelta * dir < -0.15;
+  const cut = isReversing ? 0.38 : 0.65;
+  const tailTaper = segProgress <= cut ? 1 : Math.max(0, 1 - (segProgress - cut) / (1 - cut));
+  return dir * tailTaper * tailTaper * (3 - 2 * tailTaper);
+}
+
 export function applyWeaponActionClipPlayback(
   rig: SkeletonRig,
   weaponId: WeaponId,
@@ -290,29 +343,28 @@ export function applyWeaponActionClipPlayback(
     };
   }
   const baseSample = sampleAnimClip(clip, elapsedMs);
-  const phaseWeight = baseSample.phase === 'swingArc' ? 0.35 : 0;
+  const phaseWeight = computeContinuousSwingLagWeight(clip, elapsedMs, baseSample.phase, baseSample.segmentProgress);
   const laggedMs = computeWhipLagSampleMs(elapsedMs, weaponId, phaseWeight, whipLagScale);
   const activeWhipLagMs = Math.max(0, elapsedMs - laggedMs);
   const laggedSample = activeWhipLagMs > 0.01 ? sampleAnimClip(clip, laggedMs) : baseSample;
   const rawLagDelta = laggedSample.weaponAngleRad - baseSample.weaponAngleRad;
-  const maxSafeLagRad = weaponId === 'sword' ? 0.14 : weaponId === 'axe' ? 0.24 : weaponId === 'greatsword' ? 0.28 : Math.PI;
+  const maxSafeLagRad = weaponId === 'sword' ? 0.1 : weaponId === 'axe' ? 0.14 : weaponId === 'greatsword' ? 0.12 : Math.PI;
   const clampedLagDelta =
     rawLagDelta < -maxSafeLagRad ? -maxSafeLagRad : rawLagDelta > maxSafeLagRad ? maxSafeLagRad : rawLagDelta;
   const finalSample =
     activeWhipLagMs > 0.01
       ? { ...baseSample, weaponAngleRad: baseSample.weaponAngleRad + clampedLagDelta }
       : baseSample;
-  const postPeakMs =
-    baseSample.phase === 'followThrough' && baseSample.segmentProgress <= 0.72
-      ? baseSample.segmentProgress * 120
+  const segP = baseSample.segmentProgress;
+  const postPeakMs = baseSample.phase === 'followThrough' ? segP * 140 : 0;
+  const signedWeight =
+    baseSample.phase === 'followThrough' ? resolveFollowThroughOvershootDir(clip, elapsedMs, segP) : 0;
+  const swingSign: 1 | -1 = signedWeight < 0 ? -1 : 1;
+  const effOvershootScale = weaponId === 'axe' && swingSign > 0 ? overshootScale * 0.42 : overshootScale;
+  const overshootRad =
+    signedWeight !== 0
+      ? computeFollowThroughOvershootRad(postPeakMs, weaponId, swingSign, effOvershootScale) * Math.abs(signedWeight)
       : 0;
-  const swingSign: 1 | -1 = baseSample.weaponAngleRad < 0 ? -1 : 1;
-  const overshootRad = computeFollowThroughOvershootRad(
-    postPeakMs,
-    weaponId,
-    swingSign,
-    overshootScale,
-  );
   const res = applySampledClipToRig(
     rig,
     weaponId,

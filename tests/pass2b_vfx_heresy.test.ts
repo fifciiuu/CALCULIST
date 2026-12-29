@@ -307,7 +307,8 @@ describe('Pass 2B-H1b — 2. Sparse, Disconnected, Staccato-Flickering 4-Stage h
       renderMeleeWeapon(compCold, { weaponId, sockets: frame.sockets, frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', customOriginX: 160, customOriginY: 160, swingAngleOffsetRad: zeroOffset, aimElevationRad: 0, heresySteelAlpha: 0 });
       renderMeleeWeapon(compHot, { weaponId, sockets: frame.sockets, frame, facing: 1, biomeRimHex: '#a3b3cc', slot: 'equipped', customOriginX: 160, customOriginY: 160, swingAngleOffsetRad: zeroOffset, aimElevationRad: 0, heresySteelAlpha: 1.0 });
 
-      let lightRedBladePx = 0;
+      let rubyBodyPx = 0;
+      let roseEdgePx = 0;
       let woodCountCold = 0;
       let woodCountHot = 0;
       let stemCountCold = 0;
@@ -321,10 +322,13 @@ describe('Pass 2B-H1b — 2. Sparse, Disconnected, Staccato-Flickering 4-Stage h
         if (c1 === stemDark || c1 === stemLit) stemCountHot += 1;
         if (c1 !== bgAbgr && c1 !== c0) {
           const r = c1 & 255; const g = (c1 >>> 8) & 255;
-          if (r > g && g > 70) lightRedBladePx += 1;
+          if (r >= 135 && g <= 65 && r >= g * 2.5) rubyBodyPx += 1;
+          else if (r >= 220 && g > 70) roseEdgePx += 1;
         }
       }
-      expect(lightRedBladePx, `${weaponId} luminous light-red steel`).toBeGreaterThan(25);
+      expect(rubyBodyPx, `${weaponId} luminous ruby-crimson body`).toBeGreaterThan(25);
+      expect(roseEdgePx, `${weaponId} crisp rose-pink razor edge`).toBeGreaterThan(5);
+      expect(rubyBodyPx, `${weaponId} ruby body dominates rose edge`).toBeGreaterThan(roseEdgePx);
       expect(woodCountHot, `${weaponId} lower wood/grip untinted`).toBe(woodCountCold);
       expect(woodCountCold).toBeGreaterThan(10);
       if (weaponId === 'axe') {

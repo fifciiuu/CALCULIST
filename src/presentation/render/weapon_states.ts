@@ -263,7 +263,10 @@ export function flushWeaponBuffer(
         const nwx = oxPx + nlx * facing;
         compositor.putPixel(nwx, nwy, inkAbgr);
         if (steelInfA > 0 && steelTier > 0) {
-          compositor.addLightPixel(nwx, nwy, 251, 113, 133, HERESY_STEEL_INFUSION.lightGleamAlpha * steelInfA);
+          const lr = steelTier === 3 ? 251 : 239;
+          const lg = steelTier === 3 ? 113 : 68;
+          const lb = steelTier === 3 ? 133 : 68;
+          compositor.addLightPixel(nwx, nwy, lr, lg, lb, HERESY_STEEL_INFUSION.lightGleamAlpha * steelInfA);
         }
       }
     }
@@ -370,8 +373,10 @@ export function rasterizeSwordState(
 
     plotRotRect(c, s, 3.55, bladeEnd, -1.35, 1.35, STEEL_DARK, scale, true, 1);
     plotRotRect(c, s, 3.55, bladeEnd + 0.4, isBack ? -1.35 : -0.1, isBack ? 0.1 : 1.35, STEEL_MID, scale, true, 2);
-    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -1.35 : 0.4, isBack ? -0.4 : 1.35, STEEL_LIT, scale, true, 3);
-    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -0.7 : 0.4, isBack ? -0.4 : 0.7, STEEL_LIT, scale, true, 2);
+    plotRotRect(c, s, 4.4, bladeEnd + 0.8, isBack ? -1.35 : 0.7, isBack ? -0.7 : 1.35, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, -0.85, 0.85, STEEL_LIT, scale, true, 2);
+    plotRotRect(c, s, bladeEnd, tipEnd - 1.3, isBack ? -0.85 : 0.35, isBack ? -0.35 : 0.85, STEEL_LIT, scale, true, 3);
     plotRotRect(c, s, tipEnd - 1.3, tipEnd, -0.4, 0.4, STEEL_LIT, scale, true, 3);
     return;
   }
@@ -387,9 +392,11 @@ export function rasterizeSwordState(
   plotSwordDualQuillonGuard(c, s, scale, 5.6, 0.14, null);
   plotRotRect(c, s, 3.55, 21.5, -1.55, 1.55, STEEL_DARK, scale, true, 1);
   plotRotRect(c, s, 3.55, 21.5, -1.55, 0.05, STEEL_MID, scale, true, 2);
-  plotRotRect(c, s, 4.4, 21.0, -1.55, -0.7, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 4.4, 21.0, -1.05, -0.7, STEEL_LIT, scale, true, 2);
+  plotRotRect(c, s, 4.4, 21.0, -1.55, -1.05, STEEL_LIT, scale, true, 3);
   plotRotRect(c, s, 5.6, 17.0, -0.25, 0.35, STEEL_DEEP, scale, false, 1);
-  plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 21.5, 24.0, -0.95, 0.95, STEEL_LIT, scale, true, 2);
+  plotRotRect(c, s, 21.5, 24.0, -0.95, -0.35, STEEL_LIT, scale, true, 3);
   plotRotRect(c, s, 24.0, 25.5, -0.4, 0.4, STEEL_LIT, scale, true, 3);
 }
 
@@ -429,7 +436,7 @@ export function rasterizeAxeState(
     const x0 = 14.4 + t * 1.1;
     const x1 = 17.2 - t * 1.2;
     const col = t > 0.62 ? STEEL_LIT : t > 0.28 ? STEEL_MID : IRON_GUARD;
-    const stTier = t > 0.62 ? 3 : t > 0.28 ? 2 : 1;
+    const stTier = t > 0.78 ? 3 : t > 0.28 ? 2 : 1;
     plotRotRect(c, s, x0, Math.max(x0 + 0.4, x1), -edgeSign * (v + 0.25) * sy, -edgeSign * (v - 0.25) * sy, col, scale, true, stTier);
   }
 
@@ -440,9 +447,11 @@ export function rasterizeAxeState(
     if (outerY <= innerY + 0.35) continue;
     const midY = innerY + (outerY - innerY) * 0.52;
     const bevelY = Math.max(midY, outerY - 1.25 * sy);
+    const razorY = Math.max(bevelY, outerY - 0.75 * sy);
     plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * innerY, edgeSign * midY, STEEL_DARK, scale, true, 1);
     plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * midY, edgeSign * bevelY, STEEL_MID, scale, true, 2);
-    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * bevelY, edgeSign * outerY, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * bevelY, edgeSign * razorY, STEEL_LIT, scale, true, 2);
+    plotRotRect(c, s, u - 0.25, u + 0.25, edgeSign * razorY, edgeSign * outerY, STEEL_LIT, scale, true, 3);
   }
 }
 
@@ -493,18 +502,22 @@ export function rasterizeGreatswordState(
     const isBack = state === 'horizontal_backhand';
     plotRotRect(c, s, 3.0, 30.5, -1.85, 1.85, STEEL_DARK, scale, true, 1);
     plotRotRect(c, s, 3.0, 31.2, isBack ? -1.7 : -0.25, isBack ? 0.25 : 1.7, STEEL_MID, scale, true, 2);
-    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.7 : 0.45, isBack ? -0.45 : 1.7, STEEL_LIT, scale, true, 3);
-    plotRotRect(c, s, 31.0, 36.0, -0.8, 0.8, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.0 : 0.45, isBack ? -0.45 : 1.0, STEEL_LIT, scale, true, 2);
+    plotRotRect(c, s, 3.6, 32.5, isBack ? -1.7 : 1.0, isBack ? -1.0 : 1.7, STEEL_LIT, scale, true, 3);
+    plotRotRect(c, s, 31.0, 34.0, -0.8, 0.8, STEEL_LIT, scale, true, 2);
+    plotRotRect(c, s, 34.0, 36.0, -0.65, 0.65, STEEL_LIT, scale, true, 3);
     return;
   }
 
   const bladeLen = state === 'overhead_hoist' ? 31.5 : 32.5;
   plotRotRect(c, s, 3.0, bladeLen, -3.0, 3.0, STEEL_DARK, scale, true, 1);
   plotRotRect(c, s, 3.0, bladeLen, -3.0, 0.25, STEEL_MID, scale, true, 2);
-  plotRotRect(c, s, 3.6, bladeLen - 0.4, -3.0, -1.45, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, 3.6, bladeLen - 0.4, -2.15, -1.45, STEEL_LIT, scale, true, 2);
+  plotRotRect(c, s, 3.6, bladeLen - 0.4, -3.0, -2.15, STEEL_LIT, scale, true, 3);
   plotRotRect(c, s, 5.4, bladeLen - 6.0, -0.55, 0.55, STEEL_DEEP, scale, false, 1);
   plotRotRect(c, s, 9.2, 11.0, -3.7, 3.7, STEEL_MID, scale, true, 2);
-  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, 1.8, STEEL_LIT, scale, true, 3);
+  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, 1.8, STEEL_LIT, scale, true, 2);
+  plotRotRect(c, s, bladeLen, bladeLen + 3.8, -1.8, -0.95, STEEL_LIT, scale, true, 3);
   plotRotRect(c, s, bladeLen + 3.8, bladeLen + 5.5, -0.7, 0.7, STEEL_LIT, scale, true, 3);
 }
 

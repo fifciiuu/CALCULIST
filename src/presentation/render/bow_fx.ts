@@ -144,7 +144,7 @@ function buildFallbackBowVisual(
 }
 
 function drawWarbowStave(
-  compositor: DualBufferCompositor, bow: BowWeaponVisual, oxPx: number, oyPx: number, alpha: number, flashAbgr: number | null,
+  compositor: DualBufferCompositor, bow: BowWeaponVisual, oxPx: number, oyPx: number, alpha: number, flashAbgr: number | null, heresySteelAlpha = 0,
 ): void {
   const gx = toPx(bow.gripX) + oxPx; const gy = toPx(clampAboveFloor(bow.gripY)) + oyPx;
   const ux = toPx(bow.upperTipX) + oxPx; const uy = toPx(clampAboveFloor(bow.upperTipY)) + oyPx;
@@ -153,6 +153,8 @@ function drawWarbowStave(
   const perpSign = cosA < 0 ? -1 : 1;
   const upX = perpSign * sinA; const upY = -perpSign * cosA;
   const bellyShift = 2.6 + bow.limbFlexPx * 0.16;
+  const staveInfA = flashAbgr === null && heresySteelAlpha > 0.01 ? clamp01(heresySteelAlpha) : 0;
+  const maxLightY = INTERNAL_FLOOR_Y + oyPx;
 
   const uCtrlX = toPx(bow.gripX + cosA * bellyShift + upX * (BOW_HALF_SPAN_PX * 0.56)) + oxPx;
   const uCtrlY = toPx(clampAboveFloor(bow.gripY + sinA * bellyShift + upY * (BOW_HALF_SPAN_PX * 0.56))) + oyPx;
@@ -180,10 +182,28 @@ function drawWarbowStave(
         compositor.drawLineAlpha(a[0] + cosA * 2, a[1] + sinA * 2, b[0] + cosA * 2, b[1] + sinA * 2, INK_ABGR, alpha);
       } else {
         const isTip = i >= pts.length - 3; const isRiser = i <= 2;
-        const mainCol = flashAbgr ?? (isTip ? HORN_TIP : isRiser ? GRIP_DARK : i <= 6 ? WOOD_MID : WOOD_DARK);
-        const litCol = flashAbgr ?? (isTip ? STEEL_HOT : isRiser ? BRASS_LIT : WOOD_LIT);
+        const isWoodBody = !isTip && !isRiser;
+        const baseMain = isTip ? HORN_TIP : isRiser ? GRIP_DARK : i <= 6 ? WOOD_MID : WOOD_DARK;
+        const baseLit = isTip ? STEEL_HOT : isRiser ? BRASS_LIT : WOOD_LIT;
+        const isSpecCrest = i >= 5 && i <= 8;
+        const mainCol = flashAbgr ?? (isWoodBody && staveInfA > 0
+          ? mixAbgr(baseMain, i <= 7 ? HERESY_STEEL_INFUSION_ABGR.mid : HERESY_STEEL_INFUSION_ABGR.shadow, staveInfA)
+          : baseMain);
+        const litCol = flashAbgr ?? (isWoodBody && staveInfA > 0
+          ? mixAbgr(baseLit, isSpecCrest ? HERESY_STEEL_INFUSION_ABGR.edge : HERESY_STEEL_INFUSION_ABGR.mid, staveInfA)
+          : baseLit);
         compositor.drawLineAlpha(a[0], a[1], b[0], b[1], mainCol, alpha);
         compositor.drawLineAlpha(a[0] + cosA, a[1] + sinA, b[0] + cosA, b[1] + sinA, litCol, alpha);
+        if (isWoodBody && staveInfA > 0) {
+          const lxPx = (a[0] + b[0]) * 0.5 + cosA * 2;
+          const lyPx = (a[1] + b[1]) * 0.5 + sinA * 2;
+          if (snapPx(lyPx) <= maxLightY) {
+            const lr = isSpecCrest ? 251 : 239;
+            const lg = isSpecCrest ? 113 : 68;
+            const lb = isSpecCrest ? 133 : 68;
+            compositor.addLightPixel(lxPx, lyPx, lr, lg, lb, HERESY_STEEL_INFUSION.lightGleamAlpha * staveInfA * alpha);
+          }
+        }
       }
     }
   };
@@ -399,7 +419,7 @@ export function renderBowWeapon(compositor: DualBufferCompositor, options: BowWe
   const drawAlpha = options.ghostTintHex ? (options.ghostAlpha ?? 0.5) * opacity : opacity;
 
   drawBowString(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
-  drawWarbowStave(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
+  drawWarbowStave(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr, options.ghostTintHex ? 0 : (options.heresySteelAlpha ?? 0));
   if (!options.ghostTintHex) drawNockedArrow(compositor, bow, ox, oy, oxPx, oyPx, drawAlpha, DEFAULT_HERO_VFX_PROFILE, options.heresyTier ?? 'none', options.heresySteelAlpha ?? 0);
 }
 

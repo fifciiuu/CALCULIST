@@ -9,6 +9,7 @@ import {
 } from '../render/flourish_fx.ts';
 import { renderAstralOrbFlourishFx } from '../render/astral_orb_fx.ts';
 import { renderBowFlourishFx } from '../render/bow_fx.ts';
+import { renderDefenderBootCracks, renderHeroClashSurgeAura } from '../render/clash_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
@@ -335,6 +336,33 @@ export function renderBattleHeresyOverlay(
   ox: number,
   oy: number,
 ): void {
+  const cue = snapshot.activeDefenderCue;
+  if (cue?.active && cue.kind === 'x_guard_clash') {
+    if ((cue.heroSurgeIntensity ?? 0) > 0.04) {
+      renderHeroClashSurgeAura(compositor, {
+        rootX: snapshot.attacker.x,
+        floorY: snapshot.attacker.frame.floorY,
+        facing: snapshot.attacker.facing,
+        intensity: cue.heroSurgeIntensity ?? 0,
+        progress: cue.normalizedT,
+        heresyTier: snapshot.surrenderRunning ? 'none' : snapshot.heresyTier,
+        offsetX: ox,
+        offsetY: oy,
+      });
+    }
+    if ((cue.defenderCrackIntensity ?? 0) > 0.04) {
+      renderDefenderBootCracks(compositor, {
+        rootX: snapshot.defender.x,
+        floorY: snapshot.defender.frame.floorY,
+        facing: snapshot.defender.facing,
+        intensity: cue.defenderCrackIntensity ?? 0,
+        progress: cue.normalizedT,
+        heresyTier: snapshot.surrenderRunning ? 'none' : snapshot.heresyTier,
+        offsetX: ox,
+        offsetY: oy,
+      });
+    }
+  }
   if (snapshot.eclipseWarp?.active) {
     renderEclipseWarpStrips(compositor, snapshot.eclipseWarp, ox, oy);
   }

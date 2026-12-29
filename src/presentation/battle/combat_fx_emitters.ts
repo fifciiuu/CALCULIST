@@ -74,9 +74,13 @@ export function computeHitHeightOffsetY(
   hitIndex: number,
   styleOverride?: SlashArcStyle,
 ): number {
-  if (styleOverride === 'sword_vertical_cleave') return -6;
-  if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -2 : hitIndex === 1 ? -8 : 4;
-  if (weaponId === 'axe' && verdict === 'Crit') return hitIndex === 0 ? -4 : hitIndex === 1 ? -2 : -18;
+  if (styleOverride === 'sword_vertical_cleave') return -13;
+  if (weaponId === 'sword' && verdict === 'Normal') return -6;
+  if (weaponId === 'sword' && verdict === 'Crit') return hitIndex === 0 ? -7 : hitIndex === 1 ? -8 : 4;
+  if (weaponId === 'axe' && verdict === 'Crit') {
+    if (styleOverride === 'axe_cleave') return -18;
+    return hitIndex === 0 ? -5 : hitIndex === 1 ? -2 : styleOverride ? -4 : -18;
+  }
   if (weaponId === 'spear' && verdict === 'Crit') return hitIndex === 0 ? 4 : hitIndex === 1 ? -5 : 0;
   if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex >= 3) return -10;
   return 0;
