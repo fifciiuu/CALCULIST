@@ -182,6 +182,9 @@ export interface LiveActionState {
 }
 
 export function isHitDodgedForAction(request: MeleeActionRequest, hitIndex: number): boolean {
+  if (request.verdict === 'Crit' && request.heresyTier !== undefined && request.heresyTier !== 'none') {
+    return false;
+  }
   return request.forceDodge === true || request.dodgedHitIndices?.includes(hitIndex) === true;
 }
 

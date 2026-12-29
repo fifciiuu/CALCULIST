@@ -8,6 +8,8 @@ import {
 } from '../physics/anatomy_constraints.ts';
 import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kinematics_solver.ts';
 import type { DefenderReactionKind } from '../render/melee_poses.ts';
+import type { HeresyImpactBurstVisual, HeresyVisualTier } from '../render/heresy_vfx.ts';
+import type { EclipseWarpVisualState } from '../render/heresy_warp.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
 import type { SkeletonArchetypeId, SkeletonRig } from '../render/skeletons.ts';
@@ -35,6 +37,8 @@ import type { EquipSwapVisualState } from './equip_and_arcs.ts';
 
 export interface SnapshotBuildParams {
   readonly lanePreset: LanePreset;
+  readonly heresyTier?: HeresyVisualTier | undefined;
+  readonly simTimeMs?: number | undefined;
   readonly activeScript: ActionScript | null;
   readonly activeVerdict: MeleeVerdict | null;
   readonly actionRunning: boolean;
@@ -61,6 +65,7 @@ export interface SnapshotBuildParams {
   readonly attackerSwingAngleRad: number;
   readonly attackerAimRad: number;
   readonly attackerHitFlashHex: string | null;
+  readonly attackerRenderAlpha?: number | undefined;
   readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
   readonly attackerHolsterSwayPx?: number | undefined;
   readonly defenderHitFlashHex: string | null;
@@ -78,6 +83,8 @@ export interface SnapshotBuildParams {
   readonly equipGlint: EquipGlintState | null;
   readonly ranged?: RangedSceneSnapshot | null | undefined;
   readonly secondaryMotion?: SecondaryMotionSceneSnapshot | null | undefined;
+  readonly eclipseWarp?: EclipseWarpVisualState | null | undefined;
+  readonly heresyBursts?: readonly HeresyImpactBurstVisual[] | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
   readonly defenderDodge?: ProgressiveDodgeTracker | undefined;
@@ -166,6 +173,7 @@ export function syncChoreoPhysicsTelemetry(input: TelemetrySyncInput): void {
 }
 
 export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSnapshot {
+  const heresyTier: HeresyVisualTier = p.heresyTier ?? 'none';
   const arcs: ActiveSlashArc[] = p.slashArcs.map((a) => ({
     style: a.style,
     originX: a.originX,
@@ -176,6 +184,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     isCrit: a.isCrit,
     radiusPx: a.radiusPx,
     bladeLocked: true,
+    heresyTier: a.heresyTier ?? heresyTier,
   }));
   const surr: SurrenderSnapshot = p.surrender ?? {
     pendingSurrender: false,
@@ -190,6 +199,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
   };
   return {
     lanePreset: p.lanePreset,
+    heresyTier,
+    simTimeMs: p.simTimeMs,
     activeScript: p.activeScript,
     activeVerdict: p.activeVerdict,
     actionRunning: p.actionRunning,
@@ -230,6 +241,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
       swingAngleOffsetRad: p.attackerSwingAngleRad,
       aimElevationRad: p.attackerAimRad,
       hitFlashHex: p.attackerHitFlashHex,
+      renderAlpha: p.attackerRenderAlpha,
       weaponOpacity: p.attackerSwapVisual?.weaponOpacity,
       weaponGlowHex: p.attackerSwapVisual?.weaponGlowHex,
       weaponGlowMix: p.attackerSwapVisual?.weaponGlowMix,
@@ -276,6 +288,8 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     equipGlint: p.equipGlint,
     ranged: p.ranged ?? null,
     secondaryMotion: p.secondaryMotion ?? null,
+    eclipseWarp: p.eclipseWarp ?? null,
+    heresyBursts: p.heresyBursts,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,
     defenderLaunched: p.defenderLaunched,

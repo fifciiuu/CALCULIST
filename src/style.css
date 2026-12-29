@@ -287,6 +287,28 @@ body {
   background-color: #e2b144;
 }
 
+.devlab-btn.is-heresy {
+  background-color: #1c080f;
+  color: #fff1f2;
+  box-shadow: inset 1px 1px 0 #ff172b, inset -1px -1px 0 #b91c1c, 0 0 0 1px #08070d, 0 2px 0 #08070d;
+}
+
+.devlab-btn.is-heresy .devlab-kbd {
+  color: #08070d;
+  background-color: #ff172b;
+}
+
+.devlab-btn.is-arch-heresy {
+  background-color: #290710;
+  box-shadow: inset 1px 1px 0 #fff1f2, inset -1px -1px 0 #ff0028, 0 0 0 1px #08070d, 0 2px 0 #08070d;
+}
+
+.devlab-pill.is-heresy {
+  background-color: #1c080f;
+  color: #fff1f2;
+  box-shadow: inset 1px 1px 0 #ff172b, inset -1px -1px 0 #7f1d1d, 0 0 0 1px #08070d;
+}
+
 .devlab-btn-primary {
   background-color: #7a1c28;
   color: #e9e2d0;

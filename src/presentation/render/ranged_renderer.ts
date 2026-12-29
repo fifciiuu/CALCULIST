@@ -47,6 +47,13 @@ import {
   renderHeldRangedSurrenderFx, renderPinnedRangedSurrenderProp, renderWandSurrenderSmokeCurl,
   sampleWandSurrenderSmokeCurl,
 } from './ranged_surrender_fx.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  isHeresyActive,
+  resolveHeresyRimAbgr,
+  resolveHeresyRimHex,
+} from './heresy_vfx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 
 export {
@@ -93,6 +100,7 @@ export interface RangedSceneSnapshot {
   readonly bow?: BowSceneSnapshot | null | undefined;
   readonly daggers?: DaggersSceneSnapshot | null | undefined;
   readonly astralOrb?: AstralOrbSceneSnapshot | null | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 
 export interface RangedWeaponRenderOptions {
@@ -111,6 +119,7 @@ export interface RangedWeaponRenderOptions {
   readonly bowState?: BowWeaponVisual | null | undefined;
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
   readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
@@ -135,7 +144,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       offsetX: options.offsetX, offsetY: options.offsetY, hitFlashHex: options.hitFlashHex,
       ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha, opacity: options.opacity,
       glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
     });
     return;
   }
@@ -145,7 +154,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       daggersState: options.daggersState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
       hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
       opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
     });
     return;
   }
@@ -155,7 +164,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       bowState: options.bowState, angleRad: options.angleRad, offsetX: options.offsetX, offsetY: options.offsetY,
       hitFlashHex: options.hitFlashHex, ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha,
       opacity: options.opacity, glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
     });
     return;
   }
@@ -166,7 +175,7 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
       offsetX: options.offsetX, offsetY: options.offsetY, hitFlashHex: options.hitFlashHex,
       ghostTintHex: options.ghostTintHex, ghostAlpha: options.ghostAlpha, opacity: options.opacity,
       glowMixHex: options.glowMixHex, glowMixAmount: options.glowMixAmount,
-      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive,
+      holsterSwayPx: options.holsterSwayPx, isCritOverdrive: options.isCritOverdrive, heresyTier: options.heresyTier,
     });
     return;
   }
@@ -174,38 +183,45 @@ export function renderRangedWeapon(compositor: DualBufferCompositor, options: Ra
 }
 
 export function renderRangedShatterShard(
-  compositor: DualBufferCompositor, shard: RangedShatterShardVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, shard: RangedShatterShardVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const alpha = clamp01(shard.alpha);
   if (alpha <= 0.04) return;
   const sx = toPx(shard.x) + toPx(ox);
   const sy = toPx(shard.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, shard.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const col = hexToAbgr(
-    shard.isCritOverdrive
-      ? pal.rimHex
+  const col = hOn
+    ? resolveHeresyRimAbgr(heresyTier)
+    : hexToAbgr(
+        shard.isCritOverdrive
+          ? pal.rimHex
+          : shard.isAstralOrb
+            ? ASTRAL_ORB_BASE_PALETTE.coreHex
+            : shard.isTomeRune
+              ? TOME_BASE_PALETTE.sigilCoreHex
+              : WAND_BASE_PALETTE.coreHex,
+      );
+  const core = hOn
+    ? OBSIDIAN_CRIMSON_ABGR.hotTip
+    : hexToAbgr(
+        shard.isCritOverdrive
+          ? '#ffffff'
+          : shard.isAstralOrb
+            ? ASTRAL_ORB_BASE_PALETTE.hotHex
+            : shard.isTomeRune
+              ? TOME_BASE_PALETTE.sigilGoldHex
+              : WAND_BASE_PALETTE.hotCoreHex,
+      );
+  const glow = hOn
+    ? resolveHeresyRimHex(heresyTier)
+    : shard.isCritOverdrive
+      ? pal.glowHex
       : shard.isAstralOrb
-        ? ASTRAL_ORB_BASE_PALETTE.coreHex
+        ? ASTRAL_ORB_BASE_PALETTE.glowHex
         : shard.isTomeRune
-          ? TOME_BASE_PALETTE.sigilCoreHex
-          : WAND_BASE_PALETTE.coreHex,
-  );
-  const core = hexToAbgr(
-    shard.isCritOverdrive
-      ? '#ffffff'
-      : shard.isAstralOrb
-        ? ASTRAL_ORB_BASE_PALETTE.hotHex
-        : shard.isTomeRune
-          ? TOME_BASE_PALETTE.sigilGoldHex
-          : WAND_BASE_PALETTE.hotCoreHex,
-  );
-  const glow = shard.isCritOverdrive
-    ? pal.glowHex
-    : shard.isAstralOrb
-      ? ASTRAL_ORB_BASE_PALETTE.glowHex
-      : shard.isTomeRune
-        ? TOME_BASE_PALETTE.sigilGlowHex
-        : WAND_BASE_PALETTE.glowHex;
+          ? TOME_BASE_PALETTE.sigilGlowHex
+          : WAND_BASE_PALETTE.glowHex;
   const seg = (shard.isTomeRune ? 2.5 : 2) * RENDER_SCALE;
   const dx = Math.cos(shard.angleRad) * seg;
   const dy = Math.sin(shard.angleRad) * seg;
@@ -220,27 +236,29 @@ export function renderRangedBattleLayer(
   skipTomeMandala = false,
   skipBowPinned = false,
   skipOrbOverlay = skipTomeMandala,
+  heresyTierOverride?: HeresyVisualTier,
 ): void {
   if (!ranged) return;
+  const hTier: HeresyVisualTier = heresyTierOverride ?? ranged.heresyTier ?? 'none';
   if (ranged.tipSmoke) renderRangedTipSmoke(compositor, ranged.tipSmoke, ox, oy);
-  if (ranged.vortex) renderRangedVortex(compositor, ranged.vortex, ox, oy, profile);
+  if (ranged.vortex) renderRangedVortex(compositor, ranged.vortex, ox, oy, profile, hTier);
   for (let i = 0; i < ranged.projectiles.length; i += 1) {
     const proj = ranged.projectiles[i];
-    if (proj) renderRangedProjectile(compositor, proj, ox, oy, profile);
+    if (proj) renderRangedProjectile(compositor, proj, ox, oy, profile, hTier);
   }
-  if (ranged.beamBolt) renderRangedBeamBolt(compositor, ranged.beamBolt, ox, oy, profile);
+  if (ranged.beamBolt) renderRangedBeamBolt(compositor, ranged.beamBolt, ox, oy, profile, hTier);
   if (ranged.backlashBlast) renderWandBacklashBlast(compositor, ranged.backlashBlast, ox, oy);
   for (let i = 0; i < ranged.targetRings.length; i += 1) {
     const ring = ranged.targetRings[i];
-    if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile);
+    if (ring) renderRangedTargetRing(compositor, ring, ox, oy, profile, hTier);
   }
-  if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile, skipTomeMandala);
-  if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile, skipBowPinned);
-  if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
-  if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile, skipOrbOverlay);
+  if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile, skipTomeMandala, hTier);
+  if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile, skipBowPinned, hTier);
+  if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile, hTier);
+  if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile, skipOrbOverlay, hTier);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
-    if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);
+    if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile, hTier);
   }
 }
 
@@ -250,9 +268,11 @@ export function renderRangedImpactOverlay(
   ox = 0,
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  heresyTierOverride?: HeresyVisualTier,
 ): void {
   if (!ranged) return;
-  if (ranged.tome?.mandala) renderTomeMandala(compositor, ranged.tome.mandala, ox, oy, profile);
-  if (ranged.bow?.pinnedArrow) renderBowPinnedArrow(compositor, ranged.bow.pinnedArrow, ox, oy, profile);
-  if (ranged.astralOrb) renderAstralOrbImpactOverlay(compositor, ranged.astralOrb, ox, oy, profile);
+  const hTier: HeresyVisualTier = heresyTierOverride ?? ranged.heresyTier ?? 'none';
+  if (ranged.tome?.mandala) renderTomeMandala(compositor, ranged.tome.mandala, ox, oy, profile, hTier);
+  if (ranged.bow?.pinnedArrow) renderBowPinnedArrow(compositor, ranged.bow.pinnedArrow, ox, oy, profile, hTier);
+  if (ranged.astralOrb) renderAstralOrbImpactOverlay(compositor, ranged.astralOrb, ox, oy, profile, hTier);
 }

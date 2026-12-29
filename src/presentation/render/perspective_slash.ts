@@ -15,6 +15,15 @@ import {
   toPx,
   toSize,
 } from './compositor.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  drawObsidianHotTipGlow,
+  isHeresyActive,
+  renderHeresyArcCrackle,
+  resolveHeresyRimAbgr,
+  resolveSlashPalette as resolveHeresySlashPalette,
+} from './heresy_vfx.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 import type { ActiveSlashArc, SlashArcStyle } from './slash_fx.ts';
 
@@ -229,8 +238,12 @@ export function renderPerspectiveSlash(
   const geom = resolvePerspectiveSlashGeometry(arc.style);
   const isWhiff = arc.style === 'whiff_air';
   const isGraze = arc.style === 'graze_clip';
+  const heresyTier: HeresyVisualTier = arc.heresyTier ?? 'none';
+  const heresyOn = isHeresyActive(heresyTier) && !isWhiff;
   const tier: SlashVisualTier = isWhiff ? 'whiff' : isGraze ? 'graze' : arc.isCrit ? 'hero_overdrive' : 'base';
-  const pal: ResolvedSlashPalette = resolveSlashPalette(heroVfxProfile, tier);
+  const pal: ResolvedSlashPalette = heresyOn
+    ? resolveHeresySlashPalette(heresyTier, tier, heroVfxProfile)
+    : resolveSlashPalette(heroVfxProfile, tier);
 
   const ox = toPx(Number.isFinite(arc.originX) ? arc.originX : 0) + toPx(offsetX);
   const oy = toPx(Number.isFinite(arc.originY) ? arc.originY : 0) + toPx(offsetY);
@@ -244,8 +257,9 @@ export function renderPerspectiveSlash(
   const inkAbgr = hexToAbgr(INK_CONTOUR_HEX);
   const coreAbgr = hexToAbgr(pal.coreHex);
   const midAbgr = hexToAbgr(pal.midHex);
-  const rimAbgr = hexToAbgr(pal.rimHex);
+  const rimAbgr = heresyOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(pal.rimHex);
   const trailAbgr = hexToAbgr(pal.trailHex);
+  const hotTipAbgr = OBSIDIAN_CRIMSON_ABGR.hotTip;
 
   const arcSpan = Math.abs(geom.endThetaRad - geom.startThetaRad);
   const steps = Math.max(108, Math.ceil(safeRadius * arcSpan * 2.7));
@@ -282,7 +296,31 @@ export function renderPerspectiveSlash(
       const outLx = outEx * cTilt - outEy * sTilt;
       const outLy = outEx * sTilt + outEy * cTilt;
       if (snapPx(oy + outLy) <= maxFloorY) {
-        compositor.putPixel(ox + outLx * facing, oy + outLy, inkAbgr);
+        compositor.putPixel(ox + outLx * facing, oy + outLy, heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : inkAbgr);
+      }
+      if (heresyOn) {
+        const bg1Ex = cosT * (safeRadius + 2.2);
+        const bg1Ey = sinT * (safeRadius + 2.2) * geom.depthSquash;
+        const bg1Lx = bg1Ex * cTilt - bg1Ey * sTilt;
+        const bg1Ly = bg1Ex * sTilt + bg1Ey * cTilt;
+        if (snapPx(oy + bg1Ly) <= maxFloorY) {
+          compositor.putPixel(ox + bg1Lx * facing, oy + bg1Ly, OBSIDIAN_CRIMSON_ABGR.backGlowMid);
+        }
+        const bg2Ex = cosT * (safeRadius + 3.6);
+        const bg2Ey = sinT * (safeRadius + 3.6) * geom.depthSquash;
+        const bg2Lx = bg2Ex * cTilt - bg2Ey * sTilt;
+        const bg2Ly = bg2Ex * sTilt + bg2Ey * cTilt;
+        if (snapPx(oy + bg2Ly) <= maxFloorY) {
+          compositor.ditherPixel(ox + bg2Lx * facing, oy + bg2Ly, OBSIDIAN_CRIMSON_ABGR.backGlowDeep, fade * 0.92);
+          if (i % 2 === 0) {
+            const cr = 255;
+            const cg = heresyTier === 'arch_heresy' ? 0 : 23;
+            const cb = heresyTier === 'arch_heresy' ? 40 : 43;
+            const lw = (heresyTier === 'arch_heresy' ? 0.64 : 0.5) * fade;
+            compositor.addLightPixel(ox + bg1Lx * facing, oy + bg1Ly, cr, cg, cb, lw);
+            compositor.addLightPixel(ox + bg2Lx * facing, oy + bg2Ly, cr, cg, cb, lw * 0.55);
+          }
+        }
       }
 
       const inR = Math.max(2, safeRadius - sample.thicknessPx);
@@ -290,7 +328,15 @@ export function renderPerspectiveSlash(
       const inEy = sinT * inR * geom.depthSquash;
       const inLy = inEx * sTilt + inEy * cTilt;
       if (snapPx(oy + inLy) <= maxFloorY) {
-        compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + inLy, inkAbgr);
+        compositor.putPixel(ox + (inEx * cTilt - inEy * sTilt) * facing, oy + inLy, heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : inkAbgr);
+      }
+      if (heresyOn && inR > 3) {
+        const in2Ex = cosT * (inR - 1.4);
+        const in2Ey = sinT * (inR - 1.4) * geom.depthSquash;
+        const in2Ly = in2Ex * sTilt + in2Ey * cTilt;
+        if (snapPx(oy + in2Ly) <= maxFloorY) {
+          compositor.ditherPixel(ox + (in2Ex * cTilt - in2Ey * sTilt) * facing, oy + in2Ly, OBSIDIAN_CRIMSON_ABGR.backGlowDeep, fade * 0.85);
+        }
       }
     }
 
@@ -305,7 +351,19 @@ export function renderPerspectiveSlash(
       if (snapPx(wy) > maxFloorY) continue;
 
       let col: number;
-      if (!isNearEdge) {
+      if (heresyOn) {
+        if (!isNearEdge) {
+          col = b <= 1 ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : OBSIDIAN_CRIMSON_ABGR.voidCore;
+        } else if (b === 0) {
+          col = normU > 0.72 && fade > 0.3 ? hotTipAbgr : rimAbgr;
+        } else if (b === 1) {
+          col = rimAbgr;
+        } else if (b <= sample.thicknessPx * 0.72) {
+          col = b <= sample.thicknessPx * 0.54 ? OBSIDIAN_CRIMSON_ABGR.voidCore : OBSIDIAN_CRIMSON_ABGR.voidDeep;
+        } else {
+          col = b <= sample.thicknessPx * 0.86 ? rimAbgr : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+        }
+      } else if (!isNearEdge) {
         col = b <= 1 ? trailAbgr : inkAbgr;
       } else if (tier === 'hero_overdrive') {
         col = b <= 1 ? coreAbgr : b <= 2 ? midAbgr : b <= sample.thicknessPx * 0.68 ? rimAbgr : trailAbgr;
@@ -316,12 +374,32 @@ export function renderPerspectiveSlash(
       const depthAlpha = isNearEdge ? 1.0 : 0.64;
       const bandAlpha = b <= 1 ? 1.2 : 1.0 - (b / Math.max(1, sample.thicknessPx)) * 0.36;
       const alpha = clamp01(fade * depthAlpha * bandAlpha);
-      if (isNearEdge && b <= 1 && alpha >= 0.92 && !isWhiff) {
+      if (isNearEdge && (heresyOn ? b <= sample.thicknessPx * 0.86 : b <= 1) && alpha >= 0.78 && !isWhiff) {
         compositor.putPixel(wx, wy, col);
       } else {
         compositor.ditherPixel(wx, wy, col, alpha);
       }
     }
+  }
+
+  if (heresyOn) {
+    const rimStart = samplePerspectiveEllipsePoint(ox, oy, facing, safeRadius + 2, geom.startThetaRad + (geom.endThetaRad - geom.startThetaRad) * 0.52, tilt, geom.depthSquash, scaledBandPx, 1, fade, geom.nearSign);
+    const rimEnd = samplePerspectiveEllipsePoint(ox, oy, facing, safeRadius + 2, geom.endThetaRad - 0.12, tilt, geom.depthSquash, scaledBandPx, 1, fade, geom.nearSign);
+    drawObsidianHotTipGlow(compositor, rimEnd.x, rimEnd.y, 0.78 * fade, 2);
+    renderHeresyArcCrackle(compositor, {
+      mode: 'local',
+      originX: (rimStart.x - toPx(offsetX)) / RENDER_SCALE,
+      originY: (rimStart.y - toPx(offsetY)) / RENDER_SCALE,
+      targetX: (rimEnd.x - toPx(offsetX)) / RENDER_SCALE,
+      targetY: (rimEnd.y - toPx(offsetY)) / RENDER_SCALE,
+      tier: heresyTier,
+      seed: 0x51a5 + snapPx(arc.originX),
+      simTimeMs: p * 140,
+      alpha: fade,
+      offsetX,
+      offsetY,
+    });
+    return;
   }
 
   const nearTheta = geom.startThetaRad + (geom.endThetaRad - geom.startThetaRad) * 0.66;

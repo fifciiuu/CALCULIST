@@ -15,6 +15,15 @@ import {
   toSize,
 } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  drawObsidianHotTipGlow,
+  drawObsidianRimGlowSegment,
+  isHeresyActive,
+  renderHeresyArcCrackle,
+  resolveHeresyRimAbgr,
+} from './heresy_vfx.ts';
 import { POOL_PRIORITY, type RenderPools } from './pools.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 
@@ -40,6 +49,7 @@ export interface GauntletConeFxInput {
   readonly aimElevationRad: number;
   readonly progress: number;
   readonly isCrit: boolean;
+  readonly heresyTier?: HeresyVisualTier | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
   readonly heroVfx?: HeroVfxProfile | undefined;
@@ -52,6 +62,7 @@ export interface GauntletUppercutFxInput {
   readonly aimElevationRad: number;
   readonly progress: number;
   readonly radiusPx: number;
+  readonly heresyTier?: HeresyVisualTier | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
   readonly heroVfx?: HeroVfxProfile | undefined;
@@ -103,11 +114,13 @@ export function renderGauntletKnuckleCone(
   const halfSpread = (input.isCrit ? 6.0 : 5.4) * RENDER_SCALE;
   const ink = hexToAbgr(INK_CONTOUR_HEX);
 
+  const heresyTier: HeresyVisualTier = input.heresyTier ?? 'none';
+  const heresyOn = isHeresyActive(heresyTier);
   const overdrive = resolveSlashPalette(input.heroVfx ?? DEFAULT_HERO_VFX_PROFILE, 'hero_overdrive');
-  const leadCol = hexToAbgr(input.isCrit ? overdrive.coreHex : GAUNTLET_NORMAL_CONE_PALETTE.leadHex);
-  const midCol = hexToAbgr(input.isCrit ? overdrive.midHex : GAUNTLET_NORMAL_CONE_PALETTE.midHex);
-  const rimCol = hexToAbgr(input.isCrit ? overdrive.rimHex : GAUNTLET_NORMAL_CONE_PALETTE.bronzeHex);
-  const deepCol = hexToAbgr(input.isCrit ? overdrive.trailHex : GAUNTLET_NORMAL_CONE_PALETTE.umberHex);
+  const leadCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(input.isCrit ? overdrive.coreHex : GAUNTLET_NORMAL_CONE_PALETTE.leadHex);
+  const midCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr(input.isCrit ? overdrive.midHex : GAUNTLET_NORMAL_CONE_PALETTE.midHex);
+  const rimCol = heresyOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(input.isCrit ? overdrive.rimHex : GAUNTLET_NORMAL_CONE_PALETTE.bronzeHex);
+  const deepCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : hexToAbgr(input.isCrit ? overdrive.trailHex : GAUNTLET_NORMAL_CONE_PALETTE.umberHex);
 
   const frontX = ox + dx * coneLen;
   const frontY = oy + dy * coneLen;
@@ -119,13 +132,13 @@ export function renderGauntletKnuckleCone(
     const sy = oy + py * (s * 0.42);
     const ex = frontX + px * s - dx * tipBack;
     const ey = frontY + py * s - dy * tipBack;
-    const bodyCol = r < 0.34 ? midCol : r < 0.72 ? rimCol : deepCol;
+    const bodyCol = heresyOn ? (r < 0.5 ? midCol : r < 0.82 ? rimCol : deepCol) : (r < 0.34 ? midCol : r < 0.72 ? rimCol : deepCol);
     compositor.drawLineAlpha(sx, sy, ex, ey, bodyCol, Math.min(1, fade * 1.15));
     if (r < 0.88) {
       const lx = ex - dx * 2.4 * RENDER_SCALE;
       const ly = ey - dy * 2.4 * RENDER_SCALE;
-      compositor.drawLineAlpha(lx, ly, ex, ey, leadCol, Math.min(1, fade * 1.25));
-      compositor.putPixel(snapPx(ex + dx), snapPx(ey + dy), ink);
+      compositor.drawLineAlpha(lx, ly, ex, ey, heresyOn && r > 0.35 ? rimCol : leadCol, Math.min(1, fade * 1.25));
+      compositor.putPixel(snapPx(ex + dx), snapPx(ey + dy), heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : ink);
     }
   }
 
@@ -134,7 +147,19 @@ export function renderGauntletKnuckleCone(
     const baseY = oy + py * (edgeSign * (halfSpread * 0.46 + 1));
     const edgeX = frontX + px * (edgeSign * (halfSpread + 1)) - dx * 4.8 * RENDER_SCALE;
     const edgeY = frontY + py * (edgeSign * (halfSpread + 1)) - dy * 4.8 * RENDER_SCALE;
-    compositor.drawLine(baseX, baseY, edgeX, edgeY, ink);
+    compositor.drawLine(baseX, baseY, edgeX, edgeY, heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : ink);
+  }
+
+  if (heresyOn) {
+    drawObsidianRimGlowSegment(compositor, ox, oy, frontX, frontY, Math.max(1.5, halfSpread * 0.55), halfSpread + toSize(3), heresyTier, 0.52 * fade);
+    drawObsidianHotTipGlow(compositor, frontX, frontY, 0.68 * fade, 2);
+    renderHeresyArcCrackle(compositor, {
+      mode: 'local', originX: input.originX, originY: input.originY,
+      targetX: input.originX + dx * 15, targetY: input.originY + dy * 15,
+      tier: heresyTier, seed: 0xfa57 + snapPx(input.originX), simTimeMs: p * 120,
+      alpha: fade, offsetX: input.offsetX, offsetY: input.offsetY,
+    });
+    return;
   }
 
   if (input.isCrit) {
@@ -172,12 +197,14 @@ export function renderGauntletUppercutArc(
   const f = input.facing;
   const radiusX = Math.max(18, input.radiusPx) * RENDER_SCALE;
   const arcCx = ox - radiusX * 0.72 * f;
+  const heresyTier: HeresyVisualTier = input.heresyTier ?? 'none';
+  const heresyOn = isHeresyActive(heresyTier);
   const overdrive = resolveSlashPalette(input.heroVfx ?? DEFAULT_HERO_VFX_PROFILE, 'hero_overdrive');
-  const coreCol = hexToAbgr(overdrive.coreHex);
-  const midCol = hexToAbgr(overdrive.midHex);
-  const rimCol = hexToAbgr(overdrive.rimHex);
-  const trailCol = hexToAbgr(overdrive.trailHex);
-  const inkCol = hexToAbgr(INK_CONTOUR_HEX);
+  const coreCol = heresyOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(overdrive.coreHex);
+  const midCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr(overdrive.midHex);
+  const rimCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(overdrive.rimHex);
+  const trailCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : hexToAbgr(overdrive.trailHex);
+  const inkCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr(INK_CONTOUR_HEX);
 
   const startA = 0.72;
   const endA = -1.68;
@@ -208,9 +235,12 @@ export function renderGauntletUppercutArc(
       const r = radiusX - b;
       const wy = oy + sinA * r;
       if (snapPx(wy) > maxFloorY) continue;
-      const col = b <= 1 ? coreCol : b <= thickness * 0.42 ? midCol : b <= thickness * 0.74 ? rimCol : trailCol;
+      const col = heresyOn
+        ? (b === 0 && normU > 0.72 ? OBSIDIAN_CRIMSON_ABGR.hotTip : b <= 1 ? coreCol : b <= thickness * 0.74 ? midCol : b <= thickness * 0.88 ? rimCol : trailCol)
+        : (b <= 1 ? coreCol : b <= thickness * 0.42 ? midCol : b <= thickness * 0.74 ? rimCol : trailCol);
       const alpha = b <= 1 ? Math.min(1, fade * 1.28) : Math.min(1, fade * (1.08 - (b / Math.max(1, thickness)) * 0.32));
-      compositor.ditherPixel(arcCx + cosA * r * f, wy, col, alpha);
+      if (heresyOn && b <= thickness * 0.74 && alpha >= 0.85) compositor.putPixel(arcCx + cosA * r * f, wy, col);
+      else compositor.ditherPixel(arcCx + cosA * r * f, wy, col, alpha);
     }
   }
 
@@ -218,7 +248,19 @@ export function renderGauntletUppercutArc(
     const sx = ox - toSize(4) * f + s * toSize(4);
     const sy0 = Math.min(maxFloorY, oy + toPx(6 - p * 8));
     const sy1 = sy0 - (12 + (s === 0 ? 5 : 0)) * RENDER_SCALE * fade;
-    compositor.drawLineAlpha(sx, sy0, sx, sy1, s === 0 ? coreCol : rimCol, fade);
+    compositor.drawLineAlpha(sx, sy0, sx, sy1, s === 0 ? (heresyOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol) : (heresyOn ? coreCol : rimCol), fade);
+  }
+
+  if (heresyOn) {
+    drawObsidianRimGlowSegment(compositor, ox - toPx(3) * f, oy, ox - toPx(3) * f, oy - radiusX * 0.9, 2, toSize(5), heresyTier, 0.56 * fade);
+    drawObsidianHotTipGlow(compositor, ox - toPx(3) * f, oy - radiusX * 0.9, 0.72 * fade, 2);
+    renderHeresyArcCrackle(compositor, {
+      mode: 'local', originX: input.originX, originY: input.originY,
+      targetX: input.originX, targetY: input.originY - 22,
+      tier: heresyTier, seed: 0x099e + snapPx(input.originX), simTimeMs: p * 160,
+      alpha: fade, offsetX: input.offsetX, offsetY: input.offsetY,
+    });
+    return;
   }
 
   compositor.drawQuantizedGlow(ox - toPx(3) * f, oy - radiusX * 0.45, toSize(16), overdrive.glowHex, 0.62 * fade, 3);

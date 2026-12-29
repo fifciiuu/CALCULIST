@@ -13,6 +13,8 @@ export interface DevLabUiCallbacks {
   readonly onSelectTarget: (archetypeId: SkeletonArchetypeId) => void;
   readonly onToggleDodge: () => void;
   readonly onToggleLethal: () => void;
+  readonly onCycleHeresy: () => void;
+  readonly onPlayWarp: () => void;
   readonly onToggleHolster: () => void;
   readonly onCycleDamageType: () => void;
   readonly onSetSpeed: (scale: number) => void;
@@ -49,6 +51,8 @@ export interface DevLabUiRefs {
   readonly targetBtns: ReadonlyMap<SkeletonArchetypeId, HTMLButtonElement>;
   readonly btnDodge: HTMLButtonElement;
   readonly btnLethal: HTMLButtonElement;
+  readonly btnHeresy: HTMLButtonElement;
+  readonly btnWarp: HTMLButtonElement;
   readonly btnVictory: HTMLButtonElement;
   readonly btnSurrender: HTMLButtonElement;
   readonly btnHolster: HTMLButtonElement;
@@ -191,17 +195,21 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   btnDodge.dataset.control = 'dodge';
   const btnLethal = makeKbdBtn('L', 'LETHAL', 'Toggle lethal 3-beat tragic collapse', cb.onToggleLethal);
   btnLethal.dataset.control = 'lethal';
-  const btnVictory = makeKbdBtn('V', 'VICTORY', 'Play victory flourish', cb.onPlayVictory);
+  const btnHeresy = makeKbdBtn('H', 'HERESY: OFF', 'Cycle Heresy mode (OFF, HERESY, ARCH)', cb.onCycleHeresy);
+  btnHeresy.dataset.control = 'heresy';
+  const btnWarp = makeKbdBtn('V', 'WARP', 'Preview 160ms cross-up and 110ms return eclipse warp strips', cb.onPlayWarp);
+  btnWarp.dataset.control = 'warp';
+  const btnVictory = makeKbdBtn('C', 'VICTORY', 'Play victory flourish', cb.onPlayVictory);
   btnVictory.dataset.control = 'victory';
   const btnSurrender = makeKbdBtn('S', 'SURRENDER', 'Trigger or queue composed surrender tableau', cb.onRequestSurrender);
   btnSurrender.dataset.control = 'surrender';
-  const btnSwapEquip = makeKbdBtn('X', 'SWAP', 'Trigger 200ms Hybrid glow-materialize equip swap', cb.onSwapEquip);
+  const btnSwapEquip = makeKbdBtn('X', 'SWAP', 'Trigger 600ms Hybrid glow-materialize equip swap', cb.onSwapEquip);
   btnSwapEquip.dataset.control = 'swap-equip';
-  const btnHolster = makeKbdBtn('H', 'HOLSTER', 'Toggle Hybrids-only compact back holster', cb.onToggleHolster);
+  const btnHolster = makeKbdBtn('B', 'HOLSTER', 'Toggle Hybrids-only compact back holster', cb.onToggleHolster);
   btnHolster.dataset.control = 'holster';
   const btnDamageType = makeKbdBtn(null, 'DMG PHYS', 'Cycle Physical, Magic, and True hit-flash', cb.onCycleDamageType);
   btnDamageType.dataset.control = 'dmgtype';
-  secCombat.grid.append(btnDodge, btnLethal, btnVictory, btnSurrender, btnSwapEquip, btnHolster, btnDamageType);
+  secCombat.grid.append(btnDodge, btnLethal, btnHeresy, btnWarp, btnVictory, btnSurrender, btnSwapEquip, btnHolster, btnDamageType);
 
   const secTargets = makeSection('TARGET SKELETON', 'devlab-grid-2');
   const targetBtns = new Map<SkeletonArchetypeId, HTMLButtonElement>();
@@ -296,6 +304,8 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     targetBtns,
     btnDodge,
     btnLethal,
+    btnHeresy,
+    btnWarp,
     btnVictory,
     btnSurrender,
     btnHolster,

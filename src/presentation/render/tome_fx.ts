@@ -1,6 +1,17 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  drawObsidianCrimsonDisc,
+  drawObsidianRimGlowRing,
+  isHeresyActive,
+  renderHeresyArcCrackle,
+  renderHeresyFinisherGlint,
+  resolveHeresyRimAbgr,
+  resolveHeresyRimHex,
+} from './heresy_vfx.ts';
 import { TOME_BASE_PALETTE, type TomeGrimoireVisual } from './tome_book_fx.ts';
 
 export * from './tome_book_fx.ts';
@@ -134,10 +145,12 @@ export function renderTomeSeal(
   ox = 0,
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const cx = toPx(seal.x) + toPx(ox);
   const cy = toPx(seal.y) + toPx(oy);
   const pal = resolveSlashPalette(profile, seal.isCritOverdrive ? 'hero_overdrive' : 'base');
+  const hOn = isHeresyActive(heresyTier);
 
   if (seal.kind === 'tome_whiff_seal') {
     const fade = clamp01(1 - seal.progress * 0.78);
@@ -153,10 +166,10 @@ export function renderTomeSeal(
   }
 
   const overdrive = seal.isCritOverdrive;
-  const outerCol = hexToAbgr(overdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
-  const innerCol = hexToAbgr(overdrive ? '#f8fafc' : TOME_BASE_PALETTE.sigilGoldHex);
-  const hotCol = hexToAbgr(overdrive ? '#ffffff' : TOME_BASE_PALETTE.sigilHotHex);
-  const glowHex = overdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
+  const outerCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(overdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
+  const innerCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(overdrive ? '#f8fafc' : TOME_BASE_PALETTE.sigilGoldHex);
+  const hotCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(overdrive ? '#ffffff' : TOME_BASE_PALETTE.sigilHotHex);
+  const glowHex = hOn ? resolveHeresyRimHex(heresyTier) : overdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
 
   const isGraze = seal.kind === 'tome_graze_seal';
   const flicker = isGraze && seal.progress > 0.6 ? 0.76 : 1;
@@ -165,14 +178,22 @@ export function renderTomeSeal(
   const outerSteps = Math.max(36, snapPx(outerR * 3.2));
   const innerSteps = Math.max(24, snapPx(innerR * 3.0));
 
-  drawInkBackedRing(compositor, cx, cy, outerR, outerSteps, outerCol, flicker, innerCol, seal.spinRad, Math.max(3, Math.floor(outerSteps / 8)), true);
+  if (hOn) {
+    drawObsidianCrimsonDisc(compositor, cx, cy, Math.max(4, innerR * 0.72), heresyTier, 0.92 * flicker, false);
+  }
+  drawInkBackedRing(compositor, cx, cy, outerR, outerSteps, outerCol, flicker, hotCol, seal.spinRad, Math.max(3, Math.floor(outerSteps / 8)), true);
   drawInkBackedRing(compositor, cx, cy, innerR, innerSteps, innerCol, flicker, hotCol, -seal.spinRad * 1.45, Math.max(3, Math.floor(innerSteps / 4)));
-  drawInscribedPolygon(compositor, cx, cy, innerR - 0.5, 4, -seal.spinRad * 1.15, overdrive ? hotCol : outerCol, flicker);
+  drawInscribedPolygon(compositor, cx, cy, innerR - 0.5, 4, -seal.spinRad * 1.15, overdrive && !hOn ? hotCol : outerCol, flicker);
   drawInscribedPolygon(compositor, cx, cy, innerR * 0.62, 4, seal.spinRad * 0.85 + Math.PI * 0.25, innerCol, flicker * 0.92);
 
   compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, INK_ABGR, 0.9 * flicker);
-  compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, innerCol, flicker);
-  compositor.blendPixel(cx, cy, hotCol, flicker);
+  compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : innerCol, flicker);
+  compositor.blendPixel(cx, cy, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hotCol, flicker);
+  if (hOn) {
+    drawObsidianRimGlowRing(compositor, cx, cy, Math.max(4, innerR * 0.8), outerR + toSize(4.5), heresyTier, 0.48 * flicker);
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: seal.x, originY: seal.y, radiusPx: seal.diameterPx * 0.55, tier: heresyTier, seed: 0x70e5, simTimeMs: seal.spinRad * 90, forkCount: 2, alpha: flicker, offsetX: ox, offsetY: oy });
+    return;
+  }
   compositor.drawQuantizedGlow(cx, cy, outerR + toSize(4), glowHex, (overdrive ? 0.44 : 0.36) * flicker, 3);
 }
 
@@ -182,27 +203,29 @@ export function renderTomeRunicMote(
   ox = 0,
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const alpha = clamp01(mote.alpha);
   if (alpha <= 0.03) return;
   const sx = toPx(mote.x) + toPx(ox);
   const sy = toPx(mote.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, mote.isCritOverdrive ? 'hero_overdrive' : 'base');
 
   if (mote.kind === 'page_glint') {
-    const core = hexToAbgr(mote.isBacklash ? '#dc2626' : mote.isCritOverdrive ? '#e0f2fe' : TOME_BASE_PALETTE.sigilHotHex);
-    const arm = hexToAbgr(mote.isBacklash ? '#991b1b' : mote.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilGoldHex);
+    const core = hexToAbgr(mote.isBacklash ? '#dc2626' : hOn ? '#fff1f2' : mote.isCritOverdrive ? '#e0f2fe' : TOME_BASE_PALETTE.sigilHotHex);
+    const arm = hexToAbgr(mote.isBacklash ? '#991b1b' : hOn ? resolveHeresyRimHex(heresyTier) : mote.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilGoldHex);
     compositor.blendPixel(sx, sy + 1, INK_ABGR, alpha * 0.72);
     compositor.blendPixel(sx - 1, sy, arm, alpha * 0.85);
     compositor.blendPixel(sx + 1, sy, arm, alpha * 0.85);
     compositor.blendPixel(sx, sy - 1, arm, alpha * 0.85);
     compositor.blendPixel(sx, sy, core, alpha);
-    compositor.drawQuantizedGlow(sx, sy, toSize(3), mote.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGoldHex, 0.2 * alpha, 2);
+    compositor.drawQuantizedGlow(sx, sy, toSize(3), hOn ? resolveHeresyRimHex(heresyTier) : mote.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGoldHex, 0.2 * alpha, 2);
     return;
   }
 
   if (mote.kind === 'ink_mote') {
-    const accent = hexToAbgr(mote.isBacklash ? '#dc2626' : mote.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
+    const accent = hexToAbgr(mote.isBacklash ? '#dc2626' : hOn ? resolveHeresyRimHex(heresyTier) : mote.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
     const sz = mote.sizePx >= 2 ? 2 : 1;
     compositor.fillRectAlpha(sx, sy, sz, sz, PAGE_INK, alpha * 0.94);
     compositor.blendPixel(sx, sy - 1, accent, alpha * 0.78);
@@ -213,11 +236,13 @@ export function renderTomeRunicMote(
   const col = hexToAbgr(
     mote.isBacklash
       ? '#dc2626'
-      : mote.isCritOverdrive
-        ? (mote.kind === 'seal_scatter' ? '#ffffff' : pal.rimHex)
-        : (mote.kind === 'seal_scatter' ? TOME_BASE_PALETTE.sigilGoldHex : TOME_BASE_PALETTE.sigilCoreHex),
+      : hOn
+        ? (mote.kind === 'seal_scatter' ? '#fff1f2' : resolveHeresyRimHex(heresyTier))
+        : mote.isCritOverdrive
+          ? (mote.kind === 'seal_scatter' ? '#ffffff' : pal.rimHex)
+          : (mote.kind === 'seal_scatter' ? TOME_BASE_PALETTE.sigilGoldHex : TOME_BASE_PALETTE.sigilCoreHex),
   );
-  const glowHex = mote.isBacklash ? '#dc2626' : mote.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
+  const glowHex = mote.isBacklash ? '#dc2626' : hOn ? resolveHeresyRimHex(heresyTier) : mote.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
   const sz = mote.sizePx >= 2 ? 2 : 1;
   compositor.blendPixel(sx, sy + sz, INK_ABGR, alpha * 0.88);
   compositor.fillRectAlpha(sx, sy, sz, sz, col, alpha);
@@ -234,6 +259,7 @@ export function renderTomeMandala(
   ox = 0,
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const p = clamp01(mandala.progress);
   const fade = mandala.phase === 'bloom' ? 1 : p < 0.28 ? 1 : clamp01(1 - (p - 0.28) / 0.72);
@@ -243,11 +269,12 @@ export function renderTomeMandala(
   const oyPx = toPx(oy);
   const cx = toPx(mandala.x) + oxPx;
   const cy = toPx(mandala.y) + oyPx;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, mandala.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const rimCol = hexToAbgr(pal.rimHex);
-  const midCol = hexToAbgr(pal.midHex);
-  const coreCol = hexToAbgr('#ffffff');
-  const goldCol = hexToAbgr(pal.glintHex);
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(pal.rimHex);
+  const midCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(pal.midHex);
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr('#ffffff');
+  const goldCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : hexToAbgr(pal.glintHex);
 
   const scale = mandala.phase === 'bloom' ? 0.44 + 0.56 * Math.sin(p * Math.PI * 0.5) : 1 + p * 0.14;
   const outerR = Math.max(9, (mandala.diameterPx * 0.5 - 1) * scale * RENDER_SCALE);
@@ -296,6 +323,16 @@ export function renderTomeMandala(
   drawInscribedPolygon(compositor, cx, cy, midR - 0.5, 4, mandala.spinRad * 0.9, coreCol, fade, true);
   drawInscribedPolygon(compositor, cx, cy, midR - 0.5, 4, mandala.spinRad * 0.9 + Math.PI * 0.25, goldCol, fade, true);
 
+  if (hOn) {
+    drawObsidianCrimsonDisc(compositor, cx, cy, Math.max(5, innerR * 0.92), heresyTier, fade, false);
+    compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, OBSIDIAN_CRIMSON_ABGR.voidCore, fade);
+    drawObsidianRimGlowRing(compositor, cx, cy, Math.max(4, innerR), outerR + toSize(6), heresyTier, (mandala.phase === 'slam' ? 0.44 : 0.52) * fade);
+    renderHeresyArcCrackle(compositor, { mode: 'radial', originX: mandala.x, originY: mandala.y, radiusPx: mandala.diameterPx * 0.56, tier: heresyTier, seed: 0x70a4, simTimeMs: mandala.spinRad * 85, alpha: fade, offsetX: ox, offsetY: oy });
+    if (mandala.phase === 'bloom' && p >= 0.36) {
+      renderHeresyFinisherGlint(compositor, mandala.x, mandala.y, clamp01((p - 0.36) / 0.64), heresyTier, ox, oy, p * 400);
+    }
+    return;
+  }
   compositor.fillRectAlpha(cx - 3, cy - 3, 7, 7, INK_ABGR, fade);
   compositor.fillRectAlpha(cx - 2, cy - 2, 5, 5, goldCol, fade);
   compositor.fillRectAlpha(cx - 1, cy - 1, 3, 3, coreCol, fade);
@@ -372,19 +409,21 @@ export function renderTomeImpactBurst(
   ox = 0,
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const p = clamp01(burst.progress);
   const fade = clamp01(1 - p);
   if (fade <= 0.04) return;
   const cx = toPx(burst.x) + toPx(ox);
   const cy = toPx(burst.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, burst.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const rimCol = hexToAbgr(burst.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
-  const goldCol = hexToAbgr(burst.isCritOverdrive ? '#ffffff' : TOME_BASE_PALETTE.sigilGoldHex);
-  const glowHex = burst.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(burst.isCritOverdrive ? pal.rimHex : TOME_BASE_PALETTE.sigilCoreHex);
+  const goldCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(burst.isCritOverdrive ? '#ffffff' : TOME_BASE_PALETTE.sigilGoldHex);
+  const glowHex = hOn ? resolveHeresyRimHex(heresyTier) : burst.isCritOverdrive ? pal.glowHex : TOME_BASE_PALETTE.sigilGlowHex;
 
   const r = Math.max(5, burst.radiusPx * (0.45 + p * 0.85) * RENDER_SCALE);
-  drawInkBackedRing(compositor, cx, cy, r, 30, rimCol, fade, goldCol, p * 3.2, 4, burst.isCritOverdrive);
+  drawInkBackedRing(compositor, cx, cy, r, 30, rimCol, fade, goldCol, p * 3.2, 4, burst.isCritOverdrive || hOn);
 
   const shardCount = burst.radiusPx >= 14 ? 8 : 6;
   const shardHalf = 2 * RENDER_SCALE;
@@ -398,7 +437,8 @@ export function renderTomeImpactBurst(
     compositor.drawLineAlpha(sx - dx, sy - dy + 1, sx + dx, sy + dy + 1, INK_ABGR, fade * 0.82);
     compositor.drawLineAlpha(sx - dx, sy - dy, sx + dx, sy + dy, i % 2 === 0 ? goldCol : rimCol, fade);
   }
-  compositor.drawQuantizedGlow(cx, cy, r + toSize(4), glowHex, 0.36 * fade, 2);
+  if (hOn) drawObsidianRimGlowRing(compositor, cx, cy, Math.max(2, r - 1), r + toSize(4), heresyTier, 0.45 * fade);
+  else compositor.drawQuantizedGlow(cx, cy, r + toSize(4), glowHex, 0.36 * fade, 2);
 }
 
 export function renderTomeBattleLayer(
@@ -408,20 +448,21 @@ export function renderTomeBattleLayer(
   oy = 0,
   profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
   skipMandala = false,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   if (!tome) return;
   for (let i = 0; i < tome.runicMotes.length; i += 1) {
     const m = tome.runicMotes[i];
-    if (m) renderTomeRunicMote(compositor, m, ox, oy, profile);
+    if (m) renderTomeRunicMote(compositor, m, ox, oy, profile, heresyTier);
   }
   for (let i = 0; i < tome.seals.length; i += 1) {
     const seal = tome.seals[i];
-    if (seal) renderTomeSeal(compositor, seal, ox, oy, profile);
+    if (seal) renderTomeSeal(compositor, seal, ox, oy, profile, heresyTier);
   }
   for (let i = 0; i < tome.impactBursts.length; i += 1) {
     const burst = tome.impactBursts[i];
-    if (burst) renderTomeImpactBurst(compositor, burst, ox, oy, profile);
+    if (burst) renderTomeImpactBurst(compositor, burst, ox, oy, profile, heresyTier);
   }
   if (tome.backlashGlyph) renderTomeBacklashGlyph(compositor, tome.backlashGlyph, ox, oy);
-  if (!skipMandala && tome.mandala) renderTomeMandala(compositor, tome.mandala, ox, oy, profile);
+  if (!skipMandala && tome.mandala) renderTomeMandala(compositor, tome.mandala, ox, oy, profile, heresyTier);
 }

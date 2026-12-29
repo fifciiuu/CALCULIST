@@ -14,6 +14,7 @@ import type { AstralOrbWeaponVisual } from './astral_orb_fx.ts';
 import type { BowWeaponVisual } from './bow_fx.ts';
 import type { DaggersWeaponVisual } from './daggers_fx.ts';
 import type { TomeGrimoireVisual } from './tome_fx.ts';
+import type { HeresyVisualTier } from './heresy_vfx.ts';
 import type {
   FacingDirection,
   SkeletonSockets,
@@ -143,6 +144,7 @@ export interface MeleeWeaponRenderOptions {
   readonly bowState?: BowWeaponVisual | null | undefined;
   readonly daggersState?: DaggersWeaponVisual | null | undefined;
   readonly astralOrbState?: AstralOrbWeaponVisual | null | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 
 export interface PinnedWorldWeaponRenderOptions {
@@ -298,6 +300,7 @@ export function renderMeleeWeapon(
       bowState: options.bowState,
       daggersState: options.daggersState,
       astralOrbState: options.astralOrbState,
+      heresyTier: options.heresyTier,
     });
     return;
   }

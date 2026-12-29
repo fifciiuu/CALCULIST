@@ -7,6 +7,15 @@ import {
   toPx,
   toSize,
 } from './compositor.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  drawObsidianHotTipGlow,
+  drawObsidianRimGlowSegment,
+  isHeresyActive,
+  renderHeresyArcCrackle,
+  resolveHeresyRimAbgr,
+} from './heresy_vfx.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 
 export interface SpearThrustFxInput {
@@ -17,6 +26,7 @@ export interface SpearThrustFxInput {
   readonly progress: number;
   readonly isImpale: boolean;
   readonly isCrit: boolean;
+  readonly heresyTier?: HeresyVisualTier | undefined;
   readonly offsetX?: number | undefined;
   readonly offsetY?: number | undefined;
 }
@@ -148,14 +158,24 @@ export function renderSpearThrustFx(
   const tailPxY = toPx(geom.tailY) + oyPx;
   const halfSpreadPx = geom.coneHalfSpreadPx * RENDER_SCALE;
 
-  const coreCol = hexToAbgr('#ffffff');
-  const midCol = hexToAbgr(input.isImpale ? '#48d6ff' : input.isCrit ? '#dce8f8' : '#c6d4e1');
-  const rimCol = hexToAbgr(input.isImpale ? '#f2c14e' : input.isCrit ? '#29b6f6' : '#5e6b85');
-  const inkCol = hexToAbgr(INK_CONTOUR_HEX);
+  const heresyTier: HeresyVisualTier = input.heresyTier ?? 'none';
+  const heresyOn = isHeresyActive(heresyTier);
+  const heresyRim = resolveHeresyRimAbgr(heresyTier);
+  const coreCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr('#ffffff');
+  const midCol = heresyOn
+    ? heresyRim
+    : hexToAbgr(input.isImpale ? '#48d6ff' : input.isCrit ? '#dce8f8' : '#c6d4e1');
+  const rimCol = heresyOn
+    ? OBSIDIAN_CRIMSON_ABGR.backGlowBright
+    : hexToAbgr(input.isImpale ? '#f2c14e' : input.isCrit ? '#29b6f6' : '#5e6b85');
+  const inkCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr(INK_CONTOUR_HEX);
+  const tipCol = heresyOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol;
 
   for (let s = -halfSpreadPx; s <= halfSpreadPx; s += 0.6) {
     const ratio = Math.abs(s) / Math.max(0.5, halfSpreadPx);
-    const col = ratio < 0.24 ? coreCol : ratio < 0.68 ? midCol : rimCol;
+    const col = heresyOn
+      ? (ratio < 0.42 ? coreCol : ratio < 0.78 ? midCol : rimCol)
+      : (ratio < 0.24 ? coreCol : ratio < 0.68 ? midCol : rimCol);
     const startShift = ratio * (input.isImpale ? 7.5 : 5.2) * RENDER_SCALE;
     const x0 = tailPxX + px * s + dx * startShift;
     const y0 = tailPxY + py * s + dy * startShift;
@@ -198,7 +218,7 @@ export function renderSpearThrustFx(
     tipBaseY,
     tipBaseX - dx * chevBack + px * chevHalf,
     tipBaseY - dy * chevBack + py * chevHalf,
-    coreCol,
+    tipCol,
     fade,
   );
   compositor.drawLineAlpha(
@@ -206,7 +226,7 @@ export function renderSpearThrustFx(
     tipBaseY,
     tipBaseX - dx * chevBack - px * chevHalf,
     tipBaseY - dy * chevBack - py * chevHalf,
-    coreCol,
+    tipCol,
     fade,
   );
 
@@ -219,9 +239,9 @@ export function renderSpearThrustFx(
     dy,
     px,
     py,
-    coreCol,
-    input.isImpale ? midCol : rimCol,
-    inkCol,
+    heresyOn ? midCol : coreCol,
+    heresyOn ? tipCol : input.isImpale ? midCol : rimCol,
+    heresyOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : inkCol,
     input.isImpale,
   );
   drawOrientedSonicRing(
@@ -233,11 +253,34 @@ export function renderSpearThrustFx(
     dy,
     px,
     py,
-    input.isImpale ? rimCol : coreCol,
+    heresyOn ? rimCol : input.isImpale ? rimCol : coreCol,
     midCol,
-    inkCol,
+    heresyOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : inkCol,
     false,
   );
+
+  if (heresyOn) {
+    drawObsidianRimGlowSegment(
+      compositor, tailPxX, tailPxY, tipPxX, tipPxY,
+      Math.max(1.5, halfSpreadPx * 0.45), halfSpreadPx + toSize(3.5),
+      heresyTier, (input.isImpale ? 0.56 : 0.44) * fade,
+    );
+    drawObsidianHotTipGlow(compositor, tipPxX, tipPxY, 0.72 * fade, 2);
+    renderHeresyArcCrackle(compositor, {
+      mode: 'local',
+      originX: geom.tailX,
+      originY: geom.tailY,
+      targetX: geom.tipX,
+      targetY: geom.tipY,
+      tier: heresyTier,
+      seed: 0x59ea + snapPx(input.originX),
+      simTimeMs: p * 140,
+      alpha: fade,
+      offsetX: input.offsetX,
+      offsetY: input.offsetY,
+    });
+    return;
+  }
 
   const glowHex = input.isImpale ? '#29b6f6' : input.isCrit ? '#48d6ff' : '#c6d4e1';
   compositor.drawQuantizedGlow(

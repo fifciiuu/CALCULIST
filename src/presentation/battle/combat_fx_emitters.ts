@@ -3,6 +3,12 @@ import type { SeededRng } from '../../core/rng.ts';
 import { getWeaponById } from '../../data/weapons.ts';
 import { BIOME_SURFACE_PROFILES, type SurfaceMaterialId } from '../physics/physics_types.ts';
 import { FLOOR_Y, INK_CONTOUR_HEX } from '../render/compositor.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_PALETTE,
+  isHeresyActive,
+  resolveImpactPalette,
+} from '../render/heresy_vfx.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import { ARCHETYPE_SPECS, type SkeletonRig } from '../render/skeletons.ts';
 import type { SlashArcStyle } from '../render/weapon_renderer.ts';
@@ -36,6 +42,7 @@ export interface ActiveSlashEntry {
   readonly facing: 1 | -1;
   aimElevationRad: number;
   readonly isCrit: boolean;
+  readonly heresyTier?: HeresyVisualTier | undefined;
   readonly radiusPx: number;
   ageMs: number;
   readonly maxLifeMs: number;
@@ -101,6 +108,7 @@ export function spawnAirPullParticle(
   rng: SeededRng,
   targetX: number,
   targetY: number,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const ang = rng.next() * Math.PI * 2;
   const dist = 16 + rng.next() * 14;
@@ -108,6 +116,7 @@ export function spawnAirPullParticle(
   const sy = targetY + Math.sin(ang) * dist;
   const lifeMs = 150 + rng.nextInt(0, 70);
   const sec = lifeMs * 0.001;
+  const hOn = isHeresyActive(heresyTier);
   pools.spawnCombatFx({
     priority: POOL_PRIORITY.HIGH,
     maxLifeMs: lifeMs,
@@ -118,8 +127,10 @@ export function spawnAirPullParticle(
     vx: (targetX - sx) / sec,
     vy: (targetY - sy) / sec,
     sizePx: 1,
-    colorHex: rng.next() > 0.35 ? '#f2c14e' : '#e8eef7',
-    lightColorHex: '#f2c14e',
+    colorHex: hOn
+      ? (rng.next() > 0.35 ? OBSIDIAN_CRIMSON_PALETTE.rimElectricHex : OBSIDIAN_CRIMSON_PALETTE.hotTipHex)
+      : (rng.next() > 0.35 ? '#f2c14e' : '#e8eef7'),
+    lightColorHex: hOn ? OBSIDIAN_CRIMSON_PALETTE.rimElectricHex : '#f2c14e',
     lightRadiusPx: 4,
     lightIntensity: 0.32,
     glowBands: 2,
@@ -132,8 +143,10 @@ export function spawnBladeDissolveSparks(
   x: number,
   y: number,
   isCrit: boolean,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const count = isCrit ? 7 : 4;
+  const hOn = isHeresyActive(heresyTier);
   for (let i = 0; i < count; i += 1) {
     const ang = rng.next() * Math.PI * 2;
     const spd = 22 + rng.next() * 34;
@@ -149,7 +162,9 @@ export function spawnBladeDissolveSparks(
       gravityPxPerSec2: 140,
       dragPerSec: 3.0,
       sizePx: 1,
-      colorHex: isCrit && i % 2 === 0 ? '#f2c14e' : '#dce6f5',
+      colorHex: hOn
+        ? (i % 3 === 0 ? OBSIDIAN_CRIMSON_PALETTE.voidCoreHex : i % 2 === 0 ? OBSIDIAN_CRIMSON_PALETTE.rimElectricHex : OBSIDIAN_CRIMSON_PALETTE.backGlowBrightHex)
+        : (isCrit && i % 2 === 0 ? '#f2c14e' : '#dce6f5'),
     });
   }
 }
@@ -296,17 +311,13 @@ export function emitHitFeedbackFx(
   defenderRig: SkeletonRig,
   defenderHomeX: number,
   dmgWeight = 1,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const defSockets = defenderRig.getSockets();
   const offsetY = computeHitHeightOffsetY(weaponId, verdict, hitIndex);
-  const sparkColor =
-    damageType === 'MAGIC'
-      ? '#3fd2e8'
-      : damageType === 'TRUE'
-        ? '#f55362'
-        : verdict === 'Crit' && isFinalHit
-          ? '#f2c14e'
-          : '#dce6f5';
+  const impPal = resolveImpactPalette(heresyTier, damageType, verdict === 'Crit' && isFinalHit);
+  const sparkColor = impPal.sparkPrimaryHex;
+  const sparkCore = impPal.isHeresy ? impPal.hotTipHex : '#ffffff';
   const risingBias =
     (weaponId === 'greatsword' && verdict === 'Crit' && hitIndex === 0) ||
     (weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1) ||
@@ -330,7 +341,7 @@ export function emitHitFeedbackFx(
     defSockets.hurtbox.centerY + offsetY * 0.4,
     verdict === 'Crit' && isFinalHit ? 18 : verdict === 'Graze' ? 6 : 11,
     sparkColor,
-    '#ffffff',
+    sparkCore,
     verdict === 'Crit' && isFinalHit,
     risingBias,
   );

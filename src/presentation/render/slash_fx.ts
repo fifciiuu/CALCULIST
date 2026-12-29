@@ -12,6 +12,14 @@ import {
   renderGauntletKnuckleCone,
   renderGauntletUppercutArc,
 } from './gauntlet_fx.ts';
+import {
+  type HeresyVisualTier,
+  OBSIDIAN_CRIMSON_ABGR,
+  drawObsidianHotTipGlow,
+  isHeresyActive,
+  renderHeresyArcCrackle,
+  resolveHeresyRimAbgr,
+} from './heresy_vfx.ts';
 import type { FacingDirection } from './skeleton_types.ts';
 import { renderSpearThrustFx } from './thrust_fx.ts';
 
@@ -44,6 +52,7 @@ export interface ActiveSlashArc {
   readonly isCrit: boolean;
   readonly radiusPx: number;
   readonly bladeLocked: boolean;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 
 export function renderFinisherGlint(
@@ -133,6 +142,7 @@ export function renderMeleeSlashArc(
       progress: p,
       isImpale: arc.style === 'spear_impale',
       isCrit: arc.isCrit,
+      heresyTier: arc.heresyTier,
       offsetX,
       offsetY,
     });
@@ -147,6 +157,7 @@ export function renderMeleeSlashArc(
       aimElevationRad: aim,
       progress: p,
       isCrit: arc.isCrit,
+      heresyTier: arc.heresyTier,
       offsetX,
       offsetY,
     });
@@ -161,6 +172,7 @@ export function renderMeleeSlashArc(
       aimElevationRad: aim,
       progress: p,
       radiusPx: arc.radiusPx,
+      heresyTier: arc.heresyTier,
       offsetX,
       offsetY,
     });
@@ -169,7 +181,10 @@ export function renderMeleeSlashArc(
 
   const isWhiff = arc.style === 'whiff_air';
   const isGraze = arc.style === 'graze_clip';
+  const heresyTier: HeresyVisualTier = arc.heresyTier ?? 'none';
+  const heresyOn = isHeresyActive(heresyTier) && !isWhiff;
   const isGreatswordOverhead = arc.style === 'greatsword_overhead';
+  const heresyRim = resolveHeresyRimAbgr(heresyTier);
   const edgeCol = hexToAbgr(isWhiff ? '#8e889c' : isGraze ? '#d49a52' : '#ffffff');
   const midCol = hexToAbgr(
     isWhiff
@@ -287,7 +302,23 @@ export function renderMeleeSlashArc(
     if (!isWhiff && thickness >= 2 && fade > 0.35) {
       const outY = oy + sinA * (scaledRadiusX + 1);
       if (snapPx(outY) <= maxFloorY) {
-        compositor.putPixel(ox + cosA * (scaledRadiusX + 1) * f, outY, inkCol);
+        compositor.putPixel(ox + cosA * (scaledRadiusX + 1) * f, outY, heresyOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : inkCol);
+      }
+      if (heresyOn) {
+        const bg1Y = oy + sinA * (scaledRadiusX + 2.3);
+        const bg2Y = oy + sinA * (scaledRadiusX + 3.6);
+        if (snapPx(bg1Y) <= maxFloorY) {
+          compositor.putPixel(ox + cosA * (scaledRadiusX + 2.3) * f, bg1Y, OBSIDIAN_CRIMSON_ABGR.backGlowMid);
+        }
+        if (snapPx(bg2Y) <= maxFloorY) {
+          compositor.ditherPixel(ox + cosA * (scaledRadiusX + 3.6) * f, bg2Y, OBSIDIAN_CRIMSON_ABGR.backGlowDeep, fade * 0.9);
+          if (i % 2 === 0) {
+            const cg = heresyTier === 'arch_heresy' ? 0 : 23;
+            const cb = heresyTier === 'arch_heresy' ? 40 : 43;
+            compositor.addLightPixel(ox + cosA * (scaledRadiusX + 2.3) * f, bg1Y, 255, cg, cb, 0.56 * fade);
+            compositor.addLightPixel(ox + cosA * (scaledRadiusX + 3.6) * f, bg2Y, 255, cg, cb, 0.3 * fade);
+          }
+        }
       }
     }
 
@@ -295,13 +326,49 @@ export function renderMeleeSlashArc(
       const r = scaledRadiusX - b;
       const wy = oy + sinA * r;
       if (snapPx(wy) > maxFloorY) continue;
-      const col = b <= 1 ? edgeCol : b <= thickness * 0.55 ? midCol : trailCol;
+      let col: number;
+      if (heresyOn) {
+        col = b === 0 && normU > 0.72 && fade > 0.35
+          ? OBSIDIAN_CRIMSON_ABGR.hotTip
+          : b <= 1
+            ? heresyRim
+            : b <= thickness * 0.72
+              ? OBSIDIAN_CRIMSON_ABGR.voidCore
+              : b <= thickness * 0.88
+                ? OBSIDIAN_CRIMSON_ABGR.backGlowBright
+                : OBSIDIAN_CRIMSON_ABGR.backGlowMid;
+      } else {
+        col = b <= 1 ? edgeCol : b <= thickness * 0.55 ? midCol : trailCol;
+      }
       const alpha = b <= 1 ? Math.min(1, fade * 1.25) : Math.min(1, fade * (1.05 - (b / Math.max(1, thickness)) * 0.35));
-      compositor.ditherPixel(ox + cosA * r * f, wy, col, alpha);
+      if (heresyOn && b <= thickness * 0.72 && alpha >= 0.85) compositor.putPixel(ox + cosA * r * f, wy, col);
+      else compositor.ditherPixel(ox + cosA * r * f, wy, col, alpha);
     }
   }
 
   const midAng = (startA + endA) * 0.5 + aim * 0.55;
+  if (heresyOn) {
+    const endAng = endA - 0.12 + aim * (isGreatswordOverhead ? 0.18 : 0.55);
+    const rx0 = ox + Math.cos(midAng) * (scaledRadiusX + 2) * f;
+    const ry0 = Math.min(maxFloorY, oy + Math.sin(midAng) * (scaledRadiusX + 2) * squashY);
+    const rx1 = ox + Math.cos(endAng) * (scaledRadiusX + 2) * f;
+    const ry1 = Math.min(maxFloorY, oy + Math.sin(endAng) * (scaledRadiusX + 2) * squashY);
+    drawObsidianHotTipGlow(compositor, rx1, ry1, 0.78 * fade, 2);
+    renderHeresyArcCrackle(compositor, {
+      mode: 'local',
+      originX: (rx0 - toPx(offsetX)) / RENDER_SCALE,
+      originY: (ry0 - toPx(offsetY)) / RENDER_SCALE,
+      targetX: (rx1 - toPx(offsetX)) / RENDER_SCALE,
+      targetY: (ry1 - toPx(offsetY)) / RENDER_SCALE,
+      tier: heresyTier,
+      seed: 0x67ea + snapPx(arc.originX),
+      simTimeMs: p * 150,
+      alpha: fade,
+      offsetX,
+      offsetY,
+    });
+    return;
+  }
   const glowX = ox + Math.cos(midAng) * (scaledRadiusX * 0.85) * f;
   const glowY = oy + Math.sin(midAng) * (scaledRadiusX * 0.85) * squashY;
   compositor.drawQuantizedGlow(

@@ -35,6 +35,7 @@ import {
   toPx,
 } from '../presentation/render/compositor.ts';
 import { type RenderPools, createRenderPools } from '../presentation/render/pools.ts';
+import type { HeresyVisualTier } from '../presentation/render/heresy_vfx.ts';
 import {
   SKELETON_ARCHETYPE_IDS,
   type SkeletonArchetypeId,
@@ -61,6 +62,7 @@ export interface DevLabSnapshot {
   readonly targetArchetype: SkeletonArchetypeId;
   readonly attackerArchetype: SkeletonArchetypeId;
   readonly damageType: DamageType;
+  readonly heresyTier: HeresyVisualTier;
   readonly forceDodge: boolean;
   readonly forceLethal: boolean;
   readonly showHolster: boolean;
@@ -89,6 +91,9 @@ export interface DevLabController {
   setTargetArchetype(archetypeId: SkeletonArchetypeId): void;
   setAttackerArchetype(archetypeId: SkeletonArchetypeId): void;
   setDamageType(damageType: DamageType): void;
+  setHeresyTier(tier: HeresyVisualTier): void;
+  cycleHeresyTier(): void;
+  playWarpPreview(): void;
   setForceDodge(enabled: boolean): void;
   setForceLethal(enabled: boolean): void;
   setShowHolster(enabled: boolean): void;
@@ -137,6 +142,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   let targetArchetype: SkeletonArchetypeId = 'Humanoid';
   let attackerArchetype: SkeletonArchetypeId = 'Humanoid';
   let damageType: DamageType = 'PHYSICAL';
+  let heresyTier: HeresyVisualTier = 'none';
   let forceDodge = false;
   let forceLethal = false;
   let showHolster = false;
@@ -184,6 +190,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onSelectTarget: (arch) => setTargetArchetype(arch),
     onToggleDodge: () => setForceDodge(!forceDodge),
     onToggleLethal: () => setForceLethal(!forceLethal),
+    onCycleHeresy: () => cycleHeresyTier(),
+    onPlayWarp: () => playWarpPreview(),
     onToggleHolster: () => setShowHolster(!showHolster),
     onCycleDamageType: () => setDamageType(nextDamageType(damageType)),
     onSetSpeed: (s) => { setPaused(false); setTimeScale(s); },
@@ -247,6 +255,10 @@ export function mountDevLab(root: HTMLElement): DevLabController {
 
     ui.btnDodge.classList.toggle('is-active', forceDodge);
     ui.btnLethal.classList.toggle('is-active', forceLethal);
+    setButtonLabel(ui.btnHeresy, heresyTier === 'arch_heresy' ? 'HERESY: ARCH' : heresyTier === 'heresy' ? 'HERESY: ON' : 'HERESY: OFF');
+    ui.btnHeresy.classList.toggle('is-heresy', heresyTier !== 'none');
+    ui.btnHeresy.classList.toggle('is-arch-heresy', heresyTier === 'arch_heresy');
+    ui.btnWarp.classList.toggle('is-active', choreographer.isWarpPreviewRunning());
     ui.btnVictory.classList.toggle('is-active', choreographer.isVictoryFlourishRunning());
     const surrPending = choreographer.isPendingSurrender();
     const surrRunning = choreographer.isSurrenderRunning();
@@ -367,14 +379,18 @@ export function mountDevLab(root: HTMLElement): DevLabController {
       : 0;
     const scaleText = `${layout.scale.toFixed(2)}X`;
     ui.pillClock.textContent = `T ${snapPx(simMs)}MS ${clock.getTimeScale().toFixed(2)}X${clock.isHitstopActive() ? ' HITSTOP' : ''}`;
-    const actionTag = battleSnap.actionRunning
-      ? `${snapPx(battleSnap.actionElapsedMs)}MS${battleSnap.pendingSurrender ? ' SURR QUEUED' : ''}`
-      : battleSnap.surrenderRunning
-        ? (battleSnap.surrenderHeld ? 'SURRENDER HELD' : `SURR ${snapPx(battleSnap.surrenderElapsedMs)}MS`)
-        : battleSnap.victoryFlourishRunning
-          ? 'VICTORY'
-          : 'READY';
-    ui.pillAction.textContent = `${weaponId.toUpperCase()} ${verdict.toUpperCase()} ${actionTag}`;
+    const actionTag = battleSnap.eclipseWarp?.active
+      ? `WARP ${battleSnap.eclipseWarp.kind.toUpperCase()} ${snapPx(battleSnap.eclipseWarp.elapsedMs)}MS`
+      : battleSnap.actionRunning
+        ? `${snapPx(battleSnap.actionElapsedMs)}MS${battleSnap.pendingSurrender ? ' SURR QUEUED' : ''}`
+        : battleSnap.surrenderRunning
+          ? (battleSnap.surrenderHeld ? 'SURRENDER HELD' : `SURR ${snapPx(battleSnap.surrenderElapsedMs)}MS`)
+          : battleSnap.victoryFlourishRunning
+            ? 'VICTORY'
+            : 'READY';
+    const heresyBadge = heresyTier === 'arch_heresy' ? ' [ARCH]' : heresyTier === 'heresy' ? ' [HERESY]' : '';
+    ui.pillAction.textContent = `${weaponId.toUpperCase()} ${verdict.toUpperCase()}${heresyBadge} ${actionTag}`;
+    ui.pillAction.classList.toggle('is-heresy', heresyTier !== 'none');
     ui.pillStandoff.textContent = `CAM ${snapPx(battleSnap.camera.x)} DASHX ${snapPx(battleSnap.dashX)} HP ${battleSnap.defenderHp}`;
     ui.pillPools.textContent = `FX ${stats.combatFx.activeCount} FLT ${stats.floater.activeCount}`;
     ui.pillViewport.textContent = `${layout.sourceWidth}X${layout.sourceHeight} ${scaleText}`;
@@ -400,6 +416,9 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function setTargetArchetype(arch: SkeletonArchetypeId): void { targetArchetype = arch; choreographer.setDefenderArchetype(arch); syncUiState(); renderFrame(); }
   function setAttackerArchetype(arch: SkeletonArchetypeId): void { attackerArchetype = arch; choreographer.setAttackerArchetype(arch); syncUiState(); renderFrame(); }
   function setDamageType(next: DamageType): void { damageType = next; syncUiState(); renderFrame(); }
+  function setHeresyTier(next: HeresyVisualTier): void { heresyTier = next; choreographer.setHeresyTier(next); syncUiState(); renderFrame(); }
+  function cycleHeresyTier(): void { setHeresyTier(heresyTier === 'none' ? 'heresy' : heresyTier === 'heresy' ? 'arch_heresy' : 'none'); }
+  function playWarpPreview(): void { mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear(); choreographer.playEclipseWarpPreview(); syncUiState(); renderFrame(); }
   function setForceDodge(enabled: boolean): void { forceDodge = enabled; if (enabled) forceLethal = false; syncUiState(); renderFrame(); }
   function setForceLethal(enabled: boolean): void { forceLethal = enabled; if (enabled) forceDodge = false; syncUiState(); renderFrame(); }
   function setShowHolster(enabled: boolean): void { showHolster = enabled; choreographer.setHolsterWeapon(resolveHolsterWeapon(weaponId)); syncUiState(); renderFrame(); }
@@ -434,7 +453,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function playStrike(): void {
     mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear();
     choreographer.setHolsterWeapon(resolveHolsterWeapon(weaponId));
-    choreographer.playMeleeAction({ weaponId, verdict, damageType, forceDodge, forceLethal, targetHp: forceLethal ? 45 : 180, targetMaxHp: 180 });
+    choreographer.playMeleeAction({ weaponId, verdict, damageType, forceDodge, forceLethal, heresyTier, targetHp: forceLethal ? 45 : 180, targetMaxHp: 180 });
     syncUiState(); renderFrame();
   }
 
@@ -540,10 +559,12 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     if (code === 'KeyT') { setVerdict('Backlash', true); return; }
     if (code === 'KeyD') { setForceDodge(!forceDodge); return; }
     if (code === 'KeyL') { setForceLethal(!forceLethal); return; }
-    if (code === 'KeyV') { playVictoryFlourish(); return; }
+    if (code === 'KeyH') { cycleHeresyTier(); return; }
+    if (code === 'KeyV') { playWarpPreview(); return; }
+    if (code === 'KeyC') { playVictoryFlourish(); return; }
     if (code === 'KeyS') { requestSurrender(); return; }
     if (code === 'KeyX') { swapEquip(); return; }
-    if (code === 'KeyH') { setShowHolster(!showHolster); return; }
+    if (code === 'KeyB') { setShowHolster(!showHolster); return; }
     if (code === 'Space') { e.preventDefault(); setPaused(!clock.isPaused()); return; }
     if (code === 'KeyZ') { toggleSlowMo(); return; }
     if (code === 'Period') { setPaused(true); stepManualMs(16); return; }
@@ -588,6 +609,9 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     setTargetArchetype,
     setAttackerArchetype,
     setDamageType,
+    setHeresyTier,
+    cycleHeresyTier,
+    playWarpPreview,
     setForceDodge,
     setForceLethal,
     setShowHolster,
@@ -598,7 +622,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     getSnapshot(): DevLabSnapshot {
       const biome = BIOMES[biomeIndex] ?? BIOMES[0];
       return {
-        mode, weaponId, verdict, targetArchetype, attackerArchetype, damageType, forceDodge, forceLethal, showHolster, lanePreset, railHidden, showGizmos, physicsHudEnabled, ambientPhysics, wearOverride,
+        mode, weaponId, verdict, targetArchetype, attackerArchetype, damageType, heresyTier, forceDodge, forceLethal, showHolster, lanePreset, railHidden, showGizmos, physicsHudEnabled, ambientPhysics, wearOverride,
         physicsTelemetry: choreographer.getPhysicsTelemetry(), simTimeMs: clock.getSimTimeMs(), timeScale: clock.getTimeScale(), paused: clock.isPaused(),
         viewportMode: compositor.getLastLayout().mode, bufferView: compositor.getDebugView(), biomeId: biome ? biome.id : 'overworld_prison_cells',
         litPixels: compositor.countLitPixels(), lightAlpha: compositor.getLightAlpha(), battle: choreographer.getSnapshot(),

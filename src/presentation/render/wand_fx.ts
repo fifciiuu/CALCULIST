@@ -1,6 +1,7 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE, drawObsidianHotTipGlow, drawObsidianRimGlowRing, drawObsidianRimGlowSegment, isHeresyActive, renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr, resolveHeresyRimHex } from './heresy_vfx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE, type WeaponGripRailBounds,
@@ -69,6 +70,7 @@ export interface WandWeaponRenderOptions {
   readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined;
   readonly tipEmberIntensity?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 export interface WandFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -100,7 +102,7 @@ export function getWandMuzzleWorld(
 }
 
 export function rasterizeWandState(
-  angleRad: number, scale = 1, tipEmberIntensity = 1, isCritOverdrive = false,
+  angleRad: number, scale = 1, tipEmberIntensity = 1, isCritOverdrive = false, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
@@ -120,9 +122,10 @@ export function rasterizeWandState(
   plotWeaponRotRect(c, s, 9.5, 14.2, -0.72, 0.72, WAND_WOOD_DARK, scale);
   plotWeaponRotRect(c, s, 9.5, 14.2, -0.72, -0.08, WAND_WOOD_MID, scale);
   plotWeaponRotRect(c, s, 13.4, 14.3, -1.0, 1.0, WAND_BRASS_LIT, scale);
-  const tipOuter = ember < 0.25 ? WAND_TIP_DIM : isCritOverdrive ? hexToAbgr('#48d6ff') : WAND_EMBER_DARK;
-  const tipMid = ember < 0.25 ? WAND_WOOD_LIT : isCritOverdrive ? hexToAbgr('#f8fafc') : WAND_EMBER_CORE;
-  const tipCore = ember < 0.25 ? WAND_TIP_DIM : isCritOverdrive ? hexToAbgr('#ffffff') : WAND_EMBER_HOT;
+  const hOn = isHeresyActive(heresyTier);
+  const tipOuter = ember < 0.25 ? WAND_TIP_DIM : hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : isCritOverdrive ? hexToAbgr('#48d6ff') : WAND_EMBER_DARK;
+  const tipMid = ember < 0.25 ? WAND_WOOD_LIT : hOn ? resolveHeresyRimAbgr(heresyTier) : isCritOverdrive ? hexToAbgr('#f8fafc') : WAND_EMBER_CORE;
+  const tipCore = ember < 0.25 ? WAND_TIP_DIM : hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : isCritOverdrive ? hexToAbgr('#ffffff') : WAND_EMBER_HOT;
   plotWeaponRotRect(c, s, 14.2, 16.8, -1.0, 1.0, tipOuter, scale);
   plotWeaponRotRect(c, s, 14.7, 16.5, -0.7, 0.7, tipMid, scale);
   plotWeaponRotRect(c, s, 15.4, 16.4, -0.35, 0.35, tipCore, scale);
@@ -159,24 +162,29 @@ export function renderWandWeapon(compositor: DualBufferCompositor, options: Wand
   const originY = options.customOriginY !== undefined ? options.customOriginY : hand.y;
   const ember = options.tipEmberIntensity ?? 1;
   const overdrive = options.isCritOverdrive === true;
+  const hTier: HeresyVisualTier = options.heresyTier ?? 'none';
   resetWeaponBuffer();
-  rasterizeWandState(options.angleRad, 1.0, ember, overdrive);
+  rasterizeWandState(options.angleRad, 1.0, ember, overdrive, hTier);
   flushWeaponBuffer(
     compositor, toPx(originX) + oxPx, toPx(originY) + oyPx, options.facing, options.biomeRimHex, 1.0,
     hitFlash, ghostTint, ghostAlpha, null, opacity, glowMixHex, glowMixAmount,
   );
   if (!ghostTint && opacity > 0.45 && ember > 0.2) {
     const muzzle = getWandMuzzleWorld(originX, originY, options.angleRad, options.facing);
-    const glowHex = overdrive ? DEFAULT_HERO_VFX_PROFILE.critGlow : WAND_BASE_PALETTE.glowHex;
-    compositor.drawQuantizedGlow(
-      toPx(muzzle.x) + oxPx, toPx(muzzle.y) + oyPx,
-      toSize(overdrive ? 9 : 6), glowHex, (overdrive ? 0.48 : 0.32) * ember * opacity, 2,
-    );
+    if (isHeresyActive(hTier)) {
+      drawObsidianRimGlowRing(compositor, toPx(muzzle.x) + oxPx, toPx(muzzle.y) + oyPx, 1.5, toSize(overdrive ? 9 : 7), hTier, (overdrive ? 0.54 : 0.4) * ember * opacity);
+    } else {
+      const glowHex = overdrive ? DEFAULT_HERO_VFX_PROFILE.critGlow : WAND_BASE_PALETTE.glowHex;
+      compositor.drawQuantizedGlow(
+        toPx(muzzle.x) + oxPx, toPx(muzzle.y) + oyPx,
+        toSize(overdrive ? 9 : 6), glowHex, (overdrive ? 0.48 : 0.32) * ember * opacity, 2,
+      );
+    }
   }
 }
 
 export function renderRangedProjectile(
-  compositor: DualBufferCompositor, proj: RangedProjectileVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, proj: RangedProjectileVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const sx = toPx(proj.x) + toPx(ox);
   const sy = toPx(proj.y) + toPx(oy);
@@ -196,13 +204,14 @@ export function renderRangedProjectile(
   }
 
   const overdrive = proj.isCritOverdrive;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, overdrive ? 'hero_overdrive' : 'base');
-  const outerFlameCol = hexToAbgr(overdrive ? '#0284c7' : '#c2410c');
-  const rimCol = hexToAbgr(overdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
-  const innerHeatCol = hexToAbgr(overdrive ? '#bae6fd' : '#fde047');
-  const coreCol = hexToAbgr(overdrive ? '#ffffff' : '#fffbeb');
-  const sootTailCol = hexToAbgr(overdrive ? '#0369a1' : WAND_BASE_PALETTE.sootHex);
-  const glowHex = overdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
+  const outerFlameCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : hexToAbgr(overdrive ? '#0284c7' : '#c2410c');
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(overdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
+  const innerHeatCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidDeep : hexToAbgr(overdrive ? '#bae6fd' : '#fde047');
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr(overdrive ? '#ffffff' : '#fffbeb');
+  const sootTailCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr(overdrive ? '#0369a1' : WAND_BASE_PALETTE.sootHex);
+  const glowHex = hOn ? resolveHeresyRimHex(heresyTier) : overdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
   const isHeavyBolt = proj.kind === 'wand_bolt';
   const headRx = isHeavyBolt ? 5.2 : 4.4;
   const headRy = isHeavyBolt ? 4.6 : 3.9;
@@ -257,21 +266,30 @@ export function renderRangedProjectile(
     compositor.putPixel(ex, ey + 1, ink);
     compositor.putPixel(ex, ey, e === 0 ? innerHeatCol : rimCol);
   }
-  compositor.drawQuantizedGlow(sx, sy, toSize(isHeavyBolt ? 13 : 11), glowHex, isHeavyBolt ? 0.46 : 0.54, 3);
-  compositor.drawQuantizedGlow(sx - cosA * 8, sy - sinA * 8, toSize(isHeavyBolt ? 7 : 6), glowHex, 0.24, 2);
+  if (hOn) {
+    const tipX = snapPx(sx + cosA * (headRx + 0.5)); const tipY = snapPx(sy + sinA * (headRy + 0.5));
+    compositor.putPixel(tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip);
+    drawObsidianHotTipGlow(compositor, tipX, tipY, 0.68, 1);
+    drawObsidianRimGlowRing(compositor, sx, sy, Math.max(2, headRy - 1.5), toSize(isHeavyBolt ? 12 : 10), heresyTier, isHeavyBolt ? 0.48 : 0.54);
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: proj.x, originY: proj.y, targetX: proj.x - cosA * 12, targetY: proj.y - sinA * 12, tier: heresyTier, seed: 0x0a11, simTimeMs: proj.progress * 300, forkCount: 2, offsetX: ox, offsetY: oy });
+  } else {
+    compositor.drawQuantizedGlow(sx, sy, toSize(isHeavyBolt ? 13 : 11), glowHex, isHeavyBolt ? 0.46 : 0.54, 3);
+    compositor.drawQuantizedGlow(sx - cosA * 8, sy - sinA * 8, toSize(isHeavyBolt ? 7 : 6), glowHex, 0.24, 2);
+  }
 }
 
 export function renderRangedVortex(
-  compositor: DualBufferCompositor, vortex: RangedVortexVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, vortex: RangedVortexVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const p = clamp01(vortex.progress);
   const cx = toPx(vortex.x) + toPx(ox);
   const cy = toPx(vortex.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, vortex.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const ink = hexToAbgr(INK_CONTOUR_HEX);
-  const rimCol = hexToAbgr(vortex.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
-  const midCol = hexToAbgr(vortex.isCritOverdrive ? pal.midHex : WAND_BASE_PALETTE.midHex);
-  const glowHex = vortex.isCritOverdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
+  const ink = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr(INK_CONTOUR_HEX);
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(vortex.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
+  const midCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(vortex.isCritOverdrive ? pal.midHex : WAND_BASE_PALETTE.midHex);
+  const glowHex = hOn ? resolveHeresyRimHex(heresyTier) : vortex.isCritOverdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
   const outerR = Math.max(4, (13.5 - p * 8.5) * RENDER_SCALE);
   const spin = p * Math.PI * 5.2;
 
@@ -290,7 +308,12 @@ export function renderRangedVortex(
   const coreR = p > 0.65 ? 3 : 2;
   compositor.fillRect(cx - coreR - 1, cy - coreR - 1, (coreR + 1) * 2 + 1, (coreR + 1) * 2 + 1, ink);
   compositor.fillRect(cx - coreR, cy - coreR, coreR * 2 + 1, coreR * 2 + 1, rimCol);
-  compositor.fillRect(cx - 1, cy - 1, 3, 3, hexToAbgr('#ffffff'));
+  compositor.fillRect(cx - 1, cy - 1, 3, 3, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr('#ffffff'));
+  if (hOn) {
+    drawObsidianRimGlowRing(compositor, cx, cy, 2, toSize(8 + p * 8), heresyTier, 0.4 + p * 0.25);
+    if (p >= 0.42) renderHeresyFinisherGlint(compositor, vortex.x, vortex.y, clamp01((p - 0.42) / 0.58), heresyTier, ox, oy, p * 400);
+    return;
+  }
   compositor.drawQuantizedGlow(cx, cy, toSize(8 + p * 8), glowHex, 0.36 + p * 0.34, 3);
   if (p >= 0.42) renderControlledFinisherGlint(compositor, vortex.x, vortex.y, clamp01((p - 0.42) / 0.58), ox, oy, pal.glintHex);
 }
@@ -325,17 +348,18 @@ export function sampleWandBeamGeometry(beam: RangedBeamBoltVisual): WandBeamSamp
 }
 
 export function renderRangedBeamBolt(
-  compositor: DualBufferCompositor, beam: RangedBeamBoltVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, beam: RangedBeamBoltVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const geom = sampleWandBeamGeometry(beam);
   if (!geom.visible) return;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, beam.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const ink = hexToAbgr(INK_CONTOUR_HEX);
-  const sheathCol = hexToAbgr(beam.isCritOverdrive ? '#0284c7' : '#c2410c');
-  const rimCol = hexToAbgr(beam.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
-  const midCol = hexToAbgr(beam.isCritOverdrive ? '#e0f2fe' : WAND_BASE_PALETTE.midHex);
-  const coreCol = hexToAbgr('#ffffff');
-  const glowHex = beam.isCritOverdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
+  const ink = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr(INK_CONTOUR_HEX);
+  const sheathCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : hexToAbgr(beam.isCritOverdrive ? '#0284c7' : '#c2410c');
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(beam.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
+  const midCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(beam.isCritOverdrive ? '#e0f2fe' : WAND_BASE_PALETTE.midHex);
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr('#ffffff');
+  const glowHex = hOn ? OBSIDIAN_CRIMSON_PALETTE.rimElectricHex : beam.isCritOverdrive ? pal.glowHex : WAND_BASE_PALETTE.glowHex;
 
   const oxPx = toPx(ox);
   const oyPx = toPx(oy);
@@ -366,10 +390,16 @@ export function renderRangedBeamBolt(
   }
 
   const glowR = Math.max(3, toSize(13 * Math.max(0.25, widthFactor)));
+  if (hOn) {
+    drawObsidianRimGlowSegment(compositor, x0, y0, x1, y1, coreHalfPx + 1, outerHalfPx + toSize(4), heresyTier, 0.52 * alpha * Math.max(0.3, widthFactor));
+    const rimOff = (outerHalfPx + 2.5) / RENDER_SCALE;
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX + nx * rimOff, originY: beam.startY + ny * rimOff, targetX: geom.tipLogicalX + nx * rimOff, targetY: geom.tipLogicalY + ny * rimOff, tier: heresyTier, seed: 0xbea3, simTimeMs: beam.progress * 320, forkCount: 1, alpha, offsetX: ox, offsetY: oy });
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: beam.startX - nx * rimOff, originY: beam.startY - ny * rimOff, targetX: geom.tipLogicalX - nx * rimOff, targetY: geom.tipLogicalY - ny * rimOff, tier: heresyTier, seed: 0xbea9, simTimeMs: beam.progress * 320, forkCount: heresyTier === 'arch_heresy' ? 2 : 1, alpha, offsetX: ox, offsetY: oy });
+  }
   for (let i = 0; i <= 7; i += 1) {
     const gx = x0 + (dx * i) / 7;
     const gy = y0 + (dy * i) / 7;
-    compositor.drawQuantizedGlow(gx, gy, glowR, glowHex, 0.38 * alpha * Math.max(0.3, widthFactor), 2);
+    if (!hOn) compositor.drawQuantizedGlow(gx, gy, glowR, glowHex, 0.38 * alpha * Math.max(0.3, widthFactor), 2);
     if (i > 0 && i < 7 && outerHalfPx >= 3) {
       const side = (i + (beam.progress > 0.28 ? 1 : 0)) % 2 === 0 ? 1 : -1;
       const tooth = outerHalfPx + 2.5;
@@ -411,11 +441,12 @@ export function renderRangedBeamBolt(
         compositor.blendPixel(rcx + ux * ca + nx * sa, rcy + uy * ca + ny * sa, k % 3 === 0 ? coreCol : rimCol, alpha * (rIdx === 0 ? 0.92 : 0.72));
       }
     }
-    compositor.fillEllipse(x0 + ux * 2, y0 + uy * 2, Math.max(1.5, coreHalfPx + 1.5), Math.max(1.5, coreHalfPx + 2.2), coreCol);
-    compositor.drawQuantizedGlow(x0, y0, toSize(15 * Math.max(0.35, widthFactor)), glowHex, 0.62 * alpha, 3);
+    compositor.fillEllipse(x0 + ux * 2, y0 + uy * 2, Math.max(1.5, coreHalfPx + 1.5), Math.max(1.5, coreHalfPx + 2.2), hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol);
+    if (hOn) drawObsidianRimGlowRing(compositor, x0, y0, coreHalfPx + 2, toSize(14 * Math.max(0.35, widthFactor)), heresyTier, 0.58 * alpha);
+    else compositor.drawQuantizedGlow(x0, y0, toSize(15 * Math.max(0.35, widthFactor)), glowHex, 0.62 * alpha, 3);
   } else {
-    compositor.fillRectAlpha(x0 - 1, y0 - 1, 3, 3, coreCol, alpha);
-    compositor.drawQuantizedGlow(x0, y0, toSize(6), glowHex, 0.34 * alpha, 2);
+    compositor.fillRectAlpha(x0 - 1, y0 - 1, 3, 3, hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol, alpha);
+    if (!hOn) compositor.drawQuantizedGlow(x0, y0, toSize(6), glowHex, 0.34 * alpha, 2);
   }
 
   if (geom.extendU >= 0.68 && beam.isDodged !== true && widthFactor > 0.16) {
@@ -424,8 +455,9 @@ export function renderRangedBeamBolt(
     const cross = toSize(9.5 * widthFactor, 2);
     compositor.drawLineAlpha(tx - cross, ty - cross, tx + cross, ty + cross, rimCol, alpha);
     compositor.drawLineAlpha(tx - cross, ty + cross, tx + cross, ty - cross, rimCol, alpha);
-    compositor.fillRectAlpha(tx - 2, ty - 2, 5, 5, coreCol, alpha);
-    compositor.drawQuantizedGlow(tx, ty, toSize(15 * widthFactor), glowHex, 0.62 * alpha, 3);
+    compositor.fillRectAlpha(tx - 2, ty - 2, 5, 5, hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol, alpha);
+    if (hOn) drawObsidianRimGlowRing(compositor, tx, ty, 3, toSize(15 * widthFactor), heresyTier, 0.6 * alpha);
+    else compositor.drawQuantizedGlow(tx, ty, toSize(15 * widthFactor), glowHex, 0.62 * alpha, 3);
   }
 }
 
@@ -495,22 +527,25 @@ export function renderWandBacklashBlast(
 }
 
 export function renderRangedTargetRing(
-  compositor: DualBufferCompositor, ring: RangedTargetRingVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, ring: RangedTargetRingVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const p = clamp01(ring.progress);
   const alpha = clamp01(1 - p);
   if (alpha <= 0.04) return;
   const cx = toPx(ring.x) + toPx(ox);
   const cy = toPx(ring.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, ring.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const rimCol = hexToAbgr(ring.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
-  const coreCol = hexToAbgr('#ffffff');
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(ring.isCritOverdrive ? pal.rimHex : WAND_BASE_PALETTE.coreHex);
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr('#ffffff');
   const r = toSize(4.5 + p * 8, 3);
   for (let i = 0; i < 24; i += 1) {
     const a = (i / 24) * Math.PI * 2;
+    if (hOn) compositor.blendPixel(cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), OBSIDIAN_CRIMSON_ABGR.voidCore, alpha);
     compositor.blendPixel(cx + Math.cos(a) * r, cy + Math.sin(a) * r, i % 6 === 0 ? coreCol : rimCol, alpha);
   }
-  compositor.drawQuantizedGlow(cx, cy, r + toSize(4), pal.glowHex, 0.36 * alpha, 2);
+  if (hOn) drawObsidianRimGlowRing(compositor, cx, cy, Math.max(1, r - 1), r + toSize(4), heresyTier, 0.42 * alpha);
+  else compositor.drawQuantizedGlow(cx, cy, r + toSize(4), pal.glowHex, 0.36 * alpha, 2);
 }
 
 export function renderRangedTipSmoke(compositor: DualBufferCompositor, smoke: RangedTipSmokeVisual, ox = 0, oy = 0): void {

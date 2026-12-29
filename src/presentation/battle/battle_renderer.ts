@@ -4,6 +4,7 @@ import {
   hexToAbgr, snapPx, toPx, toPxSpan, toSize,
 } from '../render/compositor.ts';
 import { renderControlledFinisherGlint, renderCrackingWardPane, renderFloorBurialEntrySlit } from '../render/flourish_fx.ts';
+import { isHeresyActive, renderHeresyFinisherGlint } from '../render/heresy_vfx.ts';
 import { isPerspectiveSlashStyle, renderPerspectiveSlash } from '../render/perspective_slash.ts';
 import { type CombatFxParticle, type RenderPools, computeFloaterTailAlpha, computeParticleTailAlpha } from '../render/pools.ts';
 import {
@@ -20,7 +21,7 @@ import {
 } from '../render/secondary_motion_renderer.ts';
 import { renderDroppedMeleeWeapon, renderEquipGlint, renderMeleeSlashArc, renderMeleeWeapon, renderPinnedWorldWeapon } from '../render/weapon_renderer.ts';
 import type { BattleDrawLayer, BattleSceneSnapshot, FighterRenderState } from './battle_types.ts';
-import { renderAttackerFlourishFx, resolveFighterWeaponAngleRad } from './flourish_overlay.ts';
+import { renderAttackerFlourishFx, renderBattleHeresyOverlay, resolveFighterWeaponAngleRad } from './flourish_overlay.ts';
 import {
   type BattleCameraSnapshot, CAMERA_PARALLAX_FAR, CAMERA_PARALLAX_MID, CAMERA_PARALLAX_NEAR,
   CAMERA_PARALLAX_WORLD, CORRIDOR_OVERDRAW_MIN_X, CORRIDOR_OVERDRAW_PAD_PX,
@@ -306,6 +307,9 @@ export function renderBattleScene(
   const nearPxX = getCameraLayerOffsetPxX(camera, CAMERA_PARALLAX_NEAR, originX);
   const worldPxY = toPx(worldY);
   const { attacker, defender } = snapshot;
+  const attackerAlpha = attacker.renderAlpha ?? 1;
+  const attackerVisible = attackerAlpha > 0.04;
+  const attackerSolid = attackerAlpha > 0.55;
   const sec = snapshot.secondaryMotion ?? null;
   const liveSec = sec !== null;
   const atkY = worldY + (sec?.ambientPhysics ? sec.attacker.hover.hoverRenderOffsetY : 0);
@@ -319,9 +323,9 @@ export function renderBattleScene(
   onLayerDrawn?.('biomeBG');
 
   renderSkeletonContactShadow(compositor, defender.frame, { offsetX: worldX, offsetY: worldY, velocityX: defender.velocityX });
-  renderSkeletonContactShadow(compositor, attacker.frame, { offsetX: worldX, offsetY: worldY, velocityX: attacker.velocityX });
+  if (attackerVisible) renderSkeletonContactShadow(compositor, attacker.frame, { offsetX: worldX, offsetY: worldY, velocityX: attacker.velocityX });
   renderSecondaryGroundWake(compositor, sec, attacker, defender, worldX, worldY);
-  renderSecondaryMotionBlur(compositor, sec, attacker, defender, rimHex, worldX, worldY);
+  if (attackerSolid) renderSecondaryMotionBlur(compositor, sec, attacker, defender, rimHex, worldX, worldY);
   onLayerDrawn?.('contactShadows');
 
   if (defender.isFallen) {
@@ -341,9 +345,11 @@ export function renderBattleScene(
     if (liveSec) renderSecondaryBackLayer(compositor, sec.defender, defender, rimHex, worldX, defY);
     else renderSkeletonBackCape(compositor, defender.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: defY, hitFlashHex: defender.hitFlashHex });
   }
-  if (liveSec) renderSecondaryBackLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
-  else renderSkeletonBackCape(compositor, attacker.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: atkY, hitFlashHex: attacker.hitFlashHex });
-  if (attacker.holsterWeaponId) {
+  if (attackerSolid) {
+    if (liveSec) renderSecondaryBackLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
+    else renderSkeletonBackCape(compositor, attacker.frame, { biomeRimHex: rimHex, offsetX: worldX, offsetY: atkY, hitFlashHex: attacker.hitFlashHex });
+  }
+  if (attackerSolid && attacker.holsterWeaponId) {
     renderMeleeWeapon(compositor, {
       weaponId: attacker.holsterWeaponId,
       sockets: attacker.frame.sockets,
@@ -381,10 +387,13 @@ export function renderBattleScene(
   onLayerDrawn?.('groundDust');
 
   const deferAttackerFrontArm =
-    (attacker.weaponId !== null && attacker.weaponId !== 'gauntlets') ||
-    snapshot.pinnedWorldWeapon?.weaponId === 'sword';
-  drawFighterBody(compositor, attacker, rimHex, worldX, atkY, false, deferAttackerFrontArm, liveSec, liveSec);
-  if (liveSec) renderSecondaryFrontLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
+    attackerVisible &&
+    ((attacker.weaponId !== null && attacker.weaponId !== 'gauntlets') ||
+      snapshot.pinnedWorldWeapon?.weaponId === 'sword');
+  if (attackerVisible) {
+    drawFighterBody(compositor, attacker, rimHex, worldX, atkY, false, deferAttackerFrontArm, liveSec, liveSec);
+    if (liveSec && attackerSolid) renderSecondaryFrontLayer(compositor, sec.attacker, attacker, rimHex, worldX, atkY);
+  }
   onLayerDrawn?.('attackerBody');
 
   const burial = snapshot.floorBurial ?? null;
@@ -410,7 +419,7 @@ export function renderBattleScene(
       hitFlashHex: attacker.hitFlashHex,
     });
   }
-  if (attacker.weaponId) {
+  if (attackerVisible && attacker.weaponId) {
     const tremorX = burial && burial.active ? burial.pryTremorPx : 0;
     const wandTipCooling =
       attacker.weaponId === 'wand' &&
@@ -444,7 +453,7 @@ export function renderBattleScene(
       offsetX: worldX + tremorX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
-      opacity: attacker.weaponOpacity,
+      opacity: (attacker.weaponOpacity ?? 1) * attackerAlpha,
       glowMixHex: attacker.weaponGlowHex,
       glowMixAmount: attacker.weaponGlowMix,
       allowFloorBurial: burial?.allowFloorBurial === true || snapshot.surrenderRunning,
@@ -455,6 +464,7 @@ export function renderBattleScene(
       bowState: snapshot.ranged?.bow?.weapon ?? null,
       daggersState: snapshot.ranged?.daggers?.weapon ?? null,
       astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
+      heresyTier: snapshot.surrenderRunning ? 'none' : snapshot.heresyTier,
     });
     if (snapshot.surrenderRunning) {
       renderHeldRangedSurrenderFx(
@@ -468,12 +478,13 @@ export function renderBattleScene(
       compositor.drawQuantizedGlow(toPx(hm.x) + worldPxX, toPx(hm.y) + worldPxY, toSize(13), attacker.weaponGlowHex, (attacker.weaponGlowMix ?? 0) * 0.72, 3);
     }
   }
-  if (deferAttackerFrontArm) {
+  if (deferAttackerFrontArm && attackerAlpha > 0.35) {
     const frontOpts = {
       biomeRimHex: rimHex,
       offsetX: worldX,
       offsetY: worldY,
       hitFlashHex: attacker.hitFlashHex,
+      renderAlpha: attackerAlpha,
     };
     renderSkeletonFrontArm(compositor, attacker.frame, frontOpts);
     if (
@@ -491,15 +502,11 @@ export function renderBattleScene(
     snapshot.victoryFlourishRunning &&
     renderAttackerFlourishFx(compositor, attacker, snapshot, worldX, worldY);
   if (!drewCustomFlourish && snapshot.activeGlint && !snapshot.activeDefenderCue?.active) {
-    renderControlledFinisherGlint(
-      compositor,
-      snapshot.activeGlint.x,
-      snapshot.activeGlint.y,
-      snapshot.activeGlint.progress,
-      worldX,
-      worldY,
-      '#f2c14e',
-    );
+    if (isHeresyActive(snapshot.heresyTier)) {
+      renderHeresyFinisherGlint(compositor, snapshot.activeGlint.x, snapshot.activeGlint.y, snapshot.activeGlint.progress, snapshot.heresyTier, worldX, worldY, snapshot.simTimeMs ?? snapshot.actionElapsedMs);
+    } else {
+      renderControlledFinisherGlint(compositor, snapshot.activeGlint.x, snapshot.activeGlint.y, snapshot.activeGlint.progress, worldX, worldY, '#f2c14e');
+    }
   }
   if (snapshot.equipGlint) {
     renderEquipGlint(
@@ -524,7 +531,7 @@ export function renderBattleScene(
       renderMeleeSlashArc(compositor, arc, worldX, worldY);
     }
   }
-  renderRangedBattleLayer(compositor, snapshot.ranged, worldX, worldY, undefined, true, true);
+  renderRangedBattleLayer(compositor, snapshot.ranged, worldX, worldY, undefined, true, true, true, snapshot.surrenderRunning ? 'none' : snapshot.heresyTier);
   onLayerDrawn?.('slashArcs');
 
   if (snapshot.activeDefenderCue?.emitsCrackingWardPane) {
@@ -545,11 +552,12 @@ export function renderBattleScene(
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.layer === 'front') drawCombatFxParticle(compositor, fx, worldPxX, worldPxY);
   });
-  renderRangedImpactOverlay(compositor, snapshot.ranged, worldX, worldY);
+  renderRangedImpactOverlay(compositor, snapshot.ranged, worldX, worldY, undefined, snapshot.surrenderRunning ? 'none' : snapshot.heresyTier);
+  renderBattleHeresyOverlay(compositor, snapshot, worldX, worldY);
   onLayerDrawn?.('impacts');
 
   emitFighterAdditiveGlow(compositor, defender, worldPxX, worldPxY);
-  emitFighterAdditiveGlow(compositor, attacker, worldPxX, worldPxY);
+  if (attackerVisible) emitFighterAdditiveGlow(compositor, attacker, worldPxX, worldPxY);
   pools.combatFxPool.forEachActive((fx) => {
     if (fx.lightColorHex && fx.lightRadiusPx > 0 && fx.lightIntensity > 0) {
       const tailAlpha = computeParticleTailAlpha(fx.ageMs, fx.maxLifeMs);

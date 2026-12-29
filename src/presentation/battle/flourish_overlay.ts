@@ -12,6 +12,14 @@ import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import {
+  isHeresyActive,
+  renderAttackerHeresyCrackle,
+  renderHeresyArcCrackle,
+  renderHeresyImpactBurst,
+} from '../render/heresy_vfx.ts';
+import { renderEclipseWarpStrips } from '../render/heresy_warp.ts';
+import { isMeleeWeaponId } from '../render/melee_poses.ts';
+import {
   getWandMuzzleWorld,
   isRangedWeaponId,
   renderWandFlourishFx,
@@ -318,4 +326,82 @@ export function renderAttackerFlourishFx(
     oy,
   );
   return true;
+}
+
+export function renderBattleHeresyOverlay(
+  compositor: DualBufferCompositor,
+  snapshot: BattleSceneSnapshot,
+  ox: number,
+  oy: number,
+): void {
+  if (snapshot.eclipseWarp?.active) {
+    renderEclipseWarpStrips(compositor, snapshot.eclipseWarp, ox, oy);
+  }
+  const bursts = snapshot.heresyBursts;
+  if (bursts) {
+    for (let i = 0; i < bursts.length; i += 1) {
+      const b = bursts[i];
+      if (b) renderHeresyImpactBurst(compositor, b, ox, oy);
+    }
+  }
+  const tier = snapshot.heresyTier;
+  if (!isHeresyActive(tier) || snapshot.surrenderRunning) return;
+  const simMs = snapshot.simTimeMs ?? snapshot.actionElapsedMs;
+
+  if (snapshot.activeDefenderCue?.active && snapshot.activeDefenderCue.emitsRawSparks) {
+    renderHeresyArcCrackle(compositor, {
+      mode: 'radial',
+      originX: snapshot.activeDefenderCue.contactX,
+      originY: snapshot.activeDefenderCue.contactY,
+      radiusPx: snapshot.activeDefenderCue.guardBroken ? 18 : 13,
+      tier,
+      seed: 0xc1a5,
+      simTimeMs: simMs,
+      forkCount: tier === 'arch_heresy' ? 5 : 4,
+      offsetX: ox,
+      offsetY: oy,
+    });
+  }
+
+  const atkVisible = (snapshot.attacker.renderAlpha ?? 1) > 0.04;
+  if (
+    atkVisible &&
+    snapshot.actionRunning &&
+    snapshot.activeVerdict !== 'Whiff' &&
+    snapshot.activeVerdict !== 'Backlash'
+  ) {
+    const hand = snapshot.attacker.frame.sockets.hand_main;
+    const wId = snapshot.attacker.weaponId;
+    let tipX: number | undefined;
+    let tipY: number | undefined;
+    if (wId && isRangedWeaponId(wId) && snapshot.ranged) {
+      tipX = snapshot.ranged.muzzleX;
+      tipY = snapshot.ranged.muzzleY;
+    } else if (wId && isMeleeWeaponId(wId) && wId !== 'gauntlets') {
+      const ang = resolveFighterWeaponAngleRad(snapshot.attacker);
+      const tip = getWeaponTipWorld(
+        wId,
+        hand.x,
+        hand.y,
+        ang,
+        snapshot.attacker.facing,
+        snapshot.attacker.perspectiveState,
+        snapshot.attacker.frame.weaponGripShiftPx ?? 0,
+      );
+      tipX = tip.x;
+      tipY = tip.y;
+    }
+    renderAttackerHeresyCrackle(
+      compositor,
+      tier,
+      hand.x,
+      hand.y,
+      snapshot.attacker.facing,
+      simMs,
+      ox,
+      oy,
+      tipX,
+      tipY,
+    );
+  }
 }

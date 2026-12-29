@@ -12,6 +12,7 @@ import {
   computeTotalMassKg,
 } from '../physics/kinematics_solver.ts';
 import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
+import type { HeresyVisualTier } from '../render/heresy_vfx.ts';
 import { applyGlowSwapPosePlayback } from '../render/clips/clip_playback.ts';
 import { DEFAULT_WEAPON_CLIP_REGISTRY, type WeaponClipRegistry } from '../render/clips/clip_registry.ts';
 import {
@@ -205,6 +206,7 @@ export function buildBladeLockedSlashEntry(
   defenderRig: SkeletonRig,
   aimRad: number,
   perspective: WeaponPerspectiveState,
+  heresyTier: HeresyVisualTier = 'none',
 ): ActiveSlashEntry {
   const atkSockets = attackerRig.getSockets();
   const defSockets = defenderRig.getSockets();
@@ -241,6 +243,7 @@ export function buildBladeLockedSlashEntry(
     facing: 1,
     aimElevationRad: spearAxis ? spearAxis.angleRad : aimRad,
     isCrit: verdict === 'Crit',
+    heresyTier,
     radiusPx: verdict === 'Graze' ? reachPx * 0.72 : reachPx * (verdict === 'Crit' && isFinalHit ? 1.15 : 0.96),
     ageMs: 0,
     maxLifeMs: verdict === 'Crit' && isFinalHit ? 110 : 92,
@@ -255,7 +258,7 @@ export function snapOffBladeLockedSlashEntries(
   while (slashArcs.length > 0) {
     const removed = slashArcs.pop();
     if (removed && removed.style !== 'whiff_air') {
-      spawnBladeDissolveSparks(pools, rng, removed.originX, removed.originY, removed.isCrit);
+      spawnBladeDissolveSparks(pools, rng, removed.originX, removed.originY, removed.isCrit, removed.heresyTier);
     }
   }
 }
@@ -298,7 +301,7 @@ export function stepBladeLockedSlashEntries(
     const snapGauntletEarly = arc.style === 'gauntlet_jab' && !clipTrailActive && arc.ageMs >= 42;
     if (arc.ageMs >= arc.maxLifeMs || snapSpearEarly || snapGauntletEarly) {
       slashArcs.splice(i, 1);
-      if (arc.style !== 'whiff_air') spawnBladeDissolveSparks(pools, rng, arc.originX, arc.originY, arc.isCrit);
+      if (arc.style !== 'whiff_air') spawnBladeDissolveSparks(pools, rng, arc.originX, arc.originY, arc.isCrit, arc.heresyTier);
     }
   }
 }

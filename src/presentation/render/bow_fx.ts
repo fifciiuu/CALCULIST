@@ -7,6 +7,7 @@ import type { SteppedMotionBlurSample } from '../physics/secondary_springs.ts';
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianHotTipGlow, drawObsidianRimGlowSegment, isHeresyActive, renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr } from './heresy_vfx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE,
@@ -90,6 +91,7 @@ export interface BowWeaponRenderOptions {
   readonly ghostAlpha?: number | undefined; readonly opacity?: number | undefined;
   readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 export interface BowFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -241,14 +243,16 @@ function drawBowString(
 function paintArrowCore(
   compositor: DualBufferCompositor, tipPxX: number, tipPxY: number, angleRad: number, lengthLogicalPx: number,
   isHeavyCrit: boolean, isCritOverdrive: boolean, alpha: number, profile: HeroVfxProfile, clipPxY: number | null,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const cosA = Math.cos(angleRad); const sinA = Math.sin(angleRad);
   const perpX = -sinA; const perpY = cosA;
   const lengthPx = lengthLogicalPx * RENDER_SCALE;
   const tailX = tipPxX - cosA * lengthPx; const tailY = tipPxY - sinA * lengthPx;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, isCritOverdrive ? 'hero_overdrive' : 'base');
-  const outlineCol = isHeavyCrit ? CRIT_OUTLINE : INK_ABGR;
-  const outlineThickness = isHeavyCrit ? 2 : 1;
+  const outlineCol = hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? CRIT_OUTLINE : INK_ABGR;
+  const outlineThickness = isHeavyCrit || hOn ? 2 : 1;
 
   const plotSafe = (x: number, y: number, col: number, a: number): void => {
     const sy = snapPx(y);
@@ -274,16 +278,16 @@ function paintArrowCore(
     }
   }
 
-  const headCol = isCritOverdrive ? STEEL_HOT : STEEL_MAIN;
-  const headRim = isCritOverdrive ? hexToAbgr(pal.rimHex) : STEEL_HOT;
-  const shaftCol = isHeavyCrit ? hexToAbgr(pal.rimHex) : isCritOverdrive ? STEEL_MAIN : SHAFT_WOOD;
-  const fletchCol = isHeavyCrit ? STEEL_HOT : isCritOverdrive ? hexToAbgr(pal.rimHex) : FLETCH_MAIN;
+  const headCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : isCritOverdrive ? STEEL_HOT : STEEL_MAIN;
+  const headRim = hOn ? resolveHeresyRimAbgr(heresyTier) : isCritOverdrive ? hexToAbgr(pal.rimHex) : STEEL_HOT;
+  const shaftCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : isHeavyCrit ? hexToAbgr(pal.rimHex) : isCritOverdrive ? STEEL_MAIN : SHAFT_WOOD;
+  const fletchCol = hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? STEEL_HOT : isCritOverdrive ? hexToAbgr(pal.rimHex) : FLETCH_MAIN;
 
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
     const bx = tailX + (tipPxX - tailX) * u; const by = tailY + (tipPxY - tailY) * u;
     if (u > 0.76) {
-      plotSafe(bx, by, headCol, alpha);
+      plotSafe(bx, by, hOn && u < 0.9 ? OBSIDIAN_CRIMSON_ABGR.voidCore : headCol, alpha);
       const wing = u < 0.9 ? (isHeavyCrit ? 2.0 : 1.2) : 0;
       if (wing > 0) {
         plotSafe(bx + perpX * wing, by + perpY * wing, headRim, alpha);
@@ -295,20 +299,23 @@ function paintArrowCore(
       plotSafe(bx + perpX * fw, by + perpY * fw, fletchCol, alpha);
       plotSafe(bx - perpX * fw, by - perpY * fw, fletchCol, alpha);
     } else {
-      plotSafe(bx, by, isHeavyCrit ? STEEL_HOT : shaftCol, alpha);
-      if (isHeavyCrit) {
-        plotSafe(bx + perpX, by + perpY, shaftCol, alpha);
-        plotSafe(bx - perpX, by - perpY, shaftCol, alpha);
+      plotSafe(bx, by, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : isHeavyCrit ? STEEL_HOT : shaftCol, alpha);
+      if (isHeavyCrit || hOn) {
+        plotSafe(bx + perpX, by + perpY, hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : shaftCol, alpha);
+        plotSafe(bx - perpX, by - perpY, hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : shaftCol, alpha);
       }
     }
   }
-  if (isHeavyCrit || isCritOverdrive) {
+  if (hOn) {
+    drawObsidianRimGlowSegment(compositor, tailX, tailY, tipPxX, tipPxY, 1.5, toSize(isHeavyCrit ? 4.5 : 3), heresyTier, (isHeavyCrit ? 0.56 : 0.4) * alpha);
+    drawObsidianHotTipGlow(compositor, tipPxX, tipPxY, 0.7 * alpha, 2);
+  } else if (isHeavyCrit || isCritOverdrive) {
     compositor.drawQuantizedGlow(tipPxX, tipPxY, toSize(isHeavyCrit ? 11 : 7), pal.glowHex, (isHeavyCrit ? 0.56 : 0.36) * alpha, isHeavyCrit ? 3 : 2);
   }
 }
 
 function drawNockedArrow(
-  compositor: DualBufferCompositor, bow: BowWeaponVisual, ox: number, oy: number, oxPx: number, oyPx: number, alpha: number, profile: HeroVfxProfile,
+  compositor: DualBufferCompositor, bow: BowWeaponVisual, ox: number, oy: number, oxPx: number, oyPx: number, alpha: number, profile: HeroVfxProfile, heresyTier: HeresyVisualTier = 'none',
 ): void {
   if (!bow.nockedArrowVisible || bow.summonProgress <= 0.02) return;
   const cond = clamp01(bow.summonProgress);
@@ -323,28 +330,31 @@ function drawNockedArrow(
   const tipY = ny + Math.sin(arrowAngle) * arrowLen;
   const tipPxX = toPx(tipX) + oxPx;
   const tipPxY = toPx(tipY) + oyPx;
+  const hOn = isHeresyActive(heresyTier);
 
   paintArrowCore(
     compositor, tipPxX, tipPxY, arrowAngle, arrowLen, bow.isHeavyCritArrow, bow.isCritOverdrive,
-    alpha * (0.35 + 0.65 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx,
+    alpha * (0.35 + 0.65 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx, heresyTier,
   );
 
   // Summoned arrow condensation spark flash (~90ms)
   if (cond < 0.98) {
     const flashEnv = Math.sin(cond * Math.PI);
     const pal = resolveSlashPalette(profile, bow.isCritOverdrive ? 'hero_overdrive' : 'base');
-    const flashHex = bow.isCritOverdrive ? pal.rimHex : BOW_BASE_PALETTE.brassHex;
-    const coreHex = bow.isCritOverdrive ? '#ffffff' : BOW_BASE_PALETTE.steelHex;
+    const flashCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(bow.isCritOverdrive ? pal.rimHex : BOW_BASE_PALETTE.brassHex);
+    const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(bow.isCritOverdrive ? '#ffffff' : BOW_BASE_PALETTE.steelHex);
     const midPxX = toPx(nx + (tipX - nx) * cond) + oxPx;
     const midPxY = toPx(ny + (tipY - ny) * cond) + oyPx;
     const ray = toSize(4.5 * flashEnv, 2);
-    compositor.drawLineAlpha(midPxX - ray, midPxY, midPxX + ray, midPxY, hexToAbgr(coreHex), flashEnv);
-    compositor.drawLineAlpha(midPxX, midPxY - ray, midPxX, midPxY + ray, hexToAbgr(flashHex), flashEnv);
-    compositor.drawQuantizedGlow(midPxX, midPxY, toSize(8), bow.isCritOverdrive ? pal.glowHex : BOW_BASE_PALETTE.brassHex, 0.52 * flashEnv, 2);
+    compositor.drawLineAlpha(midPxX - ray, midPxY, midPxX + ray, midPxY, coreCol, flashEnv);
+    compositor.drawLineAlpha(midPxX, midPxY - ray, midPxX, midPxY + ray, flashCol, flashEnv);
+    if (hOn) drawObsidianHotTipGlow(compositor, midPxX, midPxY, 0.68 * flashEnv, 2);
+    else compositor.drawQuantizedGlow(midPxX, midPxY, toSize(8), bow.isCritOverdrive ? pal.glowHex : BOW_BASE_PALETTE.brassHex, 0.52 * flashEnv, 2);
   }
 
   if (bow.broadheadGlintProgress > 0.02) {
-    renderControlledFinisherGlint(compositor, tipX, tipY, clamp01(bow.broadheadGlintProgress), ox, oy, '#f2c14e');
+    if (hOn) renderHeresyFinisherGlint(compositor, tipX, tipY, clamp01(bow.broadheadGlintProgress), heresyTier, ox, oy);
+    else renderControlledFinisherGlint(compositor, tipX, tipY, clamp01(bow.broadheadGlintProgress), ox, oy, '#f2c14e');
   }
 }
 
@@ -380,15 +390,16 @@ export function renderBowWeapon(compositor: DualBufferCompositor, options: BowWe
 
   drawBowString(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
   drawWarbowStave(compositor, bow, oxPx, oyPx, drawAlpha, flashAbgr);
-  if (!options.ghostTintHex) drawNockedArrow(compositor, bow, ox, oy, oxPx, oyPx, drawAlpha, DEFAULT_HERO_VFX_PROFILE);
+  if (!options.ghostTintHex) drawNockedArrow(compositor, bow, ox, oy, oxPx, oyPx, drawAlpha, DEFAULT_HERO_VFX_PROFILE, options.heresyTier ?? 'none');
 }
 
 export function renderBowArrow(
-  compositor: DualBufferCompositor, arrow: BowArrowVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, arrow: BowArrowVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const tipPxX = toPx(arrow.x) + toPx(ox); const tipPxY = toPx(arrow.y) + toPx(oy);
   const len = arrow.isHeavyCrit ? 17 * BOW_CRIT_ARROW_SCALE : 15;
   const lenPx = len * RENDER_SCALE;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, arrow.isCritOverdrive ? 'hero_overdrive' : 'base');
 
   for (let i = 0; i < arrow.blur.echoCount; i += 1) {
@@ -397,7 +408,7 @@ export function renderBowArrow(
     const ex = tipPxX + echo.offsetX * RENDER_SCALE; const ey = tipPxY + echo.offsetY * RENDER_SCALE;
     const tailX = ex - Math.cos(arrow.angleRad) * (lenPx * 0.72);
     const tailY = ey - Math.sin(arrow.angleRad) * (lenPx * 0.72);
-    const col = hexToAbgr(arrow.isHeavyCrit ? pal.rimHex : arrow.isCritOverdrive ? pal.midHex : BOW_BASE_PALETTE.steelHex);
+    const col = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(arrow.isHeavyCrit ? pal.rimHex : arrow.isCritOverdrive ? pal.midHex : BOW_BASE_PALETTE.steelHex);
     compositor.drawLineAlpha(tailX, tailY, ex, ey, col, echo.alpha * 0.75);
   }
 
@@ -405,7 +416,8 @@ export function renderBowArrow(
   if (arrow.isHeavyCrit) {
     const cosA = Math.cos(arrow.angleRad); const sinA = Math.sin(arrow.angleRad);
     const perpX = -sinA; const perpY = cosA;
-    const ringCol = hexToAbgr(pal.rimHex); const hotCol = hexToAbgr('#ffffff');
+    const ringCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(pal.rimHex);
+    const hotCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr('#ffffff');
     for (let r = 0; r < 2; r += 1) {
       const back = (7 + r * 8) * RENDER_SCALE; const rad = (4.2 + r * 2.2) * RENDER_SCALE;
       const cx = tipPxX - cosA * back; const cy = tipPxY - sinA * back;
@@ -415,18 +427,22 @@ export function renderBowArrow(
       compositor.blendPixel(snapPx(cx + perpX * (rad + 1)), snapPx(cy + perpY * (rad + 1)), CRIT_OUTLINE, a * 0.9);
     }
   }
-  paintArrowCore(compositor, tipPxX, tipPxY, arrow.angleRad, len, arrow.isHeavyCrit, arrow.isCritOverdrive, 1.0, profile, null);
+  paintArrowCore(compositor, tipPxX, tipPxY, arrow.angleRad, len, arrow.isHeavyCrit, arrow.isCritOverdrive, 1.0, profile, null, heresyTier);
+  if (hOn) {
+    renderHeresyArcCrackle(compositor, { mode: 'local', originX: arrow.x, originY: arrow.y, targetX: arrow.x - Math.cos(arrow.angleRad) * 14, targetY: arrow.y - Math.sin(arrow.angleRad) * 14, tier: heresyTier, seed: 0xb00a, simTimeMs: arrow.progress * 260, forkCount: 2, offsetX: ox, offsetY: oy });
+  }
 }
 
 export function renderBowPinnedArrow(
-  compositor: DualBufferCompositor, pin: BowPinnedArrowVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  compositor: DualBufferCompositor, pin: BowPinnedArrowVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const tipPxX = toPx(pin.x) + toPx(ox); const tipPxY = toPx(pin.y) + toPx(oy);
   const ang = pin.baseAngleRad + pin.angleOffsetRad;
   const len = pin.isHeavyCrit ? 18 * BOW_CRIT_ARROW_SCALE : 15;
   const lenPx = len * RENDER_SCALE;
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, 'hero_overdrive');
-  const rimCol = hexToAbgr(pal.rimHex);
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(pal.rimHex);
   const tailX = tipPxX - Math.cos(ang) * lenPx; const tailY = tipPxY - Math.sin(ang) * lenPx;
   const pivotX = tipPxX - Math.cos(ang) * 4; const pivotY = tipPxY - Math.sin(ang) * 4;
 
@@ -460,13 +476,13 @@ export function renderBowPinnedArrow(
 
   // Crisp #08070d entry socket notch on chest so the embedded shaft never washes out over white hit-flash
   compositor.fillRectAlpha(tipPxX - 2, tipPxY - 2, 5, 5, INK_ABGR, 0.92);
-  paintArrowCore(compositor, tipPxX, tipPxY, ang, len, pin.isHeavyCrit, true, 1.0, profile, null);
-  compositor.drawQuantizedGlow(tipPxX, tipPxY, toSize(9), pal.glowHex, 0.42 * (1 - pin.progress * 0.45), 2);
+  paintArrowCore(compositor, tipPxX, tipPxY, ang, len, pin.isHeavyCrit, true, 1.0, profile, null, heresyTier);
+  if (!hOn) compositor.drawQuantizedGlow(tipPxX, tipPxY, toSize(9), pal.glowHex, 0.42 * (1 - pin.progress * 0.45), 2);
 }
 
 export function renderBowBattleLayer(
   compositor: DualBufferCompositor, bow: BowSceneSnapshot | null | undefined, ox = 0, oy = 0,
-  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, skipPinned = false,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, skipPinned = false, heresyTier: HeresyVisualTier = 'none',
 ): void {
   if (!bow) return;
   const oxPx = toPx(ox); const oyPx = toPx(oy);
@@ -477,19 +493,19 @@ export function renderBowBattleLayer(
       const len = ga.isHeavyCrit ? 17 * BOW_CRIT_ARROW_SCALE : 14;
       paintArrowCore(
         compositor, toPx(ga.x) + oxPx, toPx(ga.y + 2) + oyPx, ga.angleRad + ga.quiverRad, len,
-        ga.isHeavyCrit === true, ga.isCritOverdrive === true, ga.alpha, profile, floorClipY,
+        ga.isHeavyCrit === true, ga.isCritOverdrive === true, ga.alpha, profile, floorClipY, heresyTier,
       );
     }
   }
   for (let i = 0; i < bow.ricochetArrows.length; i += 1) {
     const ra = bow.ricochetArrows[i];
-    if (ra && ra.alpha > 0.04) paintArrowCore(compositor, toPx(ra.x) + oxPx, toPx(ra.y) + oyPx, ra.angleRad, ra.isHeavyCrit ? 16 * BOW_CRIT_ARROW_SCALE : 14, ra.isHeavyCrit, ra.isCritOverdrive, ra.alpha, profile, floorClipY);
+    if (ra && ra.alpha > 0.04) paintArrowCore(compositor, toPx(ra.x) + oxPx, toPx(ra.y) + oyPx, ra.angleRad, ra.isHeavyCrit ? 16 * BOW_CRIT_ARROW_SCALE : 14, ra.isHeavyCrit, ra.isCritOverdrive, ra.alpha, profile, floorClipY, heresyTier);
   }
   for (let i = 0; i < bow.arrows.length; i += 1) {
     const arrow = bow.arrows[i];
-    if (arrow) renderBowArrow(compositor, arrow, ox, oy, profile);
+    if (arrow) renderBowArrow(compositor, arrow, ox, oy, profile, heresyTier);
   }
-  if (!skipPinned && bow.pinnedArrow) renderBowPinnedArrow(compositor, bow.pinnedArrow, ox, oy, profile);
+  if (!skipPinned && bow.pinnedArrow) renderBowPinnedArrow(compositor, bow.pinnedArrow, ox, oy, profile, heresyTier);
 }
 
 export function sampleBowFlourishPluckWave(elapsedMs: number): { readonly active: boolean; readonly waveOffsetPx: number; readonly envelopePx: number } {

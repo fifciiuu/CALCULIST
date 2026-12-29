@@ -1,6 +1,7 @@
 import { DEFAULT_HERO_VFX_PROFILE } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, hexToAbgr, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
+import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianRimGlowRing, isHeresyActive, resolveHeresyRimAbgr } from './heresy_vfx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE,
@@ -68,6 +69,7 @@ export interface TomeWeaponRenderOptions {
   readonly ghostAlpha?: number | undefined; readonly opacity?: number | undefined;
   readonly glowMixHex?: string | null | undefined; readonly glowMixAmount?: number | undefined;
   readonly holsterSwayPx?: number | undefined; readonly isCritOverdrive?: boolean | undefined;
+  readonly heresyTier?: HeresyVisualTier | undefined;
 }
 export interface TomeFlourishFxInput {
   readonly elapsedMs: number; readonly durationMs: number;
@@ -90,6 +92,7 @@ export function rasterizeTomeState(
   scale = 1,
   isCritOverdrive = false,
   isBacklashFlare = false,
+  heresyTier: HeresyVisualTier = 'none',
 ): void {
   const f = ((Math.floor(pageFrame) % 4) + 4) % 4;
   if (state === 'closed' || state === 'back_holster') {
@@ -113,8 +116,9 @@ export function rasterizeTomeState(
 
   const c = Math.cos(-0.12);
   const s = Math.sin(-0.12);
-  const marginAccent = isBacklashFlare ? BACKLASH_CRIMSON : isCritOverdrive ? OVERDRIVE_RIM : SIGIL_CORE;
-  const marginGold = isBacklashFlare ? BACKLASH_CRIMSON : isCritOverdrive ? OVERDRIVE_CORE : BRASS_MID;
+  const hOn = isHeresyActive(heresyTier);
+  const marginAccent = isBacklashFlare ? BACKLASH_CRIMSON : hOn ? resolveHeresyRimAbgr(heresyTier) : isCritOverdrive ? OVERDRIVE_RIM : SIGIL_CORE;
+  const marginGold = isBacklashFlare ? BACKLASH_CRIMSON : hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : isCritOverdrive ? OVERDRIVE_CORE : BRASS_MID;
 
   plotWeaponRotRect(c, s, -7.4, 7.4, -1.5, 4.3, LEATHER_DARK, scale);
   plotWeaponRotRect(c, s, -6.9, -0.7, -0.9, 3.6, LEATHER_MID, scale);
@@ -223,12 +227,13 @@ export function renderTomeWeapon(
   const overdrive = grimoire?.isCritOverdrive === true || options.isCritOverdrive === true;
   const backlash = grimoire?.isBacklashFlare === true;
 
+  const hTier: HeresyVisualTier = options.heresyTier ?? 'none';
   resetWeaponBuffer();
   const flatLayT = grimoire?.flatLayT ?? 0;
   if (bookState === 'closed' && flatLayT > 0.04) {
     rasterizeFlatClosedTome(flatLayT, 1.0);
   } else {
-    rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash);
+    rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash, hTier);
   }
   flushWeaponBuffer(
     compositor, toPx(originX) + oxPx, toPx(originY) + oyPx, options.facing, options.biomeRimHex, 1.0,
@@ -237,14 +242,18 @@ export function renderTomeWeapon(
 
   if (!ghostTint && opacity > 0.45 && bookState === 'open') {
     const glowInt = grimoire?.glowIntensity ?? 0.22;
-    const glowHex = backlash
-      ? '#dc2626'
-      : overdrive
-        ? DEFAULT_HERO_VFX_PROFILE.critGlow
-        : TOME_BASE_PALETTE.sigilGlowHex;
-    compositor.drawQuantizedGlow(
-      toPx(originX) + oxPx, toPx(originY - 3) + oyPx, toSize(overdrive ? 10 : 7), glowHex, glowInt * opacity, overdrive ? 3 : 2,
-    );
+    if (isHeresyActive(hTier) && !backlash) {
+      drawObsidianRimGlowRing(compositor, toPx(originX) + oxPx, toPx(originY - 3) + oyPx, 3, toSize(overdrive ? 11 : 8), hTier, Math.max(0.32, glowInt) * opacity);
+    } else {
+      const glowHex = backlash
+        ? '#dc2626'
+        : overdrive
+          ? DEFAULT_HERO_VFX_PROFILE.critGlow
+          : TOME_BASE_PALETTE.sigilGlowHex;
+      compositor.drawQuantizedGlow(
+        toPx(originX) + oxPx, toPx(originY - 3) + oyPx, toSize(overdrive ? 10 : 7), glowHex, glowInt * opacity, overdrive ? 3 : 2,
+      );
+    }
   }
 }
 
