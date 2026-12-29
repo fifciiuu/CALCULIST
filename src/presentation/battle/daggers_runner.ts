@@ -11,7 +11,9 @@ import {
 import {
   type SteppedMotionBlurSample, createSteppedMotionBlurSample, sampleSteppedMotionBlur,
 } from '../physics/secondary_springs.ts';
-import { DAGGERS_CRIT_TUCK_END_MS, DAGGERS_CRIT_TUCK_START_MS } from '../render/clips/daggers_clips.ts';
+import {
+  DAGGERS_CRIT_TUCK_END_MS, DAGGERS_CRIT_TUCK_START_MS, DAGGERS_IDLE_OFF_ANGLE_RAD,
+} from '../render/clips/daggers_clips.ts';
 import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import {
   DAGGERS_BASE_PALETTE, DAGGERS_CRIT_OUTLINE_HEX, DAGGERS_FLOURISH_CROSS_MS,
@@ -31,12 +33,9 @@ export const DAGGERS_NORMAL_FLIGHT_MS = 220;
 export const DAGGERS_CRIT_FAN_FLIGHT_MS = 160;
 export const DAGGERS_CRIT_HEAVY_FLIGHT_MS = 190;
 export const DAGGERS_GRAZE_FLIGHT_MS = 190;
-export const DAGGERS_WHIFF_FLIGHT_MS = 175;
+export const DAGGERS_WHIFF_FLIGHT_MS = 230;
 export const DAGGERS_WHIFF_GROUND_FADE_MS = 220;
-export const DAGGERS_NORMAL_SPIN_OMEGA_RAD_S = 28;
-export const DAGGERS_CRIT_FAN_SPIN_OMEGA_RAD_S = 32;
-export const DAGGERS_CRIT_HEAVY_SPIN_OMEGA_RAD_S = 34;
-export const DAGGERS_CRIT_TUCK_PEAK_LIFT_PX = 12.5;
+export const DAGGERS_CRIT_TUCK_PEAK_LIFT_PX = 13.0;
 export const DAGGERS_NORMAL_RECOIL_IMPULSE_PX_S = 36;
 export const DAGGERS_CRIT_HEAVY_RECOIL_IMPULSE_PX_S = 44;
 export const DAGGERS_CRIT_DESKTOP_SKID_IMPULSE = 128;
@@ -70,6 +69,7 @@ export interface DaggersStepContext {
   readonly state: DaggersRunnerState; readonly liveAction: LiveActionState | null;
   readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
   readonly weaponAngleRad: number; readonly simDtMs: number; readonly victoryFlourishElapsedMs: number;
+  readonly whiffDistanceT?: number | undefined;
   readonly pools: RenderPools; readonly rng: SeededRng;
   readonly onTriggerRecoil: (tier: 'normal' | 'crit', impulsePxS: number) => void;
 }
@@ -163,20 +163,20 @@ function spawnDaggersGrazeArmorNickFx(
 
 function resolveDaggerHitWindow(verdict: MeleeVerdict, hitIndex: number, hit: ActionHit): {
   readonly launchActiveMs: number; readonly flightMs: number; readonly kind: DaggerProjectileKind;
-  readonly arcHeightPx: number; readonly spinOmegaRadS: number; readonly hand: 'main' | 'off';
+  readonly arcHeightPx: number; readonly hand: 'main' | 'off';
 } | null {
   if (verdict === 'Normal') {
     const flight = Math.min(DAGGERS_NORMAL_FLIGHT_MS, Math.max(110, hit.t - 50));
-    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'dagger_normal', arcHeightPx: 6, spinOmegaRadS: DAGGERS_NORMAL_SPIN_OMEGA_RAD_S, hand: 'main' };
+    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'dagger_normal', arcHeightPx: 2.5, hand: 'main' };
   }
   if (verdict === 'Graze') {
     const flight = Math.min(DAGGERS_GRAZE_FLIGHT_MS, Math.max(90, hit.t - 40));
-    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'dagger_graze', arcHeightPx: 3, spinOmegaRadS: DAGGERS_NORMAL_SPIN_OMEGA_RAD_S * 0.92, hand: 'main' };
+    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'dagger_graze', arcHeightPx: 1.6, hand: 'main' };
   }
   if (verdict === 'Crit') {
-    if (hitIndex === 0) return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_FAN_FLIGHT_MS), flightMs: DAGGERS_CRIT_FAN_FLIGHT_MS, kind: 'dagger_crit_fan', arcHeightPx: 4, spinOmegaRadS: DAGGERS_CRIT_FAN_SPIN_OMEGA_RAD_S, hand: 'off' };
-    if (hitIndex === 1) return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_FAN_FLIGHT_MS), flightMs: DAGGERS_CRIT_FAN_FLIGHT_MS, kind: 'dagger_crit_fan', arcHeightPx: 4.5, spinOmegaRadS: DAGGERS_CRIT_FAN_SPIN_OMEGA_RAD_S, hand: 'main' };
-    return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_HEAVY_FLIGHT_MS), flightMs: DAGGERS_CRIT_HEAVY_FLIGHT_MS, kind: 'dagger_crit_heavy', arcHeightPx: 5, spinOmegaRadS: DAGGERS_CRIT_HEAVY_SPIN_OMEGA_RAD_S, hand: 'main' };
+    if (hitIndex === 0) return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_FAN_FLIGHT_MS), flightMs: DAGGERS_CRIT_FAN_FLIGHT_MS, kind: 'dagger_crit_fan', arcHeightPx: 1.8, hand: 'off' };
+    if (hitIndex === 1) return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_FAN_FLIGHT_MS), flightMs: DAGGERS_CRIT_FAN_FLIGHT_MS, kind: 'dagger_crit_fan', arcHeightPx: 1.8, hand: 'main' };
+    return { launchActiveMs: Math.max(0, hit.t - DAGGERS_CRIT_HEAVY_FLIGHT_MS), flightMs: DAGGERS_CRIT_HEAVY_FLIGHT_MS, kind: 'dagger_crit_heavy', arcHeightPx: 2.0, hand: 'main' };
   }
   return null;
 }
@@ -184,20 +184,28 @@ function resolveDaggerHitWindow(verdict: MeleeVerdict, hitIndex: number, hit: Ac
 function evaluateDaggersHandVisual(
   liveAction: LiveActionState | null, victoryFlourishElapsedMs: number, weaponAngleRad: number, aimAngleRad: number,
 ): DaggersWeaponVisual {
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * clamp01(t);
   if (victoryFlourishElapsedMs >= 0) {
     const inToss = victoryFlourishElapsedMs >= DAGGERS_FLOURISH_TOSS_START_MS && victoryFlourishElapsedMs < DAGGERS_FLOURISH_TOSS_END_MS;
     const postCatch = victoryFlourishElapsedMs >= DAGGERS_FLOURISH_TOSS_END_MS;
-    const inCross = victoryFlourishElapsedMs >= DAGGERS_FLOURISH_CROSS_MS - 35 && victoryFlourishElapsedMs <= DAGGERS_FLOURISH_CROSS_MS + 420;
+    const crossBlend = victoryFlourishElapsedMs < DAGGERS_FLOURISH_CROSS_MS - 35
+      ? 0
+      : victoryFlourishElapsedMs <= DAGGERS_FLOURISH_CROSS_MS + 310
+        ? clamp01((victoryFlourishElapsedMs - (DAGGERS_FLOURISH_CROSS_MS - 35)) / 45)
+        : clamp01(1 - (victoryFlourishElapsedMs - (DAGGERS_FLOURISH_CROSS_MS + 310)) / 180);
     return {
-      mainVisible: !inToss, offVisible: true, mainAngleRad: inCross ? Math.PI - 0.74 : weaponAngleRad, offAngleRad: inCross ? 0.74 : 0.62,
-      mainReverseGrip: postCatch && victoryFlourishElapsedMs < 1580, offReverseGrip: !inCross,
+      mainVisible: !inToss, offVisible: true,
+      mainAngleRad: lerp(weaponAngleRad, Math.PI - 0.74, crossBlend),
+      offAngleRad: lerp(DAGGERS_IDLE_OFF_ANGLE_RAD, 0.74, crossBlend),
+      mainReverseGrip: postCatch && victoryFlourishElapsedMs < 1500, offReverseGrip: crossBlend < 0.5,
       mainSummonProgress: 1, offSummonProgress: 1, mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
     };
   }
   if (!liveAction || liveAction.request.weaponId !== 'throwing_daggers') {
     return {
-      mainVisible: true, offVisible: true, mainAngleRad: -0.28, offAngleRad: 0.62, mainReverseGrip: false, offReverseGrip: true,
-      mainSummonProgress: 1, offSummonProgress: 1, mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
+      mainVisible: true, offVisible: true, mainAngleRad: weaponAngleRad, offAngleRad: DAGGERS_IDLE_OFF_ANGLE_RAD,
+      mainReverseGrip: false, offReverseGrip: true, mainSummonProgress: 1, offSummonProgress: 1,
+      mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
     };
   }
   const verdict = liveAction.request.verdict;
@@ -206,33 +214,35 @@ function evaluateDaggersHandVisual(
 
   if (verdict === 'Normal' || verdict === 'Graze' || verdict === 'Whiff') {
     const releaseMs = liveAction.script.windupMs + (verdict === 'Normal' ? 60 : verdict === 'Graze' ? 50 : 55);
-    const summonStart = Math.max(0, releaseMs - DAGGERS_SUMMON_CONDENSE_MS - 45);
-    const rematStart = releaseMs + 420;
+    const rematStart = releaseMs + 390;
     const mainSummon = elapsed < releaseMs
-      ? clamp01((elapsed - summonStart) / DAGGERS_SUMMON_CONDENSE_MS)
+      ? 1
       : elapsed < rematStart ? 0 : clamp01((elapsed - rematStart) / DAGGERS_SUMMON_CONDENSE_MS);
+    const aimBlend = elapsed < releaseMs ? clamp01((elapsed - 120) / Math.max(1, releaseMs - 140)) : 0;
     return {
-      mainVisible: mainSummon > 0.02, offVisible: true, mainAngleRad: elapsed < releaseMs ? aimAngleRad - 0.18 : weaponAngleRad,
-      offAngleRad: 0.46, mainReverseGrip: false, offReverseGrip: true, mainSummonProgress: mainSummon, offSummonProgress: 1,
+      mainVisible: mainSummon > 0.02, offVisible: true,
+      mainAngleRad: lerp(weaponAngleRad, aimAngleRad - 0.14, aimBlend),
+      offAngleRad: DAGGERS_IDLE_OFF_ANGLE_RAD, mainReverseGrip: false, offReverseGrip: true,
+      mainSummonProgress: mainSummon, offSummonProgress: 1,
       mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
     };
   }
   if (verdict === 'Backlash') {
-    const summon = clamp01((elapsed - 100) / DAGGERS_SUMMON_CONDENSE_MS);
     return {
-      mainVisible: summon > 0.02, offVisible: true, mainAngleRad: weaponAngleRad, offAngleRad: 0.48, mainReverseGrip: false, offReverseGrip: true,
-      mainSummonProgress: summon, offSummonProgress: 1, mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
+      mainVisible: true, offVisible: true, mainAngleRad: weaponAngleRad, offAngleRad: DAGGERS_IDLE_OFF_ANGLE_RAD,
+      mainReverseGrip: false, offReverseGrip: true, mainSummonProgress: 1, offSummonProgress: 1,
+      mainIsHeavyCrit: false, isCritOverdrive: false, heavyGlintProgress: 0,
     };
   }
 
   const offReleased = activeElapsed >= 40 && activeElapsed < 580;
   const offSummon = activeElapsed < 40
-    ? clamp01((elapsed - 110) / DAGGERS_SUMMON_CONDENSE_MS)
+    ? 1
     : activeElapsed >= 580 ? clamp01((activeElapsed - 580) / DAGGERS_SUMMON_CONDENSE_MS) : 0;
 
   let mainVisible = true; let mainSummon = 1; let mainIsHeavyCrit = false; let heavyGlintProgress = 0;
   if (activeElapsed < 170) {
-    mainSummon = clamp01((elapsed - 130) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
+    mainSummon = 1; mainVisible = true;
   } else if (activeElapsed < 345) {
     mainVisible = false; mainSummon = 0;
   } else if (activeElapsed < DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
@@ -240,15 +250,18 @@ function evaluateDaggersHandVisual(
     if (activeElapsed >= DAGGERS_CRIT_GLINT_START_ACTIVE_MS) {
       heavyGlintProgress = clamp01((activeElapsed - DAGGERS_CRIT_GLINT_START_ACTIVE_MS) / (DAGGERS_CRIT_HEAVY_RELEASE_ACTIVE_MS - DAGGERS_CRIT_GLINT_START_ACTIVE_MS));
     }
-  } else if (activeElapsed < 1020) {
+  } else if (activeElapsed < 960) {
     mainVisible = false; mainSummon = 0;
   } else {
-    mainSummon = clamp01((activeElapsed - 1020) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
+    mainSummon = clamp01((activeElapsed - 960) / DAGGERS_SUMMON_CONDENSE_MS); mainVisible = mainSummon > 0.02;
   }
+  const offAimPhase = activeElapsed >= 340 && activeElapsed < 620;
+  const offReturnT = activeElapsed >= 620 ? clamp01((activeElapsed - 620) / 380) : 0;
   return {
-    mainVisible, offVisible: !offReleased && offSummon > 0.02, mainAngleRad: mainIsHeavyCrit ? aimAngleRad - 0.14 : weaponAngleRad,
-    offAngleRad: activeElapsed >= 340 && activeElapsed < 620 ? aimAngleRad : 0.42,
-    mainReverseGrip: false, offReverseGrip: !(activeElapsed >= 340 && activeElapsed < 620),
+    mainVisible, offVisible: !offReleased && offSummon > 0.02,
+    mainAngleRad: mainIsHeavyCrit ? aimAngleRad - 0.26 : weaponAngleRad,
+    offAngleRad: offAimPhase ? aimAngleRad : lerp(0.86, DAGGERS_IDLE_OFF_ANGLE_RAD, offReturnT),
+    mainReverseGrip: false, offReverseGrip: !offAimPhase,
     mainSummonProgress: mainSummon, offSummonProgress: offSummon, mainIsHeavyCrit, isCritOverdrive: true, heavyGlintProgress,
   };
 }
@@ -258,7 +271,7 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
   const isActionDaggers = liveAction !== null && liveAction.request.weaponId === 'throwing_daggers';
   const facing = attackerRig.getFacing();
 
-  // Acrobatic mid-air tuck-spin on Crit Hits 1-2 with explicit acrobaticOverride: true and shrinking floor contact shadow
+  // Acrobatic forward-vault & aerial tuck-launch on Crit Hits 1-2 with explicit acrobaticOverride: true
   if (isActionDaggers && liveAction.request.verdict === 'Crit') {
     const t = liveAction.elapsedMs;
     if (t >= DAGGERS_CRIT_TUCK_START_MS && t <= DAGGERS_CRIT_TUCK_END_MS) {
@@ -270,17 +283,17 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
       attackerRig.setAirborneLiftPx(liftPx);
       attackerRig.setLegOverride({
         phase: 'air_tuck', phaseProgress: u, acrobaticOverride: true,
-        rearBootLiftPx: 6.5 * tuckEnv, frontBootLiftPx: 5.5 * tuckEnv,
-        rearBootOffsetDeltaX: 4.5 * tuckEnv, frontBootOffsetDeltaX: -3.5 * tuckEnv,
+        rearBootLiftPx: 7.0 * tuckEnv, frontBootLiftPx: 8.5 * tuckEnv,
+        rearBootOffsetDeltaX: -2.0 * tuckEnv, frontBootOffsetDeltaX: -5.2 * tuckEnv,
       });
-      const vyPxS = (4 * (1 - 2 * u) * DAGGERS_CRIT_TUCK_PEAK_LIFT_PX) / (durMs * 0.001);
-      const spinVxPxS = (u < 0.5 ? 210 : -210) * facing * Math.max(0.35, tuckEnv);
-      sampleSteppedMotionBlur('acrobatic', spinVxPxS, vyPxS, state.acroBlurSample);
+      const vyPxS = (-4 * (1 - 2 * u) * DAGGERS_CRIT_TUCK_PEAK_LIFT_PX) / (durMs * 0.001);
+      const vaultVxPxS = (u < 0.55 ? 195 : -175) * facing * Math.max(0.4, tuckEnv);
+      sampleSteppedMotionBlur('acrobatic', vaultVxPxS, vyPxS, state.acroBlurSample);
       const torso = attackerRig.getSockets().torso;
-      state.acrobaticBlur = { active: true, centerX: torso.x, centerY: torso.y, facing, spinRad: u * Math.PI * 2.4 * facing, blur: state.acroBlurSample };
+      state.acrobaticBlur = { active: true, centerX: torso.x, centerY: torso.y, facing, spinRad: Math.atan2(vyPxS, vaultVxPxS), blur: state.acroBlurSample };
     } else if (state.tuckActive) {
       state.tuckActive = false; attackerRig.setAirborneLiftPx(0); attackerRig.setLegOverride(null); state.acrobaticBlur = null;
-      if (!state.tuckLandDustFired) { state.tuckLandDustFired = true; spawnGroundDustFx(pools, rng, attackerRig.getRootX(), ARENA_FLOOR_Y, 5, '#9b93a8'); }
+      if (!state.tuckLandDustFired) { state.tuckLandDustFired = true; spawnGroundDustFx(pools, rng, attackerRig.getRootX(), ARENA_FLOOR_Y, 6, '#9b93a8'); }
     }
   } else if (state.tuckActive) {
     state.tuckActive = false; attackerRig.setAirborneLiftPx(0); attackerRig.setLegOverride(null); state.acrobaticBlur = null;
@@ -310,14 +323,13 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 55) {
       state.whiffLaunched = true;
+      const whiffT = ctx.whiffDistanceT ?? 0.7;
       const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
-      const safeShortX = facing === 1
-        ? Math.min(frontEdgeX - 24, muzzleX + (frontEdgeX - muzzleX) * 0.56)
-        : Math.max(frontEdgeX + 24, muzzleX + (frontEdgeX - muzzleX) * 0.56);
+      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * whiffT;
+      const safeShortX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY, targetX: safeShortX, targetY: ARENA_FLOOR_Y,
-        flightMs: DAGGERS_WHIFF_FLIGHT_MS, mode: 'spin', arcHeightPx: 6,
-        spinOmegaRadS: DAGGERS_NORMAL_SPIN_OMEGA_RAD_S * facing, floorY: ARENA_FLOOR_Y,
+        flightMs: DAGGERS_WHIFF_FLIGHT_MS, mode: 'tangent', arcHeightPx: 8, floorY: ARENA_FLOOR_Y,
       });
       const initSample = sampleBallisticProjectile(params, 0);
       const blur = createSteppedMotionBlurSample();
@@ -350,8 +362,7 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
       : defHb.centerY + (verdict === 'Crit' && i < 2 ? (i === 0 ? -4 : 3) : -1);
     const params = solveBallisticProjectileParams({
       startX: launchHand.x + 3 * facing, startY: launchHand.y, targetX, targetY,
-      flightMs: win.flightMs, mode: 'spin', arcHeightPx: win.arcHeightPx,
-      spinOmegaRadS: win.spinOmegaRadS * facing, floorY: ARENA_FLOOR_Y,
+      flightMs: win.flightMs, mode: 'tangent', arcHeightPx: win.arcHeightPx, floorY: ARENA_FLOOR_Y,
     });
     const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
     const initSample = sampleBallisticProjectile(params, initElapsed);
@@ -379,10 +390,11 @@ function stepActiveDaggerProjectiles(
       sampleSteppedMotionBlur('projectile', p.sample.vx, p.sample.vy, p.blur);
       if (res.hitFloor) {
         spawnGroundDustFx(pools, rng, res.floorX, ARENA_FLOOR_Y, 3, '#cbd5e1');
+        const embedAng = facing === 1 ? Math.max(0.56, res.floorEntryAngleRad) : Math.min(Math.PI - 0.56, res.floorEntryAngleRad);
         state.groundBlades.push({
           x: res.floorX,
           y: ARENA_FLOOR_Y,
-          angleRad: facing === 1 ? 0.24 : Math.PI - 0.24,
+          angleRad: embedAng,
           elapsedMs: 0,
           fadeMs: DAGGERS_WHIFF_GROUND_FADE_MS,
         });
@@ -403,7 +415,8 @@ function stepActiveDaggerProjectiles(
             priority: POOL_PRIORITY.HIGH, maxLifeMs: 680, x: p.sample.x + 2, y: ARENA_FLOOR_Y - 18, vy: -20,
             text: 'WHIFF', colorHex: '#9b93a8', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
           });
-          state.groundBlades.push({ x: p.sample.x, y: ARENA_FLOOR_Y, angleRad: facing === 1 ? 1.08 : Math.PI - 1.08, elapsedMs: 0, fadeMs: DAGGERS_WHIFF_GROUND_FADE_MS });
+          const whiffAng = facing === 1 ? Math.max(0.62, p.sample.angleRad) : Math.min(Math.PI - 0.62, p.sample.angleRad);
+          state.groundBlades.push({ x: p.sample.x, y: ARENA_FLOOR_Y, angleRad: whiffAng, elapsedMs: 0, fadeMs: DAGGERS_WHIFF_GROUND_FADE_MS });
         } else if (p.isGraze) {
           spawnDaggersGrazeArmorNickFx(state, pools, rng, p.sample.x, p.sample.y, p.sample.vx, p.sample.vy, facing);
         }

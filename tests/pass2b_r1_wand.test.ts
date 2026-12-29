@@ -322,7 +322,8 @@ describe('Pass 2B-R1 — Standing Cast, Newton Recoil, Impact-Gate Parity & Upwa
 });
 
 describe('Pass 2B-R1 — Grounded Magic Failures, Crit failed_sidestep & Dome-Normal Shatter', () => {
-  it('runs Whiff t=0.25 soot sputter (0 dodge, 0 hitstop) and Graze t=0.85 early pop short of target.bodyHalfW across Humanoid, HeavyBrute & ColossalPinnacle', () => {
+  it('runs Whiff t=0.70 soot sputter (0 dodge, 0 hitstop) and Graze t=0.85 early pop short of target.bodyHalfW across Humanoid, HeavyBrute & ColossalPinnacle', () => {
+    expect(RANGED_WHIFF_DISTANCE_T).toBe(0.7);
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const pools = createRenderPools();
     const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'wand', defenderArchetype: 'Humanoid' });

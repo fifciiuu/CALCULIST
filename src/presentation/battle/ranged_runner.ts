@@ -225,7 +225,8 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
   if (bowActive) {
     const bm = stepBowRunner({
       state: state.bow, liveAction, attackerRig, defenderRig, simDtMs,
-      victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1, pools, rng,
+      victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1,
+      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, pools, rng,
       onTriggerRecoil: (tier, imp) => triggerRangedCastRecoil(state, 'bow', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', imp),
     });
     if (attackerWeapon === 'bow') { state.muzzleX = bm.muzzleX; state.muzzleY = bm.muzzleY; state.aimAngleRad = bm.aimAngleRad; }
@@ -237,7 +238,8 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
   if (daggersActive) {
     const dm = stepDaggersRunner({
       state: state.daggers, liveAction, attackerRig, defenderRig, weaponAngleRad: ctx.weaponAngleRad, simDtMs,
-      victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1, pools, rng,
+      victoryFlourishElapsedMs: ctx.victoryFlourishElapsedMs ?? -1,
+      whiffDistanceT: RANGED_WHIFF_DISTANCE_T, pools, rng,
       onTriggerRecoil: (tier, imp) => triggerRangedCastRecoil(state, 'throwing_daggers', tier, attackerRig, attackerHomeX, lanePreset, 'ashlar_stone', imp),
     });
     if (attackerWeapon === 'throwing_daggers') { state.muzzleX = dm.muzzleX; state.muzzleY = dm.muzzleY; state.aimAngleRad = dm.aimAngleRad; }
@@ -277,7 +279,7 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
   }
 
   const preRecoilRootX = attackerRig.getRootX();
-  const carryIk = attackerWeapon === 'wand' || attackerWeapon === 'tome' || attackerWeapon === 'bow';
+  const carryIk = attackerWeapon === 'wand' || attackerWeapon === 'tome' || attackerWeapon === 'bow' || attackerWeapon === 'throwing_daggers';
   stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng, carryIk);
   const recoilDx = attackerRig.getRootX() - preRecoilRootX;
 

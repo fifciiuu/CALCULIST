@@ -51,7 +51,8 @@ export type BowArrowKind = 'bow_normal' | 'bow_crit_rapid' | 'bow_crit_heavy' | 
 
 export interface BowWeaponVisual {
   readonly gripX: number; readonly gripY: number; readonly handMainX: number; readonly handMainY: number;
-  readonly aimAngleRad: number; readonly draw: number; readonly limbFlexPx: number;
+  readonly aimAngleRad: number; readonly draw: number; readonly drawPx?: number | undefined;
+  readonly stringHooked?: boolean | undefined; readonly limbFlexPx: number;
   readonly upperTipX: number; readonly upperTipY: number; readonly lowerTipX: number; readonly lowerTipY: number;
   readonly nockX: number; readonly nockY: number;
   readonly releaseActive: boolean; readonly releaseWaveOffsetPx: number; readonly releaseEnvelopePx: number;

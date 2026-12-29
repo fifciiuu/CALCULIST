@@ -108,7 +108,12 @@ export function applySampledClipToRig(
               frontFootOffsetX: -spec.stanceSpreadPx - 2.1,
               backFootOffsetX: spec.stanceSpreadPx + 1.9,
             }
-          : {};
+          : weaponId === 'throwing_daggers'
+            ? {
+                frontFootOffsetX: -spec.stanceSpreadPx - 2.6,
+                backFootOffsetX: spec.stanceSpreadPx + 2.4,
+              }
+            : {};
   rig.setIKOverride(null);
   rig.setCustomPose(
     {

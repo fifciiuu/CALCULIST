@@ -231,7 +231,6 @@ export class BattleChoreographer {
     const res = applyVictoryFlourishPlayback(this.attackerRig, this.attackerWeapon, 0, get12FpsFrameIndex(this.clock.getSimTimeMs()), 75, this.clipRegistry);
     this.victoryFlourishDurationMs = res.durationMs;
     this.attackerPerspective = res.perspectiveState; this.attackerSwingAngleRad = res.weaponAngleRad; this.clipTrailActive = res.trailActive; this.clipAllowFloorBurial = res.sample?.allowFloorBurial === true;
-    if (this.attackerWeapon !== 'axe' && this.attackerWeapon !== 'greatsword') spawnGroundDustFx(this.pools, this.rng, this.attackerHomeX, FLOOR_Y, 5, '#c6d4e1');
   }
 
   playEquipSwap(targetWeaponId: WeaponId, keepHolster = true, mode: GlowSwapMode = 'standard'): void {

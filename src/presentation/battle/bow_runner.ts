@@ -45,6 +45,8 @@ export const BOW_CRIT_DESKTOP_SKID_IMPULSE = 128;
 export const BOW_CRIT_PORTRAIT_SKID_IMPULSE = 90;
 export const BOW_CRIT_GLINT_START_ACTIVE_MS = 410;
 export const BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS = 610;
+export const BOW_FULL_DRAW_PX = 15.5;
+export const BOW_STRING_HOOK_RADIUS_PX = 4.6;
 
 interface ActiveBowArrow {
   readonly hitIndex: number; readonly kind: BowArrowKind; readonly params: BallisticProjectileParams;
@@ -68,7 +70,7 @@ interface ActiveRicochetArrow {
 }
 
 export interface BowRunnerState {
-  aimAngleRad: number; draw: number; summonProgress: number; nockedArrowVisible: boolean;
+  aimAngleRad: number; draw: number; drawPx: number; stringHooked: boolean; summonProgress: number; nockedArrowVisible: boolean;
   isCritOverdrive: boolean; isHeavyCritArrow: boolean; broadheadGlintProgress: number;
   releaseElapsedMs: number; releaseDraw: number; releaseSnapped: boolean;
   airPullAccumMs: number; whiffLaunched: boolean; lastCritHeavyAngleRad: number;
@@ -82,7 +84,7 @@ const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
 export function createBowRunnerState(): BowRunnerState {
   return {
-    aimAngleRad: 0, draw: 0, summonProgress: 0, nockedArrowVisible: false,
+    aimAngleRad: 0, draw: 0, drawPx: 0, stringHooked: false, summonProgress: 0, nockedArrowVisible: false,
     isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0,
     releaseElapsedMs: -1, releaseDraw: 0, releaseSnapped: false,
     airPullAccumMs: 0, whiffLaunched: false, lastCritHeavyAngleRad: 0.14,
@@ -102,7 +104,7 @@ export function createBowRunnerState(): BowRunnerState {
 }
 
 export function clearBowRunnerState(state: BowRunnerState): void {
-  state.aimAngleRad = 0; state.draw = 0; state.summonProgress = 0; state.nockedArrowVisible = false;
+  state.aimAngleRad = 0; state.draw = 0; state.drawPx = 0; state.stringHooked = false; state.summonProgress = 0; state.nockedArrowVisible = false;
   state.isCritOverdrive = false; state.isHeavyCritArrow = false; state.broadheadGlintProgress = 0;
   state.releaseElapsedMs = -1; state.releaseDraw = 0; state.releaseSnapped = false;
   state.airPullAccumMs = 0; state.whiffLaunched = false; state.lastCritHeavyAngleRad = 0.14;
@@ -236,11 +238,8 @@ function evaluateBowDrawEnvelope(liveAction: LiveActionState | null, victoryFlou
   readonly isCritOverdrive: boolean; readonly isHeavyCritArrow: boolean; readonly broadheadGlintProgress: number;
 } {
   if (victoryFlourishElapsedMs >= 0) {
-    const pluckPreDraw =
-      victoryFlourishElapsedMs >= 360 && victoryFlourishElapsedMs < BOW_FLOURISH_PLUCK_MS
-        ? clamp01((victoryFlourishElapsedMs - 360) / (BOW_FLOURISH_PLUCK_MS - 360)) * 0.22
-        : 0;
-    return { draw: pluckPreDraw, summonProgress: 0, nockedVisible: false, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
+    const canHook = victoryFlourishElapsedMs >= 300 && victoryFlourishElapsedMs < BOW_FLOURISH_PLUCK_MS;
+    return { draw: canHook ? 0.45 : 0, summonProgress: 0, nockedVisible: false, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
   if (!liveAction || liveAction.request.weaponId !== 'bow') {
     return { draw: 0, summonProgress: 0, nockedVisible: false, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
@@ -254,28 +253,27 @@ function evaluateBowDrawEnvelope(liveAction: LiveActionState | null, victoryFlou
     if (elapsed >= releaseMs) {
       return { draw: 0, summonProgress: 0, nockedVisible: false, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
     }
-    const peakDraw = verdict === 'Graze' ? 0.55 : verdict === 'Whiff' ? 0.36 : 1.0;
-    const draw = peakDraw * clamp01((elapsed - 35) / Math.max(1, releaseMs - 65));
+    const peakDraw = verdict === 'Graze' ? 0.62 : verdict === 'Whiff' ? 0.42 : 1.0;
     const summonStart = verdict === 'Normal' ? releaseMs - BOW_SUMMON_CONDENSE_MS - 30 : verdict === 'Backlash' ? 110 : releaseMs - BOW_SUMMON_CONDENSE_MS;
     const summon = clamp01((elapsed - summonStart) / BOW_SUMMON_CONDENSE_MS);
-    return { draw, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
+    return { draw: peakDraw, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: false, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
 
-  // Crit 3-hit envelope: rapid Shots 1 & 2, then full heavy draw (active 260..610ms)
+  // Crit 3-hit envelope: each draw gates on live stringHooked after brisk forward re-reach
   if (activeElapsed < 60) {
-    const summon = clamp01((elapsed - 150) / BOW_SUMMON_CONDENSE_MS);
-    return { draw: 0.85 * clamp01((elapsed - 30) / 180), summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
+    const summon = clamp01((elapsed - 110) / BOW_SUMMON_CONDENSE_MS);
+    return { draw: 0.92, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
-  if (activeElapsed >= 95 && activeElapsed < 240) {
-    const summon = clamp01((activeElapsed - 115) / BOW_SUMMON_CONDENSE_MS);
-    return { draw: 0.88 * clamp01((activeElapsed - 95) / 110), summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
+  if (activeElapsed >= 120 && activeElapsed < 240) {
+    const summon = clamp01((activeElapsed - 135) / BOW_SUMMON_CONDENSE_MS);
+    return { draw: 0.94, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   }
-  if (activeElapsed >= 260 && activeElapsed < BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
-    const summon = clamp01((activeElapsed - 280) / BOW_SUMMON_CONDENSE_MS);
+  if (activeElapsed >= 315 && activeElapsed < BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS) {
+    const summon = clamp01((activeElapsed - 330) / BOW_SUMMON_CONDENSE_MS);
     const glint = activeElapsed >= BOW_CRIT_GLINT_START_ACTIVE_MS
       ? clamp01((activeElapsed - BOW_CRIT_GLINT_START_ACTIVE_MS) / (BOW_CRIT_HEAVY_RELEASE_ACTIVE_MS - BOW_CRIT_GLINT_START_ACTIVE_MS))
       : 0;
-    return { draw: clamp01((activeElapsed - 260) / 210), summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: true, broadheadGlintProgress: glint };
+    return { draw: 1.0, summonProgress: summon, nockedVisible: summon > 0.02, isCritOverdrive: true, isHeavyCritArrow: true, broadheadGlintProgress: glint };
   }
   return { draw: 0, summonProgress: 0, nockedVisible: false, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
 }
@@ -284,6 +282,7 @@ export interface BowStepContext {
   readonly state: BowRunnerState; readonly liveAction: LiveActionState | null;
   readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
   readonly simDtMs: number; readonly victoryFlourishElapsedMs: number;
+  readonly whiffDistanceT?: number | undefined;
   readonly pools: RenderPools; readonly rng: SeededRng;
   readonly onTriggerRecoil: (tier: 'normal' | 'crit', impulsePxS: number) => void;
 }
@@ -302,9 +301,22 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
   const isActionBow = liveAction !== null && liveAction.request.weaponId === 'bow';
   const env = evaluateBowDrawEnvelope(liveAction, victoryFlourishElapsedMs);
 
-  state.aimAngleRad = localAim; state.draw = env.draw; state.summonProgress = env.summonProgress;
-  state.nockedArrowVisible = env.nockedVisible; state.isCritOverdrive = env.isCritOverdrive;
-  state.isHeavyCritArrow = env.isHeavyCritArrow; state.broadheadGlintProgress = env.broadheadGlintProgress;
+  const bowWorldAim = isActionBow ? worldAim : facing === 1 ? -0.06 : Math.PI + 0.06;
+  const cosAim = Math.cos(bowWorldAim);
+  const sinAim = Math.sin(bowWorldAim);
+  const restMidX = gripX - cosAim * BOW_BRACE_OFFSET_PX;
+  const restMidY = gripY - sinAim * BOW_BRACE_OFFSET_PX;
+  const pullBehindRestPx = (restMidX - handMainX) * cosAim + (restMidY - handMainY) * sinAim;
+  const distToRestMidPx = Math.hypot(handMainX - restMidX, handMainY - restMidY);
+  if (env.draw <= 0.01) state.stringHooked = false;
+  else if (!state.stringHooked && distToRestMidPx <= BOW_STRING_HOOK_RADIUS_PX) state.stringHooked = true;
+  const drawPx = state.stringHooked && pullBehindRestPx > 0 ? pullBehindRestPx : 0;
+  const liveDraw = state.stringHooked ? Math.min(env.draw, clamp01(drawPx / BOW_FULL_DRAW_PX)) : 0;
+
+  state.aimAngleRad = localAim; state.draw = liveDraw; state.drawPx = drawPx; state.summonProgress = env.summonProgress;
+  state.nockedArrowVisible = env.nockedVisible && state.stringHooked && drawPx > 0.25;
+  state.isCritOverdrive = env.isCritOverdrive; state.isHeavyCritArrow = env.isHeavyCritArrow;
+  state.broadheadGlintProgress = state.stringHooked ? env.broadheadGlintProgress : 0;
 
   if (victoryFlourishElapsedMs >= BOW_FLOURISH_PLUCK_MS) {
     sampleBowStringRelease(victoryFlourishElapsedMs - BOW_FLOURISH_PLUCK_MS, 0.94, false, state.releaseSample);
@@ -316,17 +328,16 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
     state.releaseSample.active = false; state.releaseSample.standingWaveOffsetPx = 0; state.releaseSample.envelopePx = 0;
   }
 
-  const bowWorldAim = isActionBow ? worldAim : facing === 1 ? -0.06 : Math.PI + 0.06;
   solveBowTensionState(
     {
-      gripX, gripY, aimAngleRad: bowWorldAim, draw: env.draw, handMainX, handMainY,
+      gripX, gripY, aimAngleRad: bowWorldAim, draw: liveDraw, handMainX, handMainY,
       halfSpanPx: BOW_HALF_SPAN_PX, kBowPx: BOW_LIMB_FLEX_K_PX, braceOffsetPx: BOW_BRACE_OFFSET_PX,
     },
     state.tension,
   );
   state.weaponVisual = {
     gripX, gripY, handMainX, handMainY, aimAngleRad: bowWorldAim,
-    draw: state.tension.drawClamped, limbFlexPx: state.tension.limbFlexPx,
+    draw: state.tension.drawClamped, drawPx, stringHooked: state.stringHooked, limbFlexPx: state.tension.limbFlexPx,
     upperTipX: state.tension.upperTipX, upperTipY: state.tension.upperTipY,
     lowerTipX: state.tension.lowerTipX, lowerTipY: state.tension.lowerTipY,
     nockX: state.tension.nockX, nockY: state.tension.nockY,
@@ -354,14 +365,14 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
 
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 70) {
-      state.whiffLaunched = true; state.releaseElapsedMs = 0; state.releaseDraw = 0.36; state.releaseSnapped = false;
+      state.whiffLaunched = true; state.releaseElapsedMs = 0; state.releaseDraw = 0.42; state.releaseSnapped = false;
+      const whiffT = ctx.whiffDistanceT ?? 0.7;
       const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
-      const safeShortX = facing === 1
-        ? Math.min(frontEdgeX - 32, muzzleX + (frontEdgeX - muzzleX) * 0.46)
-        : Math.max(frontEdgeX + 32, muzzleX + (frontEdgeX - muzzleX) * 0.46);
+      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * whiffT;
+      const safeShortX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY, targetX: safeShortX, targetY: ARENA_FLOOR_Y,
-        flightMs: BOW_WHIFF_FLIGHT_MS, mode: 'tangent', arcHeightPx: 11, floorY: ARENA_FLOOR_Y,
+        flightMs: BOW_WHIFF_FLIGHT_MS, mode: 'tangent', arcHeightPx: 16, floorY: ARENA_FLOOR_Y,
       });
       state.arrows.push({
         hitIndex: -1, kind: 'bow_whiff', params, isHeavyCrit: false, isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false,

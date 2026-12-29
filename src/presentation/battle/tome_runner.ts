@@ -250,11 +250,15 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 70) {
       state.whiffLaunched = true;
+      const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT;
+      const whiffX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
+      const effT = Math.abs(defHb.centerX - muzzleX) > 1 ? (whiffX - muzzleX) / (defHb.centerX - muzzleX) : ctx.whiffDistanceT;
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY,
-        targetX: muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT,
-        targetY: muzzleY + (defHb.centerY - muzzleY) * ctx.whiffDistanceT,
-        flightMs: 160, mode: 'spin', arcHeightPx: 4, floorY: ARENA_FLOOR_Y,
+        targetX: whiffX,
+        targetY: muzzleY + (defHb.centerY - muzzleY) * effT,
+        flightMs: 240, mode: 'spin', arcHeightPx: 5, floorY: ARENA_FLOOR_Y,
       });
       state.seals.push({
         hitIndex: -1, kind: 'tome_whiff_seal', params, diameterPx: TOME_NORMAL_SEAL_DIAMETER_PX - 6,

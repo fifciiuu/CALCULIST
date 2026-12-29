@@ -248,12 +248,12 @@ export function renderDaggersWeapon(compositor: DualBufferCompositor, options: D
   if (ds ? ds.offVisible : true) {
     drawSummonedHandDagger(
       compositor, options.sockets.hand_off.x, options.sockets.hand_off.y,
-      ds ? ds.offAngleRad : 0.62, options.facing, ds ? ds.offReverseGrip : true,
+      ds ? ds.offAngleRad : 1.18, options.facing, ds ? ds.offReverseGrip : true,
       ds ? ds.offSummonProgress : 1, false, overdrive, drawAlpha, oxPx, oyPx, flashAbgr, DEFAULT_HERO_VFX_PROFILE,
     );
   }
   if (ds ? ds.mainVisible : true) {
-    const mainAng = ds ? ds.mainAngleRad : (options.angleRad ?? -0.28);
+    const mainAng = ds ? ds.mainAngleRad : (options.angleRad ?? -0.05);
     const mainRev = ds ? ds.mainReverseGrip : false;
     drawSummonedHandDagger(
       compositor, options.sockets.hand_main.x, options.sockets.hand_main.y,
@@ -277,27 +277,64 @@ export function renderDaggerProjectile(
   const sx = toPx(proj.x) + toPx(ox); const sy = toPx(proj.y) + toPx(oy);
   const scale = proj.isHeavyCrit ? DAGGERS_CRIT_HEAVY_SCALE : 1.0;
   const pal = resolveSlashPalette(profile, proj.isCritOverdrive ? 'hero_overdrive' : 'base');
+  const cosA = Math.cos(proj.angleRad); const sinA = Math.sin(proj.angleRad);
+  const perpX = -sinA; const perpY = cosA;
 
-  for (let i = 0; i < proj.blur.echoCount; i += 1) {
-    const echo = proj.blur.echoes[i];
-    if (!echo || echo.alpha <= 0.04) continue;
-    const ex = sx + echo.offsetX * RENDER_SCALE; const ey = sy + echo.offsetY * RENDER_SCALE;
-    const lagAngle = proj.angleRad - (i + 1) * 0.72;
-    const r = (proj.isHeavyCrit ? 7.8 : 6.0) * scale * RENDER_SCALE;
-    const col = hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeLitHex);
-    compositor.drawLineAlpha(ex - Math.cos(lagAngle) * r, ey - Math.sin(lagAngle) * r, ex + Math.cos(lagAngle) * r, ey + Math.sin(lagAngle) * r, col, echo.alpha * 0.78);
+  // Tapered point-first speed-streaks aligned strictly along flight tangent (-cosA, -sinA)
+  const wakeLen = (proj.isHeavyCrit ? 24 : proj.isCritOverdrive ? 19 : 16) * RENDER_SCALE;
+  const hiltBack = 4.2 * scale * RENDER_SCALE;
+  const coreStreakCol = proj.isCritOverdrive ? BLADE_HOT : BLADE_LIT;
+  const sideStreakCol = hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeMidHex);
+  const darkEdgeCol = proj.isHeavyCrit ? CRIT_OUTLINE : INK_ABGR;
+  const wStartX = sx - cosA * hiltBack; const wStartY = sy - sinA * hiltBack;
+  const wEndX = wStartX - cosA * wakeLen; const wEndY = wStartY - sinA * wakeLen;
+  compositor.drawLineAlpha(wStartX, wStartY, wEndX, wEndY, coreStreakCol, proj.isHeavyCrit ? 0.92 : 0.78);
+  const sideLen = wakeLen * 0.72;
+  const sideSpread = proj.isHeavyCrit ? 2.4 : 1.6;
+  for (const sign of [-1, 1] as const) {
+    const oxS = perpX * sideSpread * sign; const oyS = perpY * sideSpread * sign;
+    compositor.drawLineAlpha(wStartX + oxS, wStartY + oyS, wStartX - cosA * sideLen + oxS * 0.35, wStartY - sinA * sideLen + oyS * 0.35, sideStreakCol, 0.62);
     if (proj.isHeavyCrit) {
-      compositor.drawLineAlpha(ex - Math.cos(lagAngle) * (r + 2), ey - Math.sin(lagAngle) * (r + 2), ex + Math.cos(lagAngle) * (r + 2), ey + Math.sin(lagAngle) * (r + 2), CRIT_OUTLINE, echo.alpha * 0.65);
+      compositor.drawLineAlpha(
+        wStartX + oxS * 1.45, wStartY + oyS * 1.45,
+        wStartX - cosA * (sideLen * 0.78) + oxS * 0.55, wStartY - sinA * (sideLen * 0.78) + oyS * 0.55,
+        darkEdgeCol, 0.68,
+      );
     }
   }
+
+  const echoLimit = Math.min(2, proj.blur.echoCount);
+  for (let i = 0; i < echoLimit; i += 1) {
+    const echo = proj.blur.echoes[i];
+    if (!echo || echo.alpha <= 0.04) continue;
+    const stepBack = (5.2 + i * 4.8) * scale * RENDER_SCALE;
+    const ex = sx - cosA * stepBack; const ey = sy - sinA * stepBack;
+    const echoHalf = (proj.isHeavyCrit ? 6.6 : 4.8) * scale * RENDER_SCALE;
+    const col = hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeLitHex);
+    compositor.drawLineAlpha(ex - cosA * echoHalf, ey - sinA * echoHalf, ex + cosA * echoHalf, ey + sinA * echoHalf, col, echo.alpha * 0.66);
+    if (proj.isHeavyCrit) {
+      compositor.drawLineAlpha(
+        ex - cosA * (echoHalf + 1.5) + perpX, ey - sinA * (echoHalf + 1.5) + perpY,
+        ex + cosA * (echoHalf + 1.5) + perpX, ey + sinA * (echoHalf + 1.5) + perpY,
+        CRIT_OUTLINE, echo.alpha * 0.55,
+      );
+    }
+  }
+
   if (proj.isHeavyCrit) {
     const rimCol = hexToAbgr(pal.rimHex);
-    const ringR = 8.4 * RENDER_SCALE;
-    for (let k = 0; k < 14; k += 1) {
-      const a = proj.angleRad + (k / 14) * Math.PI * 2;
-      const rx = sx + Math.cos(a) * ringR; const ry = sy + Math.sin(a) * ringR;
-      compositor.blendPixel(snapPx(rx), snapPx(ry), k % 2 === 0 ? BLADE_HOT : rimCol, 0.72);
-      compositor.blendPixel(snapPx(rx + Math.cos(a)), snapPx(ry + Math.sin(a)), CRIT_OUTLINE, 0.62);
+    for (let c = 0; c < 2; c += 1) {
+      const apexBack = (4.8 + c * 6.5) * RENDER_SCALE;
+      const wingBack = apexBack + (5.2 + c * 1.8) * RENDER_SCALE;
+      const wingSpread = (4.6 + c * 1.6) * RENDER_SCALE;
+      const ax = sx - cosA * apexBack; const ay = sy - sinA * apexBack;
+      const a = 0.82 - c * 0.24;
+      for (const sign of [-1, 1] as const) {
+        const wx = sx - cosA * wingBack + perpX * wingSpread * sign;
+        const wy = sy - sinA * wingBack + perpY * wingSpread * sign;
+        compositor.drawLineAlpha(ax + perpX * sign, ay + perpY * sign, wx + perpX * sign, wy + perpY * sign, CRIT_OUTLINE, a * 0.72);
+        compositor.drawLineAlpha(ax, ay, wx, wy, c === 0 ? BLADE_HOT : rimCol, a);
+      }
     }
   }
   paintDaggerBlade(compositor, sx, sy, proj.angleRad, scale, proj.isHeavyCrit, proj.isCritOverdrive, 1.0, profile, null);
@@ -305,23 +342,27 @@ export function renderDaggerProjectile(
 
 export function renderDaggersAcrobaticBlur(
   compositor: DualBufferCompositor, acro: DaggersAcrobaticBlurVisual | null | undefined,
-  ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  ox = 0, oy = 0, _profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
 ): void {
   if (!acro || !acro.active || acro.blur.echoCount === 0) return;
-  const pal = resolveSlashPalette(profile, 'hero_overdrive');
   const cx = toPx(acro.centerX) + toPx(ox); const cy = toPx(acro.centerY) + toPx(oy);
-  const rimCol = hexToAbgr(pal.rimHex); const darkCol = hexToAbgr(DAGGERS_BASE_PALETTE.bladeDarkHex);
-  for (let i = 0; i < acro.blur.echoCount; i += 1) {
+  const darkCol = hexToAbgr(DAGGERS_BASE_PALETTE.bladeDarkHex);
+  const midCol = hexToAbgr(DAGGERS_BASE_PALETTE.bladeMidHex);
+  const litCol = hexToAbgr(DAGGERS_BASE_PALETTE.bladeLitHex);
+  const echoLimit = Math.min(2, acro.blur.echoCount);
+  for (let i = 0; i < echoLimit; i += 1) {
     const echo = acro.blur.echoes[i];
     if (!echo || echo.alpha <= 0.04) continue;
-    const ex = cx + echo.offsetX * RENDER_SCALE; const ey = cy + echo.offsetY * RENDER_SCALE;
-    const r = (10 + i * 2.5) * RENDER_SCALE; const a0 = acro.spinRad - 0.9 - i * 0.55;
-    for (let s = 0; s < 12; s += 1) {
-      const t0 = a0 + (1.75 * s) / 12; const t1 = a0 + (1.75 * (s + 1)) / 12;
+    const ex = cx + echo.offsetX * RENDER_SCALE * 0.85;
+    const ey = cy + echo.offsetY * RENDER_SCALE * 0.85;
+    const r = (9.5 + i * 2.2) * RENDER_SCALE;
+    const baseA = acro.spinRad + Math.PI - 0.55;
+    for (let s = 0; s < 7; s += 1) {
+      const t0 = baseA + (1.1 * s) / 7; const t1 = baseA + (1.1 * (s + 1)) / 7;
       compositor.drawLineAlpha(
-        ex + Math.cos(t0) * r * acro.facing, ey + Math.sin(t0) * r * 0.78,
-        ex + Math.cos(t1) * r * acro.facing, ey + Math.sin(t1) * r * 0.78,
-        s % 3 === 0 ? BLADE_HOT : i === 0 ? rimCol : darkCol, echo.alpha * 0.72,
+        ex + Math.cos(t0) * r, ey + Math.sin(t0) * r * 0.72,
+        ex + Math.cos(t1) * r, ey + Math.sin(t1) * r * 0.72,
+        i === 0 ? (s % 2 === 0 ? litCol : midCol) : darkCol, echo.alpha * 0.72,
       );
     }
   }

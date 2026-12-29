@@ -366,7 +366,8 @@ describe('Pass 2B-R5 — 3-Shard Split Crit, Safe Ceiling, Overhead Brace & Grav
 });
 
 describe('Pass 2B-R5 — Grounded Magic Failures, Dome Shatter, 2.0s Tri-Shard Flourish & 0.68x Holster', () => {
-  it('executes Whiff (t=0.25, 0 dodge, 0ms hitstop), Graze (t=0.85 across Humanoid & ColossalPinnacle, 0ms hitstop + smoke), and Backlash (rootOffsetX === 0)', () => {
+  it('executes Whiff (t=0.70, 0 dodge, 0ms hitstop), Graze (t=0.85 across Humanoid & ColossalPinnacle, 0ms hitstop + smoke), and Backlash (rootOffsetX === 0)', () => {
+    expect(RANGED_WHIFF_DISTANCE_T).toBe(0.7);
     const wClock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const wPools = createRenderPools();
     const wChoreo = new BattleChoreographer({ clock: wClock, pools: wPools, attackerWeapon: 'astral_orb' });

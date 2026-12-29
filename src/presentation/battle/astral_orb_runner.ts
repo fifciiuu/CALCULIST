@@ -27,7 +27,7 @@ import type { DefenderSkidTracker } from './defender_cue_runner.ts';
 
 export const ASTRAL_ORB_NORMAL_FLIGHT_MS = 400;
 export const ASTRAL_ORB_GRAZE_FLIGHT_MS = 340;
-export const ASTRAL_ORB_WHIFF_FLIGHT_MS = 175;
+export const ASTRAL_ORB_WHIFF_FLIGHT_MS = 290;
 export const ASTRAL_ORB_COMET_FLIGHT_MS = 200;
 export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS = 480;
 export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS = 880;
@@ -259,11 +259,15 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 90) {
       state.whiffLaunched = true; applyPropHitJolt(state.spring, -26 * facing, -16);
+      const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT;
+      const whiffX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
+      const effT = Math.abs(defHb.centerX - muzzleX) > 1 ? (whiffX - muzzleX) / (defHb.centerX - muzzleX) : ctx.whiffDistanceT;
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY,
-        targetX: muzzleX + (defHb.centerX - muzzleX) * ctx.whiffDistanceT,
-        targetY: muzzleY + (defHb.centerY - muzzleY) * ctx.whiffDistanceT,
-        flightMs: ASTRAL_ORB_WHIFF_FLIGHT_MS, mode: 'spin', arcHeightPx: 4, floorY: ARENA_FLOOR_Y,
+        targetX: whiffX,
+        targetY: muzzleY + (defHb.centerY - muzzleY) * effT,
+        flightMs: ASTRAL_ORB_WHIFF_FLIGHT_MS, mode: 'spin', arcHeightPx: 5, floorY: ARENA_FLOOR_Y,
       });
       state.spheres.push({
         hitIndex: -1, kind: 'orb_whiff', params, radiusPx: 4.5, isWhiff: true, isGraze: false,

@@ -237,8 +237,8 @@ describe('Pass 2B-R4 — Throwing Daggers Registration, Pacing, Summon & Anatomy
   });
 });
 
-describe('Pass 2B-R4 — Standing Spin Ballistics, Motion Blur, Impact Gate Parity & Upward Boss Aim', () => {
-  it('throws standing without melee dash, spins continuously (mode: spin) with motion-blur echoes, arrives 1:1 on hit.t, and clamps cast recoil inside 480x270 & 320x210', () => {
+describe('Pass 2B-R4 — Standing Straight-Line Ballistics, Motion Blur, Impact Gate Parity & Upward Boss Aim', () => {
+  it('throws standing without melee dash, flies point-first along live velocity tangent with motion-blur echoes, arrives 1:1 on hit.t, and clamps cast recoil inside 480x270 & 320x210', () => {
     for (const lanePreset of ['desktop', 'portrait'] as const) {
       const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
       const pools = createRenderPools();
@@ -249,7 +249,8 @@ describe('Pass 2B-R4 — Standing Spin Ballistics, Motion Blur, Impact Gate Pari
       const halfW = ARCHETYPE_SPECS.Humanoid.hurtboxHalfWidthPx;
       let maxHeroX = homeX;
       let minHeroX = homeX;
-      const spinAngles: number[] = [];
+      let tangentSamples = 0;
+      let maxTangentErr = 0;
       let sawMotionBlur = false;
       const nowRef = { now: 1000 };
 
@@ -261,14 +262,14 @@ describe('Pass 2B-R4 — Standing Spin Ballistics, Motion Blur, Impact Gate Pari
         expect(hx + halfW).toBeLessThanOrEqual(bounds.maxX);
         const proj = snap.ranged?.daggers?.projectiles[0];
         if (proj) {
-          spinAngles.push(proj.angleRad);
+          tangentSamples += 1;
+          maxTangentErr = Math.max(maxTangentErr, Math.abs(proj.angleRad - Math.atan2(proj.vy, proj.vx)));
           if (proj.blur.echoCount >= 1) sawMotionBlur = true;
         }
       });
 
-      expect(spinAngles.length).toBeGreaterThan(8);
-      const totalSpinRad = spinAngles[spinAngles.length - 1]! - spinAngles[0]!;
-      expect(totalSpinRad).toBeGreaterThan(2.5);
+      expect(tangentSamples).toBeGreaterThan(8);
+      expect(maxTangentErr).toBeLessThanOrEqual(0.08);
       expect(sawMotionBlur).toBe(true);
       expect(maxHeroX).toBeLessThanOrEqual(homeX + 2);
       expect(homeX - minHeroX).toBeGreaterThanOrEqual(0.4);

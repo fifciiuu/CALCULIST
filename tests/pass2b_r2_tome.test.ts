@@ -312,7 +312,8 @@ describe('Pass 2B-R2 — Oversized Seals, Runic Motes, Standing Recoil & Upward 
 });
 
 describe('Pass 2B-R2 — Grounded Failures, Overhead desperate_guard_break, Telekinetic Y-Jolt, Skid, Shatter & Book-Snap Flourish', () => {
-  it('runs Whiff t=0.25 ink-smoke sputter (0 dodge, 0 hitstop), Graze t=0.85 early fracture across Humanoid/HeavyBrute/ColossalPinnacle (0ms hitstop), and Backlash at rootOffsetX === 0', () => {
+  it('runs Whiff t=0.70 ink-smoke sputter (0 dodge, 0 hitstop), Graze t=0.85 early fracture across Humanoid/HeavyBrute/ColossalPinnacle (0ms hitstop), and Backlash at rootOffsetX === 0', () => {
+    expect(RANGED_WHIFF_DISTANCE_T).toBe(0.7);
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC' });
     const pools = createRenderPools();
     const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'tome', defenderArchetype: 'Humanoid' });

@@ -19,7 +19,7 @@ import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.t
 import { computeBacklashFloaterY } from './combat_fx_emitters.ts';
 import { type DefenderSkidTracker, triggerDefenderCoulombSkid } from './defender_cue_runner.ts';
 
-export const RANGED_WHIFF_DISTANCE_T = 0.25;
+export const RANGED_WHIFF_DISTANCE_T = 0.7;
 export const RANGED_GRAZE_DISTANCE_T = 0.85;
 export const WAND_NORMAL_FLIGHT_MS = 280;
 export const WAND_NORMAL_RECOIL_IMPULSE_PX_S = 54;
@@ -280,11 +280,15 @@ export function stepWandRunner(ctx: WandStepContext): void {
   if (verdict === 'Whiff') {
     if (!state.whiffLaunched && activeElapsed >= 80) {
       state.whiffLaunched = true;
+      const frontEdgeX = facing === 1 ? defHb.x : defHb.x + defHb.width;
+      const rawWhiffX = muzzleX + (defHb.centerX - muzzleX) * RANGED_WHIFF_DISTANCE_T;
+      const whiffX = facing === 1 ? Math.min(frontEdgeX - 24, rawWhiffX) : Math.max(frontEdgeX + 24, rawWhiffX);
+      const effT = Math.abs(defHb.centerX - muzzleX) > 1 ? (whiffX - muzzleX) / (defHb.centerX - muzzleX) : RANGED_WHIFF_DISTANCE_T;
       const params = solveBallisticProjectileParams({
         startX: muzzleX, startY: muzzleY,
-        targetX: muzzleX + (defHb.centerX - muzzleX) * RANGED_WHIFF_DISTANCE_T,
-        targetY: muzzleY + (defHb.centerY - muzzleY) * RANGED_WHIFF_DISTANCE_T,
-        flightMs: 140, mode: 'tangent', arcHeightPx: 2, floorY: ARENA_FLOOR_Y,
+        targetX: whiffX,
+        targetY: muzzleY + (defHb.centerY - muzzleY) * effT,
+        flightMs: 240, mode: 'tangent', arcHeightPx: 3, floorY: ARENA_FLOOR_Y,
       });
       state.projectiles.push({
         hitIndex: -1, kind: 'wand_whiff_spark', params, isCritOverdrive: false, isWhiff: true, isGraze: false, isDodged: false,
