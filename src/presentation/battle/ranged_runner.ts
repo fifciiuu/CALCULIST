@@ -247,7 +247,9 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
 
   const orbActive =
     attackerWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
-    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 || state.astralOrb.smokeCurl !== null;
+    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 ||
+    state.astralOrb.cosmicMotes.length > 0 || state.astralOrb.backlashPinch !== null ||
+    state.astralOrb.backlashImplode !== null || state.astralOrb.smokeCurl !== null;
   if (orbActive) {
     const om = stepAstralOrbRunner({
       state: state.astralOrb, liveAction, attackerRig, defenderRig, lanePreset, simDtMs,
@@ -279,12 +281,20 @@ export function stepRangedRunner(ctx: RangedStepContext): void {
   }
 
   const preRecoilRootX = attackerRig.getRootX();
-  const carryIk = attackerWeapon === 'wand' || attackerWeapon === 'tome' || attackerWeapon === 'bow' || attackerWeapon === 'throwing_daggers';
+  const carryIk =
+    attackerWeapon === 'wand' ||
+    attackerWeapon === 'tome' ||
+    attackerWeapon === 'bow' ||
+    attackerWeapon === 'throwing_daggers' ||
+    attackerWeapon === 'astral_orb';
   stepActiveCastRecoil(state, attackerRig, attackerHomeX, liveAction === null || liveAction.returningHome, simDtMs, pools, rng, carryIk);
   const recoilDx = attackerRig.getRootX() - preRecoilRootX;
 
   if (attackerWeapon === 'tome' && Math.abs(recoilDx) > 1e-6 && !state.tome.springDetached && state.tome.springInitialized) {
     state.tome.spring.x += recoilDx;
+    state.muzzleX += recoilDx;
+  } else if (attackerWeapon === 'astral_orb' && Math.abs(recoilDx) > 1e-6 && state.astralOrb.springInitialized) {
+    state.astralOrb.spring.x += recoilDx;
     state.muzzleX += recoilDx;
   } else if (attackerWeapon === 'bow' && Math.abs(recoilDx) > 1e-6 && state.bow.weaponVisual) {
     const bw = state.bow.weaponVisual;
@@ -385,7 +395,9 @@ export function buildRangedSceneSnapshot(
     state.daggers.groundBlades.length > 0 || state.daggers.ricochetBlades.length > 0 || state.daggers.acrobaticBlur !== null;
   const orbHasVisual =
     activeWeapon === 'astral_orb' || state.astralOrb.spheres.length > 0 || state.astralOrb.cometShards.length > 0 ||
-    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 || state.astralOrb.smokeCurl !== null;
+    state.astralOrb.collapsingStar !== null || state.astralOrb.bursts.length > 0 ||
+    state.astralOrb.cosmicMotes.length > 0 || state.astralOrb.backlashPinch !== null ||
+    state.astralOrb.backlashImplode !== null || state.astralOrb.smokeCurl !== null;
   const hasVisual =
     state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
     state.wand.backlashSwell !== null || state.wand.backlashDetonate !== null ||

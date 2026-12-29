@@ -7,6 +7,7 @@ import {
   type AstralOrbSceneSnapshot,
   type AstralOrbWeaponVisual,
   renderAstralOrbBattleLayer,
+  renderAstralOrbImpactOverlay,
   renderAstralOrbWeapon,
 } from './astral_orb_fx.ts';
 import {
@@ -203,6 +204,7 @@ export function renderRangedBattleLayer(
   compositor: DualBufferCompositor, ranged: RangedSceneSnapshot | null | undefined, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
   skipTomeMandala = false,
   skipBowPinned = false,
+  skipOrbOverlay = skipTomeMandala,
 ): void {
   if (!ranged) return;
   if (ranged.tipSmoke) renderRangedTipSmoke(compositor, ranged.tipSmoke, ox, oy);
@@ -220,7 +222,7 @@ export function renderRangedBattleLayer(
   if (ranged.tome) renderTomeBattleLayer(compositor, ranged.tome, ox, oy, profile, skipTomeMandala);
   if (ranged.bow) renderBowBattleLayer(compositor, ranged.bow, ox, oy, profile, skipBowPinned);
   if (ranged.daggers) renderDaggersBattleLayer(compositor, ranged.daggers, ox, oy, profile);
-  if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile);
+  if (ranged.astralOrb) renderAstralOrbBattleLayer(compositor, ranged.astralOrb, ox, oy, profile, skipOrbOverlay);
   for (let i = 0; i < ranged.shatterShards.length; i += 1) {
     const shard = ranged.shatterShards[i];
     if (shard) renderRangedShatterShard(compositor, shard, ox, oy, profile);
@@ -237,4 +239,5 @@ export function renderRangedImpactOverlay(
   if (!ranged) return;
   if (ranged.tome?.mandala) renderTomeMandala(compositor, ranged.tome.mandala, ox, oy, profile);
   if (ranged.bow?.pinnedArrow) renderBowPinnedArrow(compositor, ranged.bow.pinnedArrow, ox, oy, profile);
+  if (ranged.astralOrb) renderAstralOrbImpactOverlay(compositor, ranged.astralOrb, ox, oy, profile);
 }

@@ -1,9 +1,12 @@
-import { defineConfig } from 'vite'
+import os from 'node:os';
+import { defineConfig } from 'vitest/config';
 
-// https://vite.dev/config/
 export default defineConfig({
   devtools: {
-    // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
-})
+  test: {
+    maxWorkers: Math.max(1, Math.min(4, os.cpus().length)),
+    isolate: false,
+  },
+});

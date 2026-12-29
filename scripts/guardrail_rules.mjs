@@ -196,6 +196,7 @@ export function checkSourceFileAst(root, sf, absFile, report) {
   const lineStarts = computeLineStarts(text);
   const isCore = relPath.startsWith('src/core/');
   const isPresentation = relPath.startsWith('src/presentation/');
+  const isRenderDir = relPath.startsWith('src/presentation/render/');
   const isAudioDir = relPath.startsWith('src/presentation/audio/');
   const isUiDir = relPath.startsWith('src/ui/');
   const isDevDir = relPath.startsWith('src/dev/');
@@ -416,6 +417,32 @@ export function checkSourceFileAst(root, sf, absFile, report) {
         if (attrName && attrName.toLowerCase() === 'title') {
           emit('NO_NATIVE_TITLE_ATTR', nodeStart, 'setAttribute("title", ...) creates a banned native browser tooltip.', 'Ban native title="..." tooltips; use aria-label and inline pills instead.');
         }
+      }
+      if (isRenderDir && calleeMember === 'scale') {
+        emit(
+          'NO_CTX_SCALE_ON_BUFFERS',
+          nodeStart,
+          'Canvas 2D ".scale()" call is banned inside src/presentation/render/.',
+          'Paint directly at native 640x360 coordinates via pixel_grid.ts (toPx/toSize/toPxSpan) with zero fractional ctx.scale.',
+        );
+      }
+    }
+
+    if (
+      isPresentation &&
+      is.isBinaryExpression(node) &&
+      (node.operatorToken.kind === SyntaxKind.EqualsToken ||
+        node.operatorToken.kind === SyntaxKind.PlusEqualsToken ||
+        node.operatorToken.kind === SyntaxKind.AsteriskEqualsToken)
+    ) {
+      const lhsMember = getMemberName(node.left, constStrings);
+      if (lhsMember === 'shadowBlur') {
+        emit(
+          'NO_SHADOW_BLUR',
+          nodeStart,
+          'Canvas ".shadowBlur" assignment is banned in src/presentation/.',
+          'Preserve crisp native 640x360 pixels using quantized lightBuf glow rings instead of ctx.shadowBlur.',
+        );
       }
     }
 

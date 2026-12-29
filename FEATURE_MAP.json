@@ -69,7 +69,7 @@
       "queryFlag": "?lab=1",
       "hash": "#devlab",
       "status": "implemented_pass_2b_polish_2",
-      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules on native 640..854x360 adaptive-wide over 480..640x270 logical space via pixel_grid.ts (locked 480-centered anchors, zero backdrop strobe, right-side keybind rail, WeaponClipRegistry seam, [Y] Physics Telemetry HUD with red joint-cap violation markers & ephemeral global sliders, and all 10 base weapons including Pass 2B-POLISH-1..1e Sword, Pass 2B-POLISH-2..2b 1H Bearded Battle-Axe, Pass 2B-POLISH-3 Greatsword, Pass 2B-POLISH-4 deeper 5-melee dash leans + Spear & Gauntlets polish, Pass 2B-POLISH-5 Wand overhaul, Pass 2B-POLISH-6 Tome overhaul + standing supine death collapse, Pass 2B-POLISH-7 Bow overhaul + Tome palm-anchor/open-Whiff fixes + unaltered ballistic dodge pass-through, and Pass 2B-POLISH-8 Throwing Daggers overhaul + Bow rapid re-reach & physical string-pluck contact + unified ~70% ranged Whiff distance + zero global t=0 flourish dust)."
+      "description": "Full-screen developer animation, VFX, and combat bench executing 100% live combat modules on native 640..854x360 adaptive-wide over 480..640x270 logical space via pixel_grid.ts (locked 480-centered anchors, zero backdrop strobe, right-side keybind rail, WeaponClipRegistry seam, [Y] Physics Telemetry HUD with red joint-cap violation markers & ephemeral global sliders, and all 10 base weapons polished through Pass 2B-POLISH-9 including Astral Orb grounded cosmic-conductor stance, dark-ink Collapsing Star over cyan hit-flash, 0.08x hitstop-continuous cosmic motes, Gravity-Pinch Backlash, outcome-resolved Dodge parity, lightBuf dirty-rect fast path, and { alpha: false } display split)."
     }
   },
   "queryFlags": {
@@ -94,7 +94,7 @@
         "tests/pass1c_fix_a.test.ts"
       ],
       "status": "implemented_pass_1c_fix_a",
-      "description": "TypeScript AST boundary, API confinement (incl. destructuring, aliased Function/document.write, computed members, C0/concat javascript: URLs), secret prefix tripwire across src/scripts/public/tests/index.html/vite.config.ts, #devlab DEV tree-shake guard, hygiene, and FSM chart parity checks."
+      "description": "TypeScript AST boundary, API confinement (incl. destructuring, aliased Function/document.write, computed members, C0/concat javascript: URLs), performance AST rules (NO_SHADOW_BLUR in src/presentation/** and NO_CTX_SCALE_ON_BUFFERS in src/presentation/render/**), secret prefix tripwire across src/scripts/public/tests/index.html/vite.config.ts, #devlab DEV tree-shake guard, hygiene, and FSM chart parity checks."
     },
     "storage": {
       "entry": "src/storage/save_service.ts",
@@ -219,6 +219,7 @@
         "src/presentation/render/pixel_grid.ts",
         "src/presentation/render/pixel_font.ts",
         "src/presentation/render/viewport_layout.ts",
+        "src/presentation/render/light_dirty_rect.ts",
         "src/presentation/render/compositor.ts",
         "src/presentation/render/skeleton_types.ts",
         "src/presentation/render/skeleton_specs.ts",
@@ -290,8 +291,8 @@
         "tests/pass2b_polish5_wand.test.ts",
         "tests/pass2b_polish6_tome_and_death.test.ts"
       ],
-      "status": "implemented_pass_2b_polish_8",
-      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse (`supine` fallen-on-back standing collapse vs locked `prone` grounded-pancake finality across all 5 archetypes), 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 base weapons (deeper athletic +0.36..+0.44 rad mid-dash sprint leans across all 5 melee weapons inside Humanoid's +0.48 rad cap at VIOL 0; Sword; 1H Bearded Battle-Axe; Greatsword; Spear with 360-deg mid-shaft spin -> Iron Butt-Plant flourish in `spear_flourish_clip.ts`, `gripShiftPx` shaft centering, continuous spin arcs, mishandled-polearm Backlash & Hit-3 `failed_sidestep` Dodge suppression; Gauntlets with chest/ribs-elevated `ColossalPinnacle` Hit-4 Uppercut aim & front-sweeping uppercut crescent, wild-punch Backlash, 4-hit Dodge parity & Knuckle-Slam flourish; Wand with broken-angle grounded caster idle, beefier multi-layered fireballs, wider muzzle-welded Crit beam with curved `(====` flare, braced torso alignment & symmetrical 1px core collapse in `wand_fx.ts`, face-level fireball Backlash, grip-synced Ember Whip flourish & outcome-resolved Dodge pass-through; Tome with crisp dark-leather & ivory grimoire (`tome_book_fx.ts`) palm-anchored directly on `hand_off` through Idle/Normal/Crit/Graze/Whiff (detaching only on Backlash recoil), lowered conducting `hand_main` with 2-4px page clearance, open-book Whiff ink-smoke, grounded caster stance, pressurized 0.08x hitstop-continuous runic embers/ink motes/page-glints (`tome_motes.ts`), dual-ink-separated Grand Mandala over cyan hit-flash & outcome-resolved Dodge parity; Bow with grounded athletic archer stance, straight extended front bow arm (0.13-0.16 rad) + rear draw elbow pulled past back shoulder (2.24-2.34 rad) driving coupled quadratic limb flex & deep V-string, agile rapid forward re-reach draw between Crit Shots 1->2->3 structurally gated on live `stringHooked` + `drawPx` (zero string teleport), slower readable 1.2x 2px #450a0a Crit arrows, unmistakable 200ms chest-pin harmonic twang + stepped motion-blur echoes rendered cleanly above hit-flash via `renderRangedImpactOverlay`, unified ~70% downward parabolic dropping Whiff arrow, toned-down Graze deflection, 1.95s physical string-touch String-Pluck flourish (1:1 `hand_main` pull -> standing wave + golden spark), forearm-slap Backlash at `rootOffsetX === 0`, hitIndex:2 Dodge parity & unaltered ballistic pass-through shared with Throwing Daggers (`ballistic_dodge.ts`); Throwing Daggers with grounded wide athletic rogue stance (15.4px braced feet, crisp forward/reverse grip silhouettes clear of torso/visor), razor-sleek point-first straight-line tangent flight (zero mid-air helicopter spin) with tapered icy-silver/`HERO_OVERDRIVE` speed-streaks & stepped velocity echoes (natural tumble strictly on armor/dome ricochets), acrobatic forward-vault Crit Hits 1-2 (`acrobaticOverride: true` strictly below `safeCeilingY` + dark-silver motion echo) -> deep coiled crouch glint -> 1.25x 2px #450a0a chevron-slipstream Hit-3 finisher, smooth zero-snap end-of-clip returns across all 6 clips (`< 0.5px / < 0.02 rad`), physical hand-nick Backlash at `rootOffsetX === 0` with lifted `-18`, `hitIndex: 2` Dodge parity & unified ~70% floor-stick Whiff; and Astral Orb with unified ~70% star-dust Whiff), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), zero global `t=0` flourish start-dust, all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_polish_9",
+      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars, tight clamped lightBuf dirty-rect fast path in light_dirty_rect.ts skipping calm-frame light clears/composites, and { alpha: false } display vs { willReadFrequently: true } scratch split), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse (`supine` fallen-on-back standing collapse vs locked `prone` grounded-pancake finality across all 5 archetypes), 2-bone analytical IK with tiered wrist-lock & wristNeutralOffsetRad grip tracking across all 10 polished base weapons (Sword, 1H Bearded Battle-Axe, Greatsword, Spear, Gauntlets, Wand, Tome, Bow, Throwing Daggers, and Astral Orb with grounded athletic cosmic-conductor stance, poised 0.50-0.95 rad curved elbows, shared idle anchor & <0.5px/<0.02rad Glow-Swap/start/end parity, Cast Recoil carryIk weld, unbroken #08070d-bordered Collapsing Star & horizontal star-flare routed above #3fd2e8 cyan hit-flash via `renderRangedImpactOverlay`, `0.08x` hitstop-continuous orbiting dust & cosmic motes via `RenderPools.registerHitstopStepper('astral_orb', ...)`, occult Gravity-Pinch Backlash at `rootOffsetX === 0` with lifted `-18`, unified `hitIndex: 2` / `isHitDodgedForAction` Dodge parity across Normal/Graze/Crit, `~70%` Whiff, and crisp 2.0s Tri-Shard Flourish with 4-point dark-backed starlight rays & 0 t=0 dust), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones & 2 concentric sonic rings (`thrust_fx.ts`), knuckle shock-cones/uppercut/chest-slam (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_fx.ts`), flourish/ward/entry-slit/butt-plant FX (`flourish_fx.ts`), all 10 base weapon 7-clip sets registered, unified BattleCamera (zero backdrop strobe), and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -350,6 +351,7 @@
         "src/presentation/battle/ballistic_dodge.ts",
         "src/presentation/battle/bow_runner.ts",
         "src/presentation/battle/daggers_runner.ts",
+        "src/presentation/battle/astral_orb_motes.ts",
         "src/presentation/battle/astral_orb_runner.ts",
         "src/presentation/battle/ranged_runner.ts",
         "src/presentation/battle/choreographer.ts",
@@ -367,9 +369,10 @@
         "tests/pass2b_polish0_global.test.ts",
         "tests/pass2b_polish1e_dodge_recovery_sword.test.ts",
         "tests/pass2b_polish7_bow_and_ballistics.test.ts",
-        "tests/pass2b_polish8_daggers_bow_whiff.test.ts"
+        "tests/pass2b_polish8_daggers_bow_whiff.test.ts",
+        "tests/pass2b_polish9_orb_and_opt.test.ts"
       ],
-      "status": "implemented_pass_2b_polish_8"
+      "status": "implemented_pass_2b_polish_9"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

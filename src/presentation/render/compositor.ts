@@ -1,4 +1,10 @@
 import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import {
+  type LightDirtyBounds, type LightDirtyRect, type MutableLightDirtyRect,
+  clearCinemaBarLightRows, clearDirtyLightSpan, countDirtyLitPixels, createLightDirtyBounds,
+  expandLightDirtyBox, expandLightDirtyPoint, getClampedLightDirtyRect,
+  intersectLightDirtyWithViewport, resetLightDirtyBounds,
+} from './light_dirty_rect.ts';
 import { type PixelFontVariant, measurePixelTextWidth, rasterizePixelText } from './pixel_font.ts';
 import {
   INTERNAL_HEIGHT,
@@ -24,6 +30,7 @@ import {
 } from './viewport_layout.ts';
 
 export * from './pixel_grid.ts';
+export type { LightDirtyRect } from './light_dirty_rect.ts';
 export {
   ADAPTIVE_MAX_LOGICAL_WIDTH,
   ADAPTIVE_MIN_LOGICAL_WIDTH,
@@ -141,7 +148,7 @@ function syncOffscreenCanvas(canvas: HTMLCanvasElement | null, w: number, h: num
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   canvas.style.imageRendering = 'pixelated';
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) ctx.imageSmoothingEnabled = false;
   return ctx;
 }
@@ -168,6 +175,8 @@ export class DualBufferCompositor {
   private debugView: BufferDebugView = 'composited';
   private lastLayout: ViewportLayout;
   private resizeCount = 0;
+  private readonly lightDirty: LightDirtyBounds;
+  private readonly lightPresentRect: MutableLightDirtyRect = { x: 0, y: 0, width: 0, height: 0 };
 
   constructor(options?: CompositorOptions) {
     const isPortrait = options?.preset === 'portrait';
@@ -176,6 +185,7 @@ export class DualBufferCompositor {
     this._bufferOriginX = isPortrait ? snapPx((INTERNAL_WIDTH - PORTRAIT_INTERNAL_WIDTH) * 0.5) : 0;
     this._bufferOriginY = isPortrait ? PORTRAIT_INTERNAL_CROP_Y : 0;
     this.lightAlpha = clampLightAlpha(options?.lightAlpha ?? MAX_LIGHT_BUFFER_ALPHA);
+    this.lightDirty = createLightDirtyBounds(this._width, this._height);
 
     const factory = options?.createCanvas === null ? null : (options?.createCanvas ?? defaultCanvasFactory);
     this.colorBuf = factory ? factory(this._width, this._height) : null;
@@ -192,6 +202,8 @@ export class DualBufferCompositor {
   get bufferOriginY(): number { return this._bufferOriginY; }
   get colorPixels(): Uint32Array { return this._colorPixels; }
   get lightPixels(): Uint32Array { return this._lightPixels; }
+  get lightBufDirty(): boolean { return this.lightDirty.dirty; }
+  getLightDirtyRect(): LightDirtyRect | null { return getClampedLightDirtyRect(this.lightDirty, this._width, this._height); }
   get viewOriginOffsetX(): number { return (this._logicalWidth - LOGICAL_WIDTH) * 0.5; }
   get internalViewOriginOffsetX(): number { return toPx(this.viewOriginOffsetX); }
   get visibleMinX(): number { return -this.viewOriginOffsetX; }
@@ -213,6 +225,7 @@ export class DualBufferCompositor {
     this.lightCtx = syncOffscreenCanvas(this.lightBuf, width, height);
     this.colorImageData = typeof ImageData !== 'undefined' ? new ImageData(this.colorBytes, width, height) : null;
     this.lightImageData = typeof ImageData !== 'undefined' ? new ImageData(this.lightBytes, width, height) : null;
+    resetLightDirtyBounds(this.lightDirty, width, height);
     if (countResize) this.resizeCount += 1;
   }
 
@@ -251,7 +264,7 @@ export class DualBufferCompositor {
 
   clear(bgHex: string | null = OBSIDIAN_VOID_HEX): void {
     this._colorPixels.fill(bgHex === null ? 0 : hexToAbgr(bgHex));
-    this._lightPixels.fill(0);
+    clearDirtyLightSpan(this._lightPixels, this._width, this._height, this.lightDirty);
   }
 
   private blendLocalPixel(lx: number, ly: number, abgr: number, alpha: number): void {
@@ -378,11 +391,7 @@ export class DualBufferCompositor {
     }
   }
 
-  addLightPixel(x: number, y: number, r: number, g: number, b: number, weight = 1): void {
-    if (weight <= 0.004) return;
-    const lx = snapPx(x) - this._bufferOriginX;
-    const ly = snapPx(y) - this._bufferOriginY;
-    if (lx < 0 || ly < 0 || lx >= this._width || ly >= this._height) return;
+  private writeLocalLightPixel(lx: number, ly: number, r: number, g: number, b: number, weight: number): void {
     const idx = ly * this._width + lx;
     const dst = this._lightPixels[idx] ?? 0;
     const nr = Math.min(MAX_LIGHT_CHANNEL_VALUE, snapPx((dst & 255) + r * weight));
@@ -391,13 +400,22 @@ export class DualBufferCompositor {
     this._lightPixels[idx] = packAbgr(nr, ng, nb, 255);
   }
 
+  addLightPixel(x: number, y: number, r: number, g: number, b: number, weight = 1): void {
+    if (weight <= 0.004) return;
+    const lx = snapPx(x) - this._bufferOriginX;
+    const ly = snapPx(y) - this._bufferOriginY;
+    if (lx < 0 || ly < 0 || lx >= this._width || ly >= this._height) return;
+    this.writeLocalLightPixel(lx, ly, r, g, b, weight);
+    expandLightDirtyPoint(this.lightDirty, lx, ly);
+  }
+
   // Quantized 2-band or 3-band discrete pixel glow rings prevent airbrushed gradients and white-out
   drawQuantizedGlow(x: number, y: number, radiusPx: number, colorHex: string, intensity = 0.65, bandCount: 2 | 3 = 3): void {
     const safeIntensity = intensity <= 0 ? 0 : intensity > 1 ? 1 : intensity;
     const rPx = snapPx(radiusPx);
     if (rPx < 1 || safeIntensity <= 0.004) return;
-    const cx = snapPx(x);
-    const cy = snapPx(y);
+    const lcx = snapPx(x) - this._bufferOriginX;
+    const lcy = snapPx(y) - this._bufferOriginY;
     const abgr = hexToAbgr(colorHex);
     const cr = abgr & 255;
     const cg = (abgr >>> 8) & 255;
@@ -405,25 +423,34 @@ export class DualBufferCompositor {
     const rSq = rPx * rPx;
     const innerEdgeSq = bandCount === 3 ? rSq * 0.14 : rSq * 0.23;
     const midEdgeSq = rSq * 0.47;
-    const minX = this._bufferOriginX;
-    const maxX = minX + this._width;
-    const minY = this._bufferOriginY;
-    const maxY = minY + this._height;
+    const x0 = clampInt(lcx - rPx, 0, this._width - 1);
+    const x1 = clampInt(lcx + rPx, 0, this._width - 1);
+    const y0 = clampInt(lcy - rPx, 0, this._height - 1);
+    const y1 = clampInt(lcy + rPx, 0, this._height - 1);
+    if (lcx + rPx < 0 || lcx - rPx >= this._width || lcy + rPx < 0 || lcy - rPx >= this._height) return;
 
-    for (let dy = -rPx; dy <= rPx; dy += 1) {
-      const py = cy + dy;
-      if (py < minY || py >= maxY) continue;
-      for (let dx = -rPx; dx <= rPx; dx += 1) {
-        const px = cx + dx;
-        if (px < minX || px >= maxX) continue;
-        const dSq = dx * dx + dy * dy;
+    let bMinX = this._width;
+    let bMinY = this._height;
+    let bMaxX = -1;
+    let bMaxY = -1;
+    for (let ly = y0; ly <= y1; ly += 1) {
+      const dy = ly - lcy;
+      const dy2 = dy * dy;
+      for (let lx = x0; lx <= x1; lx += 1) {
+        const dx = lx - lcx;
+        const dSq = dx * dx + dy2;
         if (dSq > rSq) continue;
         const bandWeight = bandCount === 3
           ? (dSq <= innerEdgeSq ? 0.76 : dSq <= midEdgeSq ? 0.42 : 0.18)
           : (dSq <= innerEdgeSq ? 0.7 : 0.25);
-        this.addLightPixel(px, py, cr, cg, cb, bandWeight * safeIntensity);
+        this.writeLocalLightPixel(lx, ly, cr, cg, cb, bandWeight * safeIntensity);
+        if (lx < bMinX) bMinX = lx;
+        if (lx > bMaxX) bMaxX = lx;
+        if (ly < bMinY) bMinY = ly;
+        if (ly > bMaxY) bMaxY = ly;
       }
     }
+    if (bMaxX >= bMinX) expandLightDirtyBox(this.lightDirty, bMinX, bMinY, bMaxX, bMaxY);
   }
 
   drawCinemaBars(progress = 1, barHex: string = INK_CONTOUR_HEX): number {
@@ -436,8 +463,8 @@ export class DualBufferCompositor {
       if (py >= topEnd && py < botStart) continue;
       const row = py * this._width;
       this._colorPixels.fill(abgr, row, row + this._width);
-      this._lightPixels.fill(0, row, row + this._width);
     }
+    clearCinemaBarLightRows(this._lightPixels, this._width, this._height, topEnd, botStart, this.lightDirty);
     return barH;
   }
 
@@ -495,13 +522,7 @@ export class DualBufferCompositor {
     }
   }
 
-  countLitPixels(): number {
-    let count = 0;
-    for (let i = 0; i < this._lightPixels.length; i += 1) {
-      if (((this._lightPixels[i] ?? 0) & 0xffffff) !== 0) count += 1;
-    }
-    return count;
-  }
+  countLitPixels(): number { return countDirtyLitPixels(this._lightPixels, this._width, this._height, this.lightDirty); }
 
   sampleCompositedRgba(x: number, y: number): readonly [number, number, number, number] {
     const lx = snapPx(x) - this._bufferOriginX;
@@ -524,9 +545,13 @@ export class DualBufferCompositor {
       this.colorCtx.imageSmoothingEnabled = false;
       this.colorCtx.putImageData(this.colorImageData, 0, 0);
     }
-    if (this.lightCtx && this.lightImageData) {
+    if (
+      this.lightCtx && this.lightImageData &&
+      intersectLightDirtyWithViewport(this.lightDirty, this._width, this._height, 0, 0, this._width, this._height, this.lightPresentRect)
+    ) {
+      const r = this.lightPresentRect;
       this.lightCtx.imageSmoothingEnabled = false;
-      this.lightCtx.putImageData(this.lightImageData, 0, 0);
+      this.lightCtx.putImageData(this.lightImageData, 0, 0, r.x, r.y, r.width, r.height);
     }
   }
 
@@ -560,7 +585,7 @@ export class DualBufferCompositor {
     targetCanvas.style.left = `${layout.offsetLeftPx}px`;
     targetCanvas.style.top = `${layout.offsetTopPx}px`;
 
-    const ctx = targetCanvas.getContext('2d');
+    const ctx = targetCanvas.getContext('2d', { alpha: false });
     if (!ctx) return layout;
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 1;
@@ -574,10 +599,21 @@ export class DualBufferCompositor {
     }
 
     const clampedAlpha = clampLightAlpha(this.lightAlpha);
-    if (this.debugView !== 'color-only' && this.lightBuf && clampedAlpha > 0) {
+    if (
+      this.lightDirty.dirty &&
+      this.debugView !== 'color-only' &&
+      this.lightBuf &&
+      clampedAlpha > 0 &&
+      intersectLightDirtyWithViewport(
+        this.lightDirty, this._width, this._height,
+        srcX, srcY, layout.sourceWidth, layout.sourceHeight,
+        this.lightPresentRect,
+      )
+    ) {
+      const r = this.lightPresentRect;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = clampedAlpha;
-      ctx.drawImage(this.lightBuf, srcX, srcY, layout.sourceWidth, layout.sourceHeight, 0, 0, layout.sourceWidth, layout.sourceHeight);
+      ctx.drawImage(this.lightBuf, r.x, r.y, r.width, r.height, r.x - srcX, r.y - srcY, r.width, r.height);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
     }

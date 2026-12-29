@@ -234,6 +234,9 @@ describe('Pass 2D-PHYS-7a — C. 1D Nearest-Light Dynamic Rim-Light Shift', () =
 
     const lights = [64, 160, 256, 352, 432];
     const scratch = createNearestLightRimSample();
+    for (let w = 0; w < 50; w += 1) {
+      sampleNearestLightRim(80 + (w % 320), (w & 1) === 0 ? 1 : -1, lights, scratch);
+    }
     const iterations = 20000;
     const t0 = performance.now();
     for (let i = 0; i < iterations; i += 1) {
@@ -486,6 +489,23 @@ describe('Pass 2D-PHYS-7a — G. 1,000-Frame Full Environment Performance Benchm
         x: 60 + (i % 360), y: ARENA_FLOOR_Y - 12, vx: rng.range(-60, 60), vy: rng.range(-80, -20),
         lifetimeMs: 700, restitution: 0.35, bouncesRemaining: 1,
       });
+    }
+
+    const warmEnv = new EnvFieldState();
+    const warmPool = new DebrisPool();
+    const warmCoalescer = new PhysicsAudioCoalescer();
+    const warmRng = createPhysicsRng(99, 1);
+    for (let w = 0; w < 50; w += 1) {
+      warmEnv.stepCoupled(warmPool, 'nethercore_volcanic_mountains', 1000 / 120, false, true);
+      warmEnv.sampleAirVelocity('nethercore_volcanic_mountains', 240, 190, airScratch);
+      warmEnv.sampleFlameBlowback('nethercore_volcanic_mountains', 150, 170, flameScratch);
+      sampleNearestLightRim(120 + (w % 240), 1, lightXs, rimScratch);
+      warmCoalescer.submit({
+        kind: kinds[w % kinds.length]!, worldX: 80 + (w % 320),
+        impactEnergy: 400 + (w % 2500), massRatio: 1.0 + (w % 3), materialId: mats[w % mats.length]!,
+      });
+      warmCoalescer.flush(1000 / 120, false, audioOut);
+      if (w === 0) warmPool.spawnHeavyImpactPlume(240, ARENA_FLOOR_Y, 'nethercore_volcanic_mountains', 3200, warmRng);
     }
 
     const frames = 1000;
