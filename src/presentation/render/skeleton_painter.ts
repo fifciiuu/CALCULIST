@@ -26,7 +26,7 @@ import type {
   SolvedSkeletonFrame,
 } from './skeleton_types.ts';
 
-function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackArm: boolean): void {
+function rasterizeArmUpper(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackArm: boolean): void {
   const spec = frame.archetype;
   const dim = isBackArm ? 1 : 0;
   const id = spec.id;
@@ -45,6 +45,12 @@ function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackAr
   if (!isBackArm && (id === 'HeavyBrute' || id === 'ColossalPinnacle')) {
     drawCapsule(arm.shoulderX - 1, arm.shoulderY - pauldronR, arm.shoulderX - 2.5, arm.shoulderY - pauldronR - 3.2, 1.4, 0.6, 4, 2, 0, dim);
   }
+}
+
+function rasterizeArmFore(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackArm: boolean): void {
+  const spec = frame.archetype;
+  const dim = isBackArm ? 1 : 0;
+  const id = spec.id;
 
   drawDisc(arm.elbowX, arm.elbowY, spec.foreArmRadiusPx * 0.92, spec.foreArmRadiusPx * 0.92, 3, 2, dim);
   drawCapsule(arm.elbowX, arm.elbowY, arm.handX, arm.handY, spec.foreArmRadiusPx * 1.12, spec.foreArmRadiusPx * 0.72, 4, 0, id === 'FloatingCaster' ? 0.75 : 0.22, dim);
@@ -65,6 +71,27 @@ function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackAr
   } else {
     drawDisc(arm.handX + fdx * 0.5, arm.handY + fdy * 0.5, spec.foreArmRadiusPx * 0.94, spec.foreArmRadiusPx * 0.88, 5, 2, dim);
   }
+}
+
+function rasterizeArm(frame: SolvedSkeletonFrame, arm: SolvedLimbChain, isBackArm: boolean): void {
+  rasterizeArmUpper(frame, arm, isBackArm);
+  rasterizeArmFore(frame, arm, isBackArm);
+}
+
+// Pure geometric split-elbow rule: promote backForearm+backHand over torso when reaching across/in front of chest
+export function shouldPromoteBackForearm(frame: SolvedSkeletonFrame): boolean {
+  if (frame.collapseProgress >= 0.2) return false;
+  const spec = frame.archetype;
+  const torsoCenterX = (frame.pelvisLocalX + frame.chestLocalX) * 0.5;
+  const back = frame.backArmLocal;
+  const front = frame.frontArmLocal;
+  const handRelX = back.handX - torsoCenterX;
+  const reachThreshold = spec.torsoHalfWidthWaistPx * 0.35;
+  if (handRelX > reachThreshold) return true;
+  const handSpan = Math.hypot(front.handX - back.handX, front.handY - back.handY);
+  const twoHandMaxSpan = (spec.upperArmLengthPx + spec.foreArmLengthPx) * 0.78;
+  const frontAhead = front.handX - torsoCenterX > spec.torsoHalfWidthWaistPx * 0.55;
+  return frontAhead && handRelX >= -spec.torsoHalfWidthWaistPx * 0.25 && handSpan <= twoHandMaxSpan;
 }
 
 function rasterizeLeg(frame: SolvedSkeletonFrame, leg: SolvedLegChain, subPartBase: number, dim: number): void {
@@ -454,18 +481,27 @@ export function renderSolvedSkeleton(
   }
 
   const paintBodyLayers = (): void => {
+    const promoteBackForearm = shouldPromoteBackForearm(frame);
     resetScratch();
-    rasterizeArm(frame, frame.backArmLocal, true);
+    rasterizeArmUpper(frame, frame.backArmLocal, true);
+    if (!promoteBackForearm) rasterizeArmFore(frame, frame.backArmLocal, true);
     flushScratchLayer(compositor, frame, compiled, false);
     options.callbacks?.onLayerDrawn?.('backArm');
 
-    options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
+    if (!promoteBackForearm) options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
     options.callbacks?.onLayerDrawn?.('backWeapon');
 
     resetScratch();
     rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true, options.skipStaticFrontStole === true);
     flushScratchLayer(compositor, frame, compiled, true);
     options.callbacks?.onLayerDrawn?.('torso');
+
+    if (promoteBackForearm) {
+      resetScratch();
+      rasterizeArmFore(frame, frame.backArmLocal, true);
+      flushScratchLayer(compositor, frame, compiled, false);
+      options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
+    }
 
     resetScratch();
     rasterizeHeadGroup(frame, compiled, options.skipStaticPlume === true);

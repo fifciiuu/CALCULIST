@@ -588,3 +588,55 @@ export function solveContactShadow(
     outerAlpha: clamp(0.45 * alphaAltitude * hoverAlphaScale, 0.1, 0.45),
   };
 }
+
+export interface GroundedStrideLegSample {
+  rearBootLiftPx: number;
+  frontBootLiftPx: number;
+  rearBootOffsetDeltaX: number;
+  frontBootOffsetDeltaX: number;
+  stepIndex: number;
+}
+
+// Distance-driven alternating 2-bone leg stride targets (+1 advance, -1 yank back-step, 0 wide brace)
+export function solveGroundedStrideLegOverride(
+  archetype: SkeletonArchetypeId,
+  strideDirection: 1 | -1 | 0,
+  progress: number,
+  distancePx: number,
+  out: GroundedStrideLegSample,
+): GroundedStrideLegSample {
+  const mode = SKELETON_ANATOMY_PROFILES[archetype].locomotionStyle;
+  if (mode === 'hover_spring') {
+    out.rearBootLiftPx = 0; out.frontBootLiftPx = 0;
+    out.rearBootOffsetDeltaX = 0; out.frontBootOffsetDeltaX = 0; out.stepIndex = -1;
+    return out;
+  }
+  const u = clamp01(sanitizeFinite(progress, 0));
+  const agility = mode === 'monumental_brace' ? 0.55 : mode === 'grounded_rigid' ? 0.68 : mode === 'grounded_heavy' ? 0.84 : 1.0;
+  if (strideDirection === 0) {
+    const env = u < 0.28 ? easeOutQuad(u / 0.28) : 1;
+    out.rearBootLiftPx = 0; out.frontBootLiftPx = 0;
+    out.rearBootOffsetDeltaX = -2.4 * agility * env;
+    out.frontBootOffsetDeltaX = 2.8 * agility * env;
+    out.stepIndex = 0;
+    return out;
+  }
+  const absDist = Math.abs(sanitizeFinite(distancePx, 0));
+  const steps = absDist >= 14 ? 2 : 1;
+  const cyclePos = u * steps;
+  const stepIdx = Math.min(steps - 1, Math.floor(cyclePos));
+  const stepU = clamp01(cyclePos - stepIdx);
+  const scale = clamp(absDist / (steps * 11), 0.58, 1.15) * agility;
+  const endTaper = u > 0.88 ? (1 - u) / 0.12 : 1;
+  const lift = Math.sin(stepU * Math.PI) * (strideDirection === 1 ? 4.9 : 4.1) * scale * endTaper;
+  const swingAmp = (strideDirection === 1 ? 4.7 : 4.3) * scale;
+  const swingOffset = -Math.cos(stepU * Math.PI) * strideDirection * swingAmp * endTaper;
+  const plantOffset = Math.cos(stepU * Math.PI) * strideDirection * swingAmp * 0.68 * endTaper;
+  const leadSwings = strideDirection === 1 ? stepIdx % 2 === 0 : stepIdx % 2 === 1;
+  out.frontBootLiftPx = leadSwings ? lift : 0;
+  out.rearBootLiftPx = leadSwings ? 0 : lift;
+  out.frontBootOffsetDeltaX = leadSwings ? swingOffset : plantOffset;
+  out.rearBootOffsetDeltaX = leadSwings ? plantOffset : swingOffset;
+  out.stepIndex = stepIdx;
+  return out;
+}

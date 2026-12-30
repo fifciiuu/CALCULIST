@@ -9,7 +9,9 @@ import { DESKTOP_ENEMY_X, DESKTOP_HERO_X, PORTRAIT_ENEMY_X, PORTRAIT_HERO_X } fr
 import { BattleChoreographer } from '../src/presentation/battle/choreographer.ts';
 import {
   AXE_HERESY_COLOSSAL_STEP_IN_PX,
+  AXE_HERESY_YANK_HIT_MS,
   AXE_HERESY_YANK_PULL_PX,
+  AXE_HERESY_YANK_SETTLE_MS,
   resolveActionScriptAndClip,
 } from '../src/presentation/battle/heresy_crit_runtime.ts';
 import type { AnatomyViolation } from '../src/presentation/physics/anatomy_constraints.ts';
@@ -228,11 +230,11 @@ describe('Pass 2B-H2 — 3. Yank-Crush Physics Invariants Across All 5 Skeletons
           totalViols += choreo.getPhysicsTelemetry().violationCount;
           if (snap.defender.x > maxDefX) maxDefX = snap.defender.x;
           if (snap.attacker.airborneLiftPx > maxAirborneLift) maxAirborneLift = snap.attacker.airborneLiftPx;
-          if (!hitstop && snap.actionElapsedMs >= 990 && snap.actionElapsedMs < 1880) {
+          if (!hitstop && snap.actionElapsedMs >= 990 && snap.actionElapsedMs < AXE_HERESY_YANK_HIT_MS - 10) {
             if (snap.defender.collapseProgress > maxCollapseBeforeYank) maxCollapseBeforeYank = snap.defender.collapseProgress;
           }
-          if (snap.actionElapsedMs >= 1860 && snap.actionElapsedMs <= 1888) preYankDefX = snap.defender.x;
-          if (snap.actionElapsedMs >= 2140 && snap.actionElapsedMs <= 2170) {
+          if (snap.actionElapsedMs >= AXE_HERESY_YANK_HIT_MS - 30 && snap.actionElapsedMs <= AXE_HERESY_YANK_HIT_MS - 2) preYankDefX = snap.defender.x;
+          if (snap.actionElapsedMs >= AXE_HERESY_YANK_SETTLE_MS + 20 && snap.actionElapsedMs <= AXE_HERESY_YANK_SETTLE_MS + 52) {
             postYankDefX = snap.defender.x;
             clashHeroX = snap.attacker.x;
           }

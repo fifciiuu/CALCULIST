@@ -182,8 +182,8 @@ const AXE_CRIT: ActionScript = {
   id: 'axe_crit',
   windupMs: 260,
   dashMs: 240,
-  activeMs: 2040,
-  recoveryMs: 690,
+  activeMs: 2200,
+  recoveryMs: 550,
   isContinuousRanged: false,
   hits: [
     {
@@ -205,7 +205,7 @@ const AXE_CRIT: ActionScript = {
       sfxId: 'axe_chop',
     },
     {
-      t: 1620,
+      t: 1780,
       freezeMs: 220,
       shakePx: 6,
       impactFlash: true,
@@ -220,7 +220,7 @@ export const AXE_HERESY_CRIT: ActionScript = {
   id: 'axe_heresy_crit',
   windupMs: 260,
   dashMs: 240,
-  activeMs: 3540,
+  activeMs: 3360,
   recoveryMs: 760,
   isContinuousRanged: false,
   hits: [
@@ -243,7 +243,7 @@ export const AXE_HERESY_CRIT: ActionScript = {
       sfxId: 'axe_chop',
     },
     {
-      t: 1390,
+      t: 1140,
       freezeMs: 140,
       shakePx: 5,
       impactFlash: false,
@@ -252,7 +252,7 @@ export const AXE_HERESY_CRIT: ActionScript = {
       sfxId: 'axe_chop',
     },
     {
-      t: 3160,
+      t: 2970,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

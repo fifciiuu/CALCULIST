@@ -387,6 +387,7 @@ export class HeresyCritRuntime {
       dashX: input.act.dashX,
       defenderHomeX: input.defenderHomeX,
       lanePreset: input.lanePreset,
+      attackerRig: input.attackerRig,
       defenderRig: input.defenderRig,
       defenderSkid: input.defenderSkid,
       idleIdx: input.idleIdx,

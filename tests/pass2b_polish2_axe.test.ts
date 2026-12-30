@@ -295,7 +295,7 @@ describe('Pass 2B-POLISH-2 — 3. Crit Windup, Two-Beat Clash, ColossalPinnacle 
     let sawKneelingSingleArm = false;
     let minLegClearancePx = Number.POSITIVE_INFINITY;
 
-    stepChoreo(clock, choreo, 3700, 10, { now: 1000 }, (snap) => {
+    stepChoreo(clock, choreo, 3900, 10, { now: 1000 }, (snap) => {
       const heroLeadFootX = snap.attacker.x + Math.max(snap.attacker.frame.frontLegLocal.ankleX, snap.attacker.frame.backLegLocal.ankleX);
       const bossFrontShinX = snap.defender.x - Math.max(snap.defender.frame.frontLegLocal.kneeX, snap.defender.frame.backLegLocal.kneeX);
       const legGap = bossFrontShinX - heroLeadFootX;
@@ -443,7 +443,7 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
     let hit3MinEdgeDy = Number.POSITIVE_INFINITY;
     let hit3MaxTipY = 0;
 
-    stepChoreo(clock, choreo, 2700, 10, { now: 1000 }, (snap) => {
+    stepChoreo(clock, choreo, 2900, 10, { now: 1000 }, (snap) => {
       const t = snap.actionElapsedMs;
       const hand = snap.attacker.frame.sockets.hand_main;
       const ang = resolveFighterWeaponAngleRad(snap.attacker);
@@ -452,10 +452,10 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
       if (Math.abs(t - 720) <= 6 && hit1EndEdgeDx === null) {
         hit1EndEdgeDx = blade.edgeX - hand.x;
       }
-      if (t >= 1055 && t <= 1410) {
+      if (t >= 1055 && t <= 1570) {
         hit2CarryMaxBackRad = Math.min(hit2CarryMaxBackRad, ang);
       }
-      if (t >= 2140 && t <= 2350) {
+      if (t >= 2300 && t <= 2510) {
         hit3PostBreakSamples += 1;
         hit3MinEdgeDx = Math.min(hit3MinEdgeDx, blade.edgeX - hand.x);
         hit3MinEdgeDy = Math.min(hit3MinEdgeDy, blade.edgeY - hand.y);
@@ -518,7 +518,7 @@ describe('Pass 2B-POLISH-2b — 5. Axe Crit Hit 2/3 Follow-Through Angles, Conta
 
       if (weaponId === 'axe') {
         expect(rawScript.activeMs - resolvedScript.activeMs).toBe(590);
-        expect(endSnap.triggeredGates[2]!.firedAtActionMs).toBeLessThanOrEqual(1560);
+        expect(endSnap.triggeredGates[2]!.firedAtActionMs).toBeLessThanOrEqual(1720);
       } else if (weaponId === 'sword') {
         expect(rawScript.activeMs - resolvedScript.activeMs).toBe(265);
         expect(endSnap.triggeredGates[1]!.firedAtActionMs).toBeLessThanOrEqual(1060);

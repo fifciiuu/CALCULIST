@@ -176,7 +176,7 @@ describe('Pass 2B-H1c — 3. Axe Restrained Downward Finish & 3-Beat Stalemate-S
     const rig = new SkeletonRig({ archetypeId: 'Humanoid', rootX: 160, floorY: ARENA_FLOOR_Y, facing: 1 });
     for (const [slot, clip, tStart, tEnd] of [
       ['normal', AXE_NORMAL_CLIP, 720, 860],
-      ['crit', AXE_CRIT_CLIP, 2120, 2360],
+      ['crit', AXE_CRIT_CLIP, 2280, 2520],
     ] as const) {
       let peakDownRad = -Math.PI;
       for (let t = tStart; t <= tEnd; t += 8) {

@@ -1,16 +1,24 @@
 import type { SeededRng } from '../../core/rng.ts';
+import type { ActionHit } from '../../core/timing/action_schema.ts';
 import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
 import { type PropSpringState, applyPropHitJolt } from '../physics/secondary_springs.ts';
 import {
   ASTRAL_ORB_BASE_PALETTE,
   type AstralOrbBacklashPulseVisual,
   type AstralOrbCosmicMoteKind,
+  type AstralOrbSphereKind,
 } from '../render/astral_orb_fx.ts';
+import { getSafeCeilingY } from '../render/clips/clip_contracts.ts';
 import { INK_CONTOUR_HEX } from '../render/compositor.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
+import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import { computeBacklashFloaterY } from './combat_fx_emitters.ts';
 
+export const ASTRAL_ORB_NORMAL_FLIGHT_MS = 400;
+export const ASTRAL_ORB_GRAZE_FLIGHT_MS = 340;
+export const ASTRAL_ORB_WHIFF_FLIGHT_MS = 290;
+export const ASTRAL_ORB_COMET_FLIGHT_MS = 280;
 export const ASTRAL_ORB_HITSTOP_CREEP_SCALE = 0.08;
 export const ASTRAL_ORB_BACKLASH_PINCH_START_MS = 70;
 export const ASTRAL_ORB_BACKLASH_IMPLODE_MS = 250;
@@ -83,6 +91,28 @@ export interface AstralOrbMoteCarrier {
 }
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+export function resolveOrbHitWindow(
+  verdict: MeleeVerdict, hitIndex: number, hit: ActionHit,
+): { readonly launchActiveMs: number; readonly flightMs: number; readonly kind: AstralOrbSphereKind | 'crit_comet' } | null {
+  if (verdict === 'Normal') {
+    const flight = Math.min(ASTRAL_ORB_NORMAL_FLIGHT_MS, Math.max(120, hit.t - 80));
+    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'orb_normal' };
+  }
+  if (verdict === 'Graze') {
+    const flight = Math.min(ASTRAL_ORB_GRAZE_FLIGHT_MS, Math.max(120, hit.t - 80));
+    return { launchActiveMs: Math.max(0, hit.t - flight), flightMs: flight, kind: 'orb_graze' };
+  }
+  if (verdict === 'Crit' && hitIndex < 2) {
+    return { launchActiveMs: Math.max(0, hit.t - ASTRAL_ORB_COMET_FLIGHT_MS), flightMs: ASTRAL_ORB_COMET_FLIGHT_MS, kind: 'crit_comet' };
+  }
+  return null;
+}
+
+export function computeOrbSafeOverheadY(lanePreset: LanePreset, desiredY: number, marginBelowCeilingPx = 8): number {
+  const minY = getSafeCeilingY(lanePreset) + marginBelowCeilingPx;
+  return desiredY < minY ? minY : desiredY;
+}
 
 export function computeOrbMoteAlpha(ageMs: number, maxLifeMs: number): number {
   const u = clamp01(ageMs / Math.max(1, maxLifeMs));
@@ -234,5 +264,24 @@ export function spawnAstralOrbBacklashFx(
     priority: POOL_PRIORITY.CORE_BURST, maxLifeMs: 760, x: attackerRig.getRootX(),
     y: computeBacklashFloaterY(attackerRig), vy: -28, text: `-${damage}`,
     colorHex: '#e03c4b', outlineHex: INK_CONTOUR_HEX, dropShadowHex: INK_CONTOUR_HEX, variant: 'bold_5x7', scale: 1,
+  });
+}
+
+export function spawnOrbGravityWellPullMote(
+  pools: RenderPools, rng: SeededRng, cx: number, floorY: number, halfSpanPx: number,
+): void {
+  const spread = Math.max(10, halfSpanPx + 9);
+  const dx = (rng.next() * 2 - 1) * spread;
+  const heightAbove = 5 + rng.next() * 19;
+  const maxLifeMs = 160 + rng.nextInt(0, 70);
+  const lifeSec = maxLifeMs * 0.001;
+  const targetDrop = Math.max(1, heightAbove - 2.5);
+  pools.spawnCombatFx({
+    priority: POOL_PRIORITY.NORMAL, maxLifeMs, layer: 'front', shape: 'pixel',
+    x: cx + dx, y: floorY - heightAbove,
+    vx: (-dx * 0.72) / lifeSec, vy: (targetDrop * 0.72) / lifeSec,
+    gravityPxPerSec2: 0, dragPerSec: 1.4, sizePx: rng.next() > 0.45 ? 2 : 1,
+    colorHex: rng.next() > 0.4 ? '#ecfccb' : '#67e8f9',
+    lightColorHex: '#22d3ee', lightRadiusPx: 3, lightIntensity: 0.24, glowBands: 2,
   });
 }

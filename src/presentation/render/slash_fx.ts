@@ -32,6 +32,7 @@ export type SlashArcStyle =
   | 'axe_diag_down'
   | 'axe_diag_up'
   | 'axe_low_rip'
+  | 'axe_clash_drop'
   | 'axe_cleave'
   | 'greatsword_sweep'
   | 'greatsword_rising'

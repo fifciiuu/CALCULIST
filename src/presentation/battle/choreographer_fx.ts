@@ -171,6 +171,7 @@ export interface LiveActionState {
   readonly totalDurationMs: number;
   elapsedMs: number;
   firedHitIndices: Set<number>;
+  firedSlashCueIndices: Set<number>;
   whiffVisualFired: boolean;
   pushOffDustFired: boolean;
   landingDustFired: boolean;
@@ -209,6 +210,7 @@ export function createLiveActionState(
     totalDurationMs,
     elapsedMs: 0,
     firedHitIndices: new Set<number>(),
+    firedSlashCueIndices: new Set<number>(),
     whiffVisualFired: false,
     pushOffDustFired: false,
     landingDustFired: false,

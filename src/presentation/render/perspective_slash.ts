@@ -34,6 +34,7 @@ export type PerspectiveSlashPlane =
   | 'sword_vertical_cleave'
   | 'axe_diag_down'
   | 'axe_diag_up'
+  | 'axe_clash_drop'
   | 'axe_vertical_crush'
   | 'greatsword_horizontal_z'
   | 'greatsword_rising_z'
@@ -119,6 +120,16 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
     bandPx: 10,
     nearSign: 1,
   },
+  axe_clash_drop: {
+    plane: 'axe_clash_drop',
+    perspectiveTiltRad: 0.34,
+    depthSquash: 0.78,
+    startThetaRad: -2.56,
+    endThetaRad: -0.28,
+    radiusScale: 1.08,
+    bandPx: 11,
+    nearSign: -1,
+  },
   axe_vertical_crush: {
     plane: 'axe_vertical_crush',
     perspectiveTiltRad: 1.48,
@@ -183,6 +194,7 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
     style === 'sword_vertical_cleave' ||
     style === 'axe_diag_down' ||
     style === 'axe_diag_up' ||
+    style === 'axe_clash_drop' ||
     style === 'axe_cleave' ||
     style === 'greatsword_sweep' ||
     style === 'greatsword_rising' ||
@@ -197,6 +209,7 @@ export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): Perspecti
   if (style === 'sword_vertical_cleave') return PERSPECTIVE_SWING_SPECS.sword_vertical_cleave;
   if (style === 'axe_diag_down') return PERSPECTIVE_SWING_SPECS.axe_diag_down;
   if (style === 'axe_diag_up') return PERSPECTIVE_SWING_SPECS.axe_diag_up;
+  if (style === 'axe_clash_drop') return PERSPECTIVE_SWING_SPECS.axe_clash_drop;
   if (style === 'axe_cleave') return PERSPECTIVE_SWING_SPECS.axe_vertical_crush;
   if (style === 'greatsword_sweep') return PERSPECTIVE_SWING_SPECS.greatsword_horizontal_z;
   if (style === 'greatsword_rising') return PERSPECTIVE_SWING_SPECS.greatsword_rising_z;

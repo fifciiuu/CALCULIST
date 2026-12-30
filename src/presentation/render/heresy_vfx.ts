@@ -336,7 +336,7 @@ export function renderHeresyFinisherGlint(
   compositor: DualBufferCompositor, x: number, y: number, progress: number, tier: HeresyVisualTier, ox = 0, oy = 0, simTimeMs = 0,
 ): void {
   const p = clamp01(progress);
-  const env = Math.sin(p * Math.PI);
+  const env = p < 0.24 ? Math.sin((p / 0.24) * Math.PI * 0.5) : p <= 0.66 ? 1 : Math.cos(((p - 0.66) / 0.34) * Math.PI * 0.5);
   if (env <= 0.04) return;
   const cx = toPx(x) + toPx(ox); const cy = toPx(y) + toPx(oy);
   const arm = toSize(4.5 + env * 10, 3); const diag = toSize(2 + env * 4.5, 1);
@@ -372,48 +372,6 @@ export function renderHeresyOrbSphere(
   drawObsidianCrimsonDisc(compositor, sx, sy, effR, tier, 1, true);
   const lifeU = sphere.progress !== undefined ? clamp01(0.06 + sphere.progress * 0.7) : 0.6;
   renderHeresyArcCrackle(compositor, { mode: 'local', originX: sphere.x, originY: sphere.y, radiusPx: sphere.radiusPx + 6, tier, seed: 0x0b51 + snapPx(sphere.pulsePhaseRad * 10), simTimeMs: sphere.pulsePhaseRad * 120, lifeProgress: lifeU, forkCount: tier === 'arch_heresy' ? 3 : 2, offsetX: ox, offsetY: oy });
-}
-
-export function renderHeresyCollapsingStar(
-  compositor: DualBufferCompositor,
-  star: { readonly x: number; readonly y: number; readonly startY: number; readonly phase: 'inhale' | 'collapse'; readonly progress: number; readonly spinRad: number },
-  ox: number, oy: number, tier: HeresyVisualTier,
-): void {
-  const p = clamp01(star.progress);
-  const fade = star.phase === 'inhale' ? 1 : p < 0.3 ? 1 : clamp01(1 - (p - 0.3) / 0.7);
-  if (fade <= 0.04) return;
-  const oxPx = toPx(ox); const oyPx = toPx(oy); const cx = toPx(star.x) + oxPx; const cy = toPx(star.y) + oyPx;
-  const rimCol = resolveHeresyRimAbgr(tier);
-  if (star.phase === 'inhale') {
-    const outerR = Math.max(6, 11 * (0.48 + 0.52 * Math.sin(p * Math.PI * 0.5)) * RENDER_SCALE);
-    for (let i = 0; i < 8; i += 1) {
-      const a = star.spinRad + (i / 8) * Math.PI * 2;
-      const dOut = outerR + 12 * RENDER_SCALE * (1 - p * 0.65); const dIn = outerR * 0.72;
-      compositor.drawLineAlpha(cx + Math.cos(a) * dOut, cy + Math.sin(a) * dOut, cx + Math.cos(a) * dIn, cy + Math.sin(a) * dIn, i % 2 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright, 0.96);
-    }
-    drawObsidianCrimsonDisc(compositor, cx, cy, outerR * 0.75, tier, 1, true);
-    renderHeresyArcCrackle(compositor, { mode: 'local', originX: star.x, originY: star.y, radiusPx: 14, tier, seed: 0x57a9, simTimeMs: p * 900, lifeProgress: 0.04 + p * 0.68, offsetX: ox, offsetY: oy });
-    return;
-  }
-  const topY = toPx(star.startY) + oyPx; const beamAlpha = fade * clamp01(1 - p * 0.72); const beamHalf = toSize(4);
-  if (beamAlpha > 0.05) {
-    for (let dx = -beamHalf - 1; dx <= beamHalf + 1; dx += 1) {
-      const ad = Math.abs(dx);
-      const col = ad <= 2 ? OBSIDIAN_CRIMSON_ABGR.voidCore : ad === beamHalf ? rimCol : ad > beamHalf ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
-      compositor.drawLineAlpha(cx + dx, topY, cx + dx, cy, col, beamAlpha);
-    }
-    drawObsidianRimGlowSegment(compositor, cx, topY, cx, cy, 2.5, beamHalf + 4, tier, 0.46 * beamAlpha);
-  }
-  const flareRx = (14 + p * 22) * RENDER_SCALE; const flareRy = (4.2 + p * 3.5) * RENDER_SCALE;
-  const steps = Math.max(48, snapPx((flareRx + flareRy) * 3.5));
-  for (let i = 0; i < steps; i += 1) {
-    const a = (i / steps) * Math.PI * 2; const ca = Math.cos(a); const sa = Math.sin(a);
-    compositor.blendPixel(snapPx(cx + ca * (flareRx + 1.4)), snapPx(cy + sa * (flareRy + 1.4)), OBSIDIAN_CRIMSON_ABGR.backGlowMid, fade);
-    compositor.blendPixel(snapPx(cx + ca * flareRx), snapPx(cy + sa * flareRy), i % 4 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, fade);
-    compositor.blendPixel(snapPx(cx + ca * Math.max(1, flareRx - 1.4)), snapPx(cy + sa * Math.max(1, flareRy - 1.4)), OBSIDIAN_CRIMSON_ABGR.voidCore, fade);
-  }
-  drawObsidianCrimsonDisc(compositor, cx, cy, Math.max(5, (8.2 - p * 2.5) * RENDER_SCALE), tier, fade, true);
-  renderHeresyArcCrackle(compositor, { mode: 'radial', originX: star.x, originY: star.y, radiusPx: 18 + p * 10, tier, seed: 0xc011, simTimeMs: p * 380, lifeProgress: 0.52 + p * 0.48, offsetX: ox, offsetY: oy });
 }
 
 export function renderHeresyOrbBurst(

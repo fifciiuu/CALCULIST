@@ -51,6 +51,7 @@ export {
   renderSkeletonContactShadow,
   renderSkeletonFrontArm,
   renderSolvedSkeleton,
+  shouldPromoteBackForearm,
 } from './skeleton_painter.ts';
 
 export interface SkeletonRigConfig {

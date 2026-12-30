@@ -11,7 +11,7 @@ import type { FlinchHitWeight } from '../physics/footwork_solver.ts';
 import {
   computeTotalMassKg,
 } from '../physics/kinematics_solver.ts';
-import type { WeaponTipTrailBuffer } from '../render/anim_clip.ts';
+import type { ClipSlashCue, WeaponTipTrailBuffer } from '../render/anim_clip.ts';
 import type { HeresyVisualTier } from '../render/heresy_vfx.ts';
 import { applyGlowSwapPosePlayback } from '../render/clips/clip_playback.ts';
 import { DEFAULT_WEAPON_CLIP_REGISTRY, type WeaponClipRegistry } from '../render/clips/clip_registry.ts';
@@ -263,6 +263,45 @@ export function snapOffBladeLockedSlashEntries(
     if (removed && removed.style !== 'whiff_air') {
       spawnBladeDissolveSparks(pools, rng, removed.originX, removed.originY, removed.isCrit, removed.heresyTier);
     }
+  }
+}
+
+export function stepClipSlashCues(
+  slashCues: readonly ClipSlashCue[] | undefined,
+  firedSlashCueIndices: Set<number>,
+  elapsedMs: number,
+  weaponId: WeaponId,
+  verdict: MeleeVerdict,
+  attackerRig: SkeletonRig,
+  aimRad: number,
+  heresyTier: HeresyVisualTier,
+  slashArcs: ActiveSlashEntry[],
+  pools: RenderPools,
+  rng: SeededRng,
+): void {
+  if (!slashCues || slashCues.length === 0) return;
+  const reachPx = getWeaponById(weaponId).reachPx;
+  for (let i = 0; i < slashCues.length; i += 1) {
+    const cue = slashCues[i];
+    if (!cue || firedSlashCueIndices.has(i) || elapsedMs < cue.tMs) continue;
+    firedSlashCueIndices.add(i);
+    snapOffBladeLockedSlashEntries(slashArcs, pools, rng);
+    const hand = attackerRig.getSockets().hand_main;
+    const offsetY = cue.offsetY ?? 0;
+    slashArcs.push({
+      style: cue.style,
+      anchorMode: cue.anchorMode ?? 'hand_main',
+      offsetY,
+      originX: hand.x,
+      originY: hand.y + offsetY,
+      facing: attackerRig.getFacing(),
+      aimElevationRad: aimRad,
+      isCrit: verdict === 'Crit',
+      heresyTier,
+      radiusPx: reachPx * (cue.radiusScale ?? 1.05),
+      ageMs: 0,
+      maxLifeMs: cue.maxLifeMs ?? 135,
+    });
   }
 }
 

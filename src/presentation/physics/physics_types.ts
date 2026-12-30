@@ -281,7 +281,7 @@ export function resolveHeroGuardCategory(weaponId: WeaponId): HeroGuardCategory 
   return 'arcane_caster';
 }
 
-export type DefenderCueTargetSocket = 'weaponContactSocket' | 'torso' | 'overhead';
+export type DefenderCueTargetSocket = 'weaponContactSocket' | 'torso' | 'overhead' | 'feet';
 
 export interface DefenderCue {
   readonly tMs: number;

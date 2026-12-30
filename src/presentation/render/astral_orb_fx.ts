@@ -1,7 +1,20 @@
 import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, mixAbgr, snapPx, toPx, toSize } from './compositor.ts';
-import { renderControlledFinisherGlint } from './flourish_fx.ts';
-import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianRimGlowRing, isHeresyActive, renderHeresyCollapsingStar, renderHeresyOrbBurst, renderHeresyOrbSphere, resolveHeresyRimAbgr, resolveHeresyRimHex } from './heresy_vfx.ts';
+import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianRimGlowRing, isHeresyActive, renderHeresyOrbBurst, renderHeresyOrbSphere, resolveHeresyRimAbgr, resolveHeresyRimHex } from './heresy_vfx.ts';
+import {
+  ASTRAL_ORB_RAY_BASE_HALF_WIDTH_PX,
+  ASTRAL_ORB_RAY_MAX_HALF_WIDTH_PX,
+  type AstralOrbCollapsingStarVisual,
+  computeAstralOrbRayHalfWidthPx,
+  renderAstralOrbGravityRay,
+} from './astral_orb_ray_fx.ts';
+export {
+  ASTRAL_ORB_RAY_BASE_HALF_WIDTH_PX,
+  ASTRAL_ORB_RAY_MAX_HALF_WIDTH_PX,
+  type AstralOrbCollapsingStarVisual,
+  computeAstralOrbRayHalfWidthPx,
+  renderAstralOrbGravityRay,
+};
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE,
@@ -66,10 +79,6 @@ export interface AstralOrbTrailPoint { readonly x: number; readonly y: number; }
 export interface AstralOrbCritShardVisual {
   readonly shardIndex: 0 | 1 | 2; readonly x: number; readonly y: number; readonly angleRad: number;
   readonly scale: number; readonly diving: boolean; readonly trail: readonly AstralOrbTrailPoint[];
-}
-export interface AstralOrbCollapsingStarVisual {
-  readonly x: number; readonly y: number; readonly startY: number; readonly targetY: number;
-  readonly phase: 'inhale' | 'collapse'; readonly progress: number; readonly spinRad: number;
 }
 export interface AstralOrbImpactBurstVisual {
   readonly x: number; readonly y: number; readonly progress: number; readonly radiusPx: number;
@@ -342,66 +351,7 @@ function drawInkBackedCross(
 }
 
 export function renderAstralOrbCollapsingStar(compositor: DualBufferCompositor, star: AstralOrbCollapsingStarVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none'): void {
-  if (isHeresyActive(heresyTier)) { renderHeresyCollapsingStar(compositor, star, ox, oy, heresyTier); return; }
-  const p = clamp01(star.progress);
-  const fade = star.phase === 'inhale' ? 1 : p < 0.3 ? 1 : clamp01(1 - (p - 0.3) / 0.7);
-  if (fade <= 0.04) return;
-  const pal = resolveSlashPalette(profile, 'hero_overdrive');
-  const rimCol = hexToAbgr(pal.rimHex); const midCol = hexToAbgr(pal.midHex); const goldCol = hexToAbgr(pal.glintHex);
-  const oxPx = toPx(ox); const oyPx = toPx(oy);
-  const cx = toPx(star.x) + oxPx; const cy = toPx(star.y) + oyPx;
-
-  if (star.phase === 'inhale') {
-    const outerR = Math.max(6, 11 * (0.48 + 0.52 * Math.sin(p * Math.PI * 0.5)) * RENDER_SCALE);
-    for (let i = 0; i < 8; i += 1) {
-      const a = star.spinRad + (i / 8) * Math.PI * 2;
-      const ca = Math.cos(a); const sa = Math.sin(a);
-      const dOut = outerR + 12 * RENDER_SCALE * (1 - p * 0.65); const dIn = outerR * 0.75;
-      const x0 = cx + ca * dOut; const y0 = cy + sa * dOut;
-      const x1 = cx + ca * dIn; const y1 = cy + sa * dIn;
-      compositor.drawLineAlpha(x0 - sa, y0 + ca, x1 - sa, y1 + ca, INK_ABGR, 0.92);
-      compositor.drawLineAlpha(x0 + sa, y0 - ca, x1 + sa, y1 - ca, INK_ABGR, 0.92);
-      compositor.drawLineAlpha(x0, y0, x1, y1, i % 2 === 0 ? rimCol : midCol, 0.96);
-    }
-    drawInkPixelCircle(compositor, cx, cy, outerR * 0.62, rimCol, midCol, OVERDRIVE_CORE, 1);
-    const ray = Math.max(6, snapPx(outerR * 1.25));
-    drawInkBackedCross(compositor, cx, cy, ray, ray, OVERDRIVE_CORE, 0.98);
-    compositor.drawQuantizedGlow(cx, cy, outerR + toSize(9), pal.glowHex, 0.52 + p * 0.14, 3);
-    if (p >= 0.34) renderControlledFinisherGlint(compositor, star.x, star.y, clamp01((p - 0.34) / 0.66), ox, oy, pal.glintHex);
-    return;
-  }
-
-  // Dark obsidian scrim + unbroken #08070d borders make Collapsing Star pop cleanly above solid cyan hit-flash
-  const scrimR = snapPx((13 + p * 7) * RENDER_SCALE);
-  for (let dy = -scrimR; dy <= scrimR; dy += 1) {
-    for (let dx = -scrimR; dx <= scrimR; dx += 1) {
-      const d2 = dx * dx + dy * dy;
-      if (d2 <= scrimR * scrimR) compositor.blendPixel(cx + dx, cy + dy, INK_ABGR, (d2 <= scrimR * scrimR * 0.36 ? 0.62 : 0.34) * fade);
-    }
-  }
-  const topY = toPx(star.startY) + oyPx;
-  const beamAlpha = fade * clamp01(1 - p * 0.72);
-  const beamHalf = toSize(4);
-  if (beamAlpha > 0.05) {
-    compositor.drawLineAlpha(cx - beamHalf - 1, topY, cx - beamHalf - 1, cy, INK_ABGR, beamAlpha);
-    compositor.drawLineAlpha(cx + beamHalf + 1, topY, cx + beamHalf + 1, cy, INK_ABGR, beamAlpha);
-    for (let dx = -beamHalf; dx <= beamHalf; dx += 1) {
-      compositor.drawLineAlpha(cx + dx, topY, cx + dx, cy, Math.abs(dx) <= 1 ? OVERDRIVE_CORE : Math.abs(dx) <= 3 ? midCol : rimCol, beamAlpha);
-    }
-  }
-  const flareRx = (14 + p * 22) * RENDER_SCALE; const flareRy = (4.2 + p * 3.5) * RENDER_SCALE;
-  drawInkBackedEllipse(compositor, cx, cy, flareRx, flareRy, OVERDRIVE_CORE, rimCol, goldCol, fade);
-  const shardDist = (7 + p * 12) * RENDER_SCALE;
-  for (let i = 0; i < 4; i += 1) {
-    const sa = star.spinRad * 0.45 + (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-    drawGeometricShard(
-      compositor, cx + Math.cos(sa) * shardDist, cy + Math.sin(sa) * (shardDist * 0.68),
-      sa, Math.max(0.58, 0.92 - p * 0.28), rimCol, midCol, OVERDRIVE_CORE, pal.glowHex, fade,
-    );
-  }
-  drawInkPixelCircle(compositor, cx, cy, Math.max(4, (7.5 - p * 2.5) * RENDER_SCALE), rimCol, midCol, OVERDRIVE_CORE, fade);
-  drawInkBackedCross(compositor, cx, cy, flareRx * 1.12, toSize(8.5), OVERDRIVE_CORE, fade);
-  compositor.drawQuantizedGlow(cx, cy, flareRx * 0.72 + toSize(6), pal.glowHex, 0.54 * fade, 3);
+  renderAstralOrbGravityRay(compositor, star, ox, oy, profile, heresyTier);
 }
 
 export function renderAstralOrbImpactBurst(compositor: DualBufferCompositor, burst: AstralOrbImpactBurstVisual, ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none'): void {

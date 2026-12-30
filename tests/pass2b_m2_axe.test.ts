@@ -201,7 +201,7 @@ describe('Pass 2B-M2 — Law 1 Grip Rail, handSlide, <= 0.22 rad Wrist-Lock & Fl
       choreo.setPhysicsTelemetryEnabled(true);
       choreo.playMeleeAction({ weaponId: 'axe', verdict, targetHp: 400, targetMaxHp: 400 });
 
-      stepChoreo(clock, choreo, 3650, 12, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 3850, 12, { now: 1000 }, (snap) => {
         const violations: readonly AnatomyViolation[] = choreo.getPhysicsTelemetry().violations;
         expect(violations, `${verdict}@${snap.actionElapsedMs}ms`).toHaveLength(0);
         const axis = getAxeRenderedAxis(snap);
@@ -295,7 +295,7 @@ describe('Pass 2B-M2 — Live x_guard_clash, Brief Floor Crush, ColossalPinnacle
       let adapterSeen = '';
       let maxBriefCrushCollapse = 0;
 
-      stepChoreo(clock, choreo, 3850, 10, { now: 1000 }, (snap) => {
+      stepChoreo(clock, choreo, 4050, 10, { now: 1000 }, (snap) => {
         if (snap.activeDefenderCue?.active && snap.activeDefenderCue.kind === 'x_guard_clash') {
           clashFirstMs = Math.min(clashFirstMs, snap.actionElapsedMs);
           clashLastMs = Math.max(clashLastMs, snap.actionElapsedMs);

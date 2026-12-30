@@ -20,7 +20,7 @@ import { BLADE_FX_SPARK_TAIL_MS, DODGE_GHOST_DECAY_MS, EQUIP_SWAP_DURATION_MS, t
 import { maybeSpawnMeleeSprintDust } from './combat_fx_emitters.ts';
 import { createDefenderCueTracker, createDefenderSkidTracker, isDefenderRecovering, stepDefenderLifecycle, triggerDefenderFinisherPostEffect } from './defender_cue_runner.ts';
 import { DEATH_FREEZE_MS, DEATH_TOTAL_TRAGIC_MS, beginTragicCollapse, createCollapseTracker, createDodgeTracker, stepDodgeGhosts, stepDroppedWeaponPhysics, triggerProgressiveDodgeHit } from './dodge_death.ts';
-import { type ActiveSlashEntry, type EquipSwapState, type EquipSwapVisualState, applyDefenderHitReaction, buildBladeLockedSlashEntry, createEquipSwapState, emitHitFeedbackFx, findSpearRecoilHitIndex, recordAttackerWeaponTip, snapOffBladeLockedSlashEntries, spawnBacklashFeedback, spawnDodgeFloater, spawnWhiffFeedback, stepBladeLockedSlashEntries, stepEquipSwapState } from './equip_and_arcs.ts';
+import { type ActiveSlashEntry, type EquipSwapState, type EquipSwapVisualState, applyDefenderHitReaction, buildBladeLockedSlashEntry, createEquipSwapState, emitHitFeedbackFx, findSpearRecoilHitIndex, recordAttackerWeaponTip, snapOffBladeLockedSlashEntries, spawnBacklashFeedback, spawnDodgeFloater, spawnWhiffFeedback, stepBladeLockedSlashEntries, stepClipSlashCues, stepEquipSwapState } from './equip_and_arcs.ts';
 import { beginFloorBurialRuntime, clearFloorBurialRuntime, createFloorBurialRuntime, stepFloorBurialAndPinned } from './floor_burial_runtime.ts';
 import { stepVictoryFlourishOverlay } from './flourish_overlay.ts';
 import { HeresyCritRuntime, buildLiveActionForRequest, computeAttackerAimRad, stepActionGlintAndAirPull, stepRecoveryOrWarpReturn } from './heresy_crit_runtime.ts';
@@ -528,6 +528,9 @@ export class BattleChoreographer {
       heresyTier: act.request.heresyTier ?? this.heresyTier, slashArcs: this.slashArcs,
       pools: this.pools, rng: this.rng, onLegacyGlintPose: (lastIdx) => this.dispatchPhase(act, 'glint', lastIdx, idleIdx, 50),
     });
+    if (!isRanged) {
+      stepClipSlashCues(act.resolvedClip?.slashCues, act.firedSlashCueIndices, act.elapsedMs, request.weaponId, request.verdict, this.attackerRig, this.attackerAimRad, act.request.heresyTier ?? this.heresyTier, this.slashArcs, this.pools, this.rng);
+    }
     for (let i = 0; i < script.hits.length; i += 1) {
       const hit = script.hits[i];
       if (!hit || act.firedHitIndices.has(i) || activeElapsed < hit.t) continue;

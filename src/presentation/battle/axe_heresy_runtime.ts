@@ -1,6 +1,7 @@
 import type { WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { type GroundedStrideLegSample, solveGroundedStrideLegOverride } from '../physics/footwork_solver.ts';
 import { computeTotalMassKg } from '../physics/kinematics_solver.ts';
 import { RUNWAY_EDGE_MARGIN_PX } from '../physics/physics_types.ts';
 import { type HeresyVisualTier, OBSIDIAN_CRIMSON_PALETTE, resolveHeresyRimHex } from '../render/heresy_vfx.ts';
@@ -16,15 +17,15 @@ import { computeShoveImpulseForTargetDistance } from './sword_heresy_runtime.ts'
 export const AXE_HERESY_HIT2_BLAST_DESKTOP_PX = 32;
 export const AXE_HERESY_HIT2_BLAST_PORTRAIT_PX = 16;
 export const AXE_HERESY_COLOSSAL_STEP_IN_PX = 10;
-export const AXE_HERESY_STEP_START_MS = 1280;
-export const AXE_HERESY_HOOK_CATCH_MS = 1720;
-export const AXE_HERESY_TUG_START_MS = 1760;
-export const AXE_HERESY_YANK_HIT_MS = 1890;
-export const AXE_HERESY_YANK_DURATION_MS = 230;
+export const AXE_HERESY_STEP_START_MS = 1100;
+export const AXE_HERESY_HOOK_CATCH_MS = 1470;
+export const AXE_HERESY_TUG_START_MS = 1510;
+export const AXE_HERESY_YANK_HIT_MS = 1640;
+export const AXE_HERESY_YANK_DURATION_MS = 240;
 export const AXE_HERESY_YANK_SETTLE_MS = AXE_HERESY_YANK_HIT_MS + AXE_HERESY_YANK_DURATION_MS;
-export const AXE_HERESY_CLASH_START_MS = 2880;
+export const AXE_HERESY_CLASH_START_MS = 2690;
 export const AXE_HERESY_CLASH_DURATION_MS = 760;
-export const AXE_HERESY_HIT4_ABS_MS = 3660;
+export const AXE_HERESY_HIT4_ABS_MS = 3470;
 
 export const AXE_HERESY_YANK_PULL_PX: Readonly<Record<SkeletonArchetypeId, number>> = {
   Humanoid: 26, ClockworkConstruct: 26, FloatingCaster: 26, HeavyBrute: 16, ColossalPinnacle: 8,
@@ -116,6 +117,9 @@ export function spawnAxeHeresyFloorCrushShockwave(
 
 export class AxeHeresyRuntime {
   private readonly stepScratch: AxeHeresyStepResult = { overrideHeroX: null, recoveryStartX: null };
+  private readonly strideScratch: GroundedStrideLegSample = {
+    rearBootLiftPx: 0, frontBootLiftPx: 0, rearBootOffsetDeltaX: 0, frontBootOffsetDeltaX: 0, stepIndex: -1,
+  };
   private hookPlan: AxeHeresyYankPlan | null = null;
   private yankActive = false;
   private yankStartDefX = 0;
@@ -123,10 +127,14 @@ export class AxeHeresyRuntime {
   private yankDustAccumMs = 0;
   private yankKneelingHold = false;
   private yankStartPose: ReturnType<SkeletonRig['getSolvedFrame']>['pose'] | null = null;
+  private legOverrideActive = false;
+  private lastPursuitStepIdx = -1;
+  private lastYankStepIdx = -1;
 
   reset(): void {
     this.hookPlan = null; this.yankActive = false; this.yankStartDefX = 0; this.yankEndDefX = 0;
     this.yankDustAccumMs = 0; this.yankKneelingHold = false; this.yankStartPose = null;
+    this.legOverrideActive = false; this.lastPursuitStepIdx = -1; this.lastYankStepIdx = -1;
   }
 
   onHitGate(input: {
@@ -189,8 +197,9 @@ export class AxeHeresyRuntime {
   stepLiveAction(input: {
     readonly clipId: string | null; readonly elapsedMs: number; readonly simDtMs: number;
     readonly attackerHomeX: number; readonly dashX: number; readonly defenderHomeX: number;
-    readonly lanePreset: LanePreset; readonly defenderRig: SkeletonRig; readonly defenderSkid: DefenderSkidTracker;
-    readonly idleIdx: number; readonly pools: RenderPools; readonly rng: SeededRng; readonly heresyTier: HeresyVisualTier;
+    readonly lanePreset: LanePreset; readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
+    readonly defenderSkid: DefenderSkidTracker; readonly idleIdx: number; readonly pools: RenderPools;
+    readonly rng: SeededRng; readonly heresyTier: HeresyVisualTier;
   }): AxeHeresyStepResult {
     const out = this.stepScratch;
     out.overrideHeroX = null; out.recoveryStartX = null;
@@ -208,16 +217,46 @@ export class AxeHeresyRuntime {
     }
 
     const plan = this.hookPlan;
+    const atkArch = input.attackerRig.getArchetypeId();
+    const atkFloating = ARCHETYPE_SPECS[atkArch].isFloating;
     if (t < AXE_HERESY_HOOK_CATCH_MS) {
-      const u = smoothstep01((t - AXE_HERESY_STEP_START_MS) / (AXE_HERESY_HOOK_CATCH_MS - AXE_HERESY_STEP_START_MS));
-      out.overrideHeroX = input.dashX + (plan.hookStepX - input.dashX) * u;
+      const rawU = clamp((t - AXE_HERESY_STEP_START_MS) / (AXE_HERESY_HOOK_CATCH_MS - AXE_HERESY_STEP_START_MS), 0, 1);
+      const u = smoothstep01(rawU);
+      const curHeroX = input.dashX + (plan.hookStepX - input.dashX) * u;
+      out.overrideHeroX = curHeroX;
+      const dist = Math.max(8, Math.abs(plan.hookStepX - input.dashX));
+      const stride = solveGroundedStrideLegOverride(atkArch, 1, rawU, dist, this.strideScratch);
+      input.attackerRig.setLegOverride(stride);
+      this.legOverrideActive = true;
+      if (!atkFloating && stride.stepIndex !== this.lastPursuitStepIdx) {
+        this.lastPursuitStepIdx = stride.stepIndex;
+        spawnGroundDustFx(input.pools, input.rng, curHeroX, ARENA_FLOOR_Y, 4, '#9b93a8');
+      }
     } else if (t < AXE_HERESY_YANK_HIT_MS) {
       out.overrideHeroX = plan.hookStepX;
+      const braceU = clamp((t - AXE_HERESY_HOOK_CATCH_MS) / (AXE_HERESY_YANK_HIT_MS - AXE_HERESY_HOOK_CATCH_MS), 0, 1);
+      const stride = solveGroundedStrideLegOverride(atkArch, 0, braceU, 0, this.strideScratch);
+      input.attackerRig.setLegOverride(stride);
+      this.legOverrideActive = true;
     } else if (t < AXE_HERESY_YANK_SETTLE_MS) {
       const rawU = clamp((t - AXE_HERESY_YANK_HIT_MS) / AXE_HERESY_YANK_DURATION_MS, 0, 1);
-      out.overrideHeroX = plan.hookStepX + (plan.clashHeroX - plan.hookStepX) * (1 - Math.pow(1 - rawU, 3));
+      const curHeroX = plan.hookStepX + (plan.clashHeroX - plan.hookStepX) * (1 - Math.pow(1 - rawU, 3));
+      out.overrideHeroX = curHeroX;
+      const deltaX = plan.clashHeroX - plan.hookStepX;
+      const dir: 1 | -1 | 0 = deltaX < -1.5 ? -1 : deltaX > 1.5 ? 1 : 0;
+      const stride = solveGroundedStrideLegOverride(atkArch, dir, rawU, Math.abs(deltaX), this.strideScratch);
+      input.attackerRig.setLegOverride(stride);
+      this.legOverrideActive = true;
+      if (!atkFloating && stride.stepIndex !== this.lastYankStepIdx) {
+        this.lastYankStepIdx = stride.stepIndex;
+        spawnGroundDustFx(input.pools, input.rng, curHeroX, ARENA_FLOOR_Y, 4, '#9b93a8');
+      }
     } else {
       out.overrideHeroX = plan.clashHeroX;
+      if (this.legOverrideActive) {
+        this.legOverrideActive = false;
+        input.attackerRig.setLegOverride(null);
+      }
     }
     out.recoveryStartX = plan.clashHeroX;
 

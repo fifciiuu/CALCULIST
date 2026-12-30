@@ -263,7 +263,7 @@ function buildCuePose(
     pelvisDropPx: isFloating ? 0 : basePose.pelvisDropPx + kneelBaseDrop + breakDrop + effKneeSink,
     hoverOffsetPx: isFloating ? basePose.hoverOffsetPx - (isStalemate ? 2.2 : sample.offsetY) : 0,
     torsoLeanRad: effTorsoLean,
-    headNodRad: isHighShellBodyBreak ? 0.24 : isShieldEyes ? -0.16 : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
+    headNodRad: isHighShellBodyBreak ? 0.24 : isShieldEyes ? (cue.targetSocket === 'feet' ? 0.22 : -0.16) : sample.guardBroken ? -0.18 : isOverheadGuard ? 0.14 : 0.08,
     frontShoulderRad: frontSh,
     frontElbowFlexRad: frontEl,
     backShoulderRad: backSh,
@@ -352,9 +352,10 @@ export function stepActiveDefenderCues(
   const isCrossupRetreat = attackerFacing === -1 && (matchCue.kind === 'panic_backpedal' || matchCue.kind === 'failed_sidestep');
   const sampleFacing: 1 | -1 = isCrossupRetreat ? 1 : facing;
   const sample = sampleDefenderCue(matchCue, sampleElapsedMs, arch, sampleFacing, undefined, tracker.sampleScratch);
+  const cueIdleIdx = matchCue.kind === 'x_guard_clash' ? 0 : idleIdx;
   const basePose = defenderWeapon && isMeleeWeaponId(defenderWeapon)
-    ? evaluateMeleeStancePose(arch, defenderWeapon, idleIdx)
-    : evaluateIdleFramePose(arch, idleIdx);
+    ? evaluateMeleeStancePose(arch, defenderWeapon, cueIdleIdx)
+    : evaluateIdleFramePose(arch, cueIdleIdx);
 
   defenderRig.setIKOverride(null);
   defenderRig.setCustomPose(buildCuePose(basePose, matchCue, sample, facing, spec.isFloating), 0);

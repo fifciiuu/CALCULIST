@@ -79,6 +79,16 @@ export interface ClipGlintWindow {
   readonly airPullIntervalMs?: number | undefined;
 }
 
+export interface ClipSlashCue {
+  readonly tMs: number;
+  readonly style: SlashArcStyle;
+  readonly hitIndex?: number | undefined;
+  readonly radiusScale?: number | undefined;
+  readonly maxLifeMs?: number | undefined;
+  readonly offsetY?: number | undefined;
+  readonly anchorMode?: 'hand_main' | 'static' | undefined;
+}
+
 export interface ClipShoveCue {
   readonly hitIndex: number;
   readonly direction: 1 | -1;
@@ -100,6 +110,7 @@ export interface WeaponAnimClip {
   readonly contactHolds?: readonly ClipContactHold[] | undefined;
   readonly warpCues?: readonly ClipWarpCue[] | undefined;
   readonly glintWindows?: readonly ClipGlintWindow[] | undefined;
+  readonly slashCues?: readonly ClipSlashCue[] | undefined;
   readonly shoveCues?: readonly ClipShoveCue[] | undefined;
   readonly hitSlashStyles?: readonly SlashArcStyle[] | undefined;
 }
@@ -319,7 +330,13 @@ export function compileResolvedActionTimeline(
     ? rawCues.filter((c) => !isHitDodged(resolveDefenderCueHitIndex(c, script)))
     : undefined;
   const cuesChanged = rawCues !== undefined && keptCues !== undefined && keptCues.length !== rawCues.length;
-  if (bypassed.length === 0 && !cuesChanged) return { script, clip };
+  const rawSlashCues = clip.slashCues;
+  const keptSlashCues = rawSlashCues
+    ? rawSlashCues.filter((sc) => sc.hitIndex === undefined || !isHitDodged(sc.hitIndex))
+    : undefined;
+  const slashCuesChanged =
+    rawSlashCues !== undefined && keptSlashCues !== undefined && keptSlashCues.length !== rawSlashCues.length;
+  if (bypassed.length === 0 && !cuesChanged && !slashCuesChanged) return { script, clip };
 
   const shiftTime = (tMs: number): number => {
     let delta = 0;
@@ -376,6 +393,15 @@ export function compileResolvedActionTimeline(
           .map((h) => ({ ...h, startMs: shiftTime(h.startMs), endMs: shiftTime(h.endMs) }))
       : clip.contactHolds;
 
+  const glintWindows =
+    totalShiftMs > 0 && clip.glintWindows
+      ? clip.glintWindows.map((g) => ({ ...g, startMs: shiftTime(g.startMs), endMs: shiftTime(g.endMs) }))
+      : clip.glintWindows;
+
+  const slashCues = keptSlashCues
+    ? keptSlashCues.map((sc) => ({ ...sc, tMs: totalShiftMs > 0 ? shiftTime(sc.tMs) : sc.tMs }))
+    : undefined;
+
   return {
     script: resolvedScript,
     clip: {
@@ -385,6 +411,8 @@ export function compileResolvedActionTimeline(
       anchorTrack,
       defenderCues,
       contactHolds,
+      glintWindows,
+      slashCues,
     },
   };
 }

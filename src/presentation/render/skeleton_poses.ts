@@ -522,14 +522,15 @@ export function solveSkeletonFrame(
   const kneeDrop = spec.isFloating ? 0 : clampScalar(legOverride?.singleKneeDrop ?? 0, 0, 1);
   const proneU = collapse >= 0.45 ? 1 : collapse <= 0.12 ? 0 : (collapse - 0.12) / 0.33;
   const proneBlend = proneU * proneU * (3 - 2 * proneU) * (1 - kneeDrop);
+  const strideFlexBoost = Math.min(1, Math.max(rearLift, frontLift) / 1.8);
   const rearBendScale =
     phaseLegTargets && !phaseLegTargets.bypassed
       ? 1
-      : 0.22 + collapse * 0.45 + (1 - (0.22 + collapse * 0.45)) * kneeDrop;
+      : Math.max(strideFlexBoost * 0.96, 0.22 + collapse * 0.45 + (1 - (0.22 + collapse * 0.45)) * kneeDrop);
   const leadBendScale =
     phaseLegTargets && !phaseLegTargets.bypassed
       ? 1
-      : 0.85 * (1 - collapse * 0.55) + (1 - 0.85 * (1 - collapse * 0.55)) * kneeDrop;
+      : Math.max(strideFlexBoost * 0.96, 0.85 * (1 - collapse * 0.55) + (1 - 0.85 * (1 - collapse * 0.55)) * kneeDrop);
 
   const flatLegDir: -1 | 1 = isSupine ? 1 : -1;
   const frontLegLocal =

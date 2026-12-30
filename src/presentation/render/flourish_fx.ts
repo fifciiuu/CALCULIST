@@ -113,22 +113,25 @@ export function renderControlledFinisherGlint(
   glintHex = '#f2c14e',
 ): void {
   const p = clamp01(Number.isFinite(progress) ? progress : 0);
-  const env = Math.sin(p * Math.PI);
+  const env = p < 0.24 ? Math.sin((p / 0.24) * Math.PI * 0.5) : p <= 0.66 ? 1 : Math.cos(((p - 0.66) / 0.34) * Math.PI * 0.5);
   if (env <= 0.04) return;
   const cx = toPx(x) + toPx(offsetX);
   const cy = toPx(y) + toPx(offsetY);
-  const arm = toSize(4 + env * 9, 3);
-  const diag = toSize(1.5 + env * 4, 1);
+  const arm = toSize(4.5 + env * 10, 3);
+  const diag = toSize(1.8 + env * 4.5, 1);
   const core = hexToAbgr('#ffffff');
   const steel = hexToAbgr('#dce6f5');
   const gold = hexToAbgr(glintHex);
+  const ink = hexToAbgr(INK_CONTOUR_HEX);
 
+  compositor.drawLine(cx - arm - 1, cy + 1, cx + arm + 1, cy + 1, ink);
+  compositor.drawLine(cx + 1, cy - arm - 1, cx + 1, cy + arm + 1, ink);
   compositor.drawLine(cx - arm, cy, cx + arm, cy, gold);
   compositor.drawLine(cx, cy - arm, cx, cy + arm, gold);
   compositor.drawLine(cx - diag, cy - diag, cx + diag, cy + diag, steel);
   compositor.drawLine(cx - diag, cy + diag, cx + diag, cy - diag, steel);
   compositor.fillRect(cx - 1, cy - 1, 3, 3, core);
-  compositor.drawQuantizedGlow(cx, cy, toSize(8 + env * 7), glintHex, 0.54 * env, 3);
+  compositor.drawQuantizedGlow(cx, cy, toSize(8 + env * 7), glintHex, 0.56 * env, 3);
 }
 
 export function sampleSwordBloodFlickSparks(
