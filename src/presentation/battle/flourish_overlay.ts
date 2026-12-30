@@ -12,6 +12,7 @@ import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderDefenderBootCracks, renderHeroClashSurgeAura } from '../render/clash_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
+import { renderGreatswordCrescentWave } from '../render/greatsword_heresy_fx.ts';
 import {
   computeActionCrackleLifeProgress,
   isHeresyActive,
@@ -365,6 +366,9 @@ export function renderBattleHeresyOverlay(
   }
   if (snapshot.eclipseWarp?.active) {
     renderEclipseWarpStrips(compositor, snapshot.eclipseWarp, ox, oy);
+  }
+  if (snapshot.greatswordCrescent?.active) {
+    renderGreatswordCrescentWave(compositor, snapshot.greatswordCrescent, ox, oy);
   }
   const bursts = snapshot.heresyBursts;
   if (bursts) {

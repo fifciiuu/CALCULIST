@@ -377,8 +377,8 @@ export function emitHitFeedbackFx(
       });
     }
   }
-  if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && isFinalHit))) {
-    if (verdict === 'Crit' && isFinalHit) {
+  if (weaponId === 'greatsword' && (verdict === 'Normal' || (verdict === 'Crit' && hitIndex === 1))) {
+    if (verdict === 'Crit' && hitIndex === 1) {
       spawnFloorBurialTwinVDebris(pools, rng, defenderHomeX - 10, FLOOR_Y, 'ashlar_stone', false);
     } else {
       spawnGroundDustFx(pools, rng, defenderHomeX - 10, FLOOR_Y, 9, '#c6d4e1');

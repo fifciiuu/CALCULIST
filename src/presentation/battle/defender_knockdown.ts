@@ -14,6 +14,8 @@ import { POST_RETURN_STANDUP_DELAY_MS } from './choreographer_fx.ts';
 import {
   applyThreeBeatGetUpFrame,
   lerpJointPoseRaw,
+  resolveDefenderStandingPose,
+  sampleThreeBeatGetUp,
   smoothstep01,
 } from './defender_recovery.ts';
 
@@ -468,4 +470,64 @@ export function stepDefenderGravityKneeBuckle(
     buckle.startPose = null;
   }
   return true;
+}
+
+export function applyScrambleRiseCue(
+  defenderRig: SkeletonRig,
+  normalizedT: number,
+  defenderWeapon: MeleeWeaponId | null,
+  idleIdx: number,
+): void {
+  const arch = defenderRig.getArchetypeId();
+  const spec = ARCHETYPE_SPECS[arch];
+  const u = normalizedT <= 0 ? 0 : normalizedT >= 1 ? 1 : normalizedT;
+  const startCollapse = getFloorSlamPancakeTargetCollapse(arch);
+  const startPose = resolvePancakeDownPose(arch, false, idleIdx);
+  const endPose = resolveDefenderStandingPose(arch, defenderWeapon, idleIdx);
+  const startKneeDrop = arch === 'ColossalPinnacle' ? 1 : 0;
+  const riseProgress = Math.min(0.76, u * 0.76);
+  const sample = sampleThreeBeatGetUp(arch, riseProgress, startCollapse, startPose, endPose, startKneeDrop);
+  const strain = Math.sin(u * Math.PI) * 0.08 * Math.sin(u * Math.PI * 5);
+  const kneeBoost = !spec.isFloating && arch !== 'ColossalPinnacle' && u >= 0.32
+    ? Math.sin(((u - 0.32) / 0.68) * Math.PI * 0.65) * 0.48
+    : 0;
+  const baseKnee = sample.legOverride?.singleKneeDrop ?? 0;
+  const kneeDrop = Math.max(baseKnee, kneeBoost);
+  defenderRig.setIKOverride(null);
+  defenderRig.setCollapseProgress(sample.collapseProgress);
+  defenderRig.setCustomPose(
+    clampJointPose(
+      {
+        ...sample.pose,
+        torsoLeanRad: sample.pose.torsoLeanRad + 0.06 * Math.sin(u * Math.PI) + strain,
+        headNodRad: sample.pose.headNodRad - 0.08 * smoothstep01((u - 0.55) / 0.45),
+      },
+      spec,
+    ),
+    0,
+  );
+  defenderRig.setLegOverride(
+    kneeDrop > 0.01
+      ? {
+          frontBootOffsetDeltaX: sample.legOverride?.frontBootOffsetDeltaX ?? 0,
+          frontBootLiftPx: sample.legOverride?.frontBootLiftPx ?? 0,
+          rearBootOffsetDeltaX: sample.legOverride?.rearBootOffsetDeltaX ?? 0,
+          rearBootLiftPx: sample.legOverride?.rearBootLiftPx ?? 0,
+          singleKneeDrop: kneeDrop,
+        }
+      : sample.legOverride,
+  );
+}
+
+export function easeBraceOutOfCollapse(defenderRig: SkeletonRig, normalizedT: number): void {
+  const cur = defenderRig.getCollapseProgress();
+  if (cur <= 0.004) {
+    defenderRig.setCollapseProgress(0);
+    defenderRig.setLegOverride(null);
+    return;
+  }
+  const u = normalizedT <= 0 ? 0 : normalizedT >= 1 ? 1 : normalizedT;
+  const next = cur * (1 - smoothstep01(Math.min(1, u * 2.4)));
+  defenderRig.setCollapseProgress(next <= 0.004 ? 0 : next);
+  defenderRig.setLegOverride(null);
 }

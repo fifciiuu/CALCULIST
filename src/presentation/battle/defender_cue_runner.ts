@@ -31,9 +31,11 @@ import {
   type BriefFloorCrushTracker,
   type FloorSlamPancakeTracker,
   type GravityKneeBuckleTracker,
+  applyScrambleRiseCue,
   createBriefFloorCrushTracker,
   createFloorSlamPancakeTracker,
   createGravityKneeBuckleTracker,
+  easeBraceOutOfCollapse,
   stepDefenderBriefFloorCrush,
   stepDefenderFloorSlamPancake,
   stepDefenderGravityKneeBuckle,
@@ -352,13 +354,20 @@ export function stepActiveDefenderCues(
   const isCrossupRetreat = attackerFacing === -1 && (matchCue.kind === 'panic_backpedal' || matchCue.kind === 'failed_sidestep');
   const sampleFacing: 1 | -1 = isCrossupRetreat ? 1 : facing;
   const sample = sampleDefenderCue(matchCue, sampleElapsedMs, arch, sampleFacing, undefined, tracker.sampleScratch);
-  const cueIdleIdx = matchCue.kind === 'x_guard_clash' ? 0 : idleIdx;
-  const basePose = defenderWeapon && isMeleeWeaponId(defenderWeapon)
-    ? evaluateMeleeStancePose(arch, defenderWeapon, cueIdleIdx)
-    : evaluateIdleFramePose(arch, cueIdleIdx);
-
-  defenderRig.setIKOverride(null);
-  defenderRig.setCustomPose(buildCuePose(basePose, matchCue, sample, facing, spec.isFloating), 0);
+  const meleeWep = defenderWeapon && isMeleeWeaponId(defenderWeapon) ? defenderWeapon : null;
+  if (matchCue.kind === 'scramble_rise') {
+    tracker.pancake.active = false;
+    tracker.pancake.phase = 'none';
+    applyScrambleRiseCue(defenderRig, sample.normalizedT, meleeWep, idleIdx);
+  } else {
+    if (matchCue.kind === 'shield_eyes_brace') easeBraceOutOfCollapse(defenderRig, sample.normalizedT);
+    const cueIdleIdx = matchCue.kind === 'x_guard_clash' ? 0 : idleIdx;
+    const basePose = meleeWep
+      ? evaluateMeleeStancePose(arch, meleeWep, cueIdleIdx)
+      : evaluateIdleFramePose(arch, cueIdleIdx);
+    defenderRig.setIKOverride(null);
+    defenderRig.setCustomPose(buildCuePose(basePose, matchCue, sample, facing, spec.isFloating), 0);
+  }
 
   const defFrame = defenderRig.getSolvedFrame();
   const sockets = defFrame.sockets;

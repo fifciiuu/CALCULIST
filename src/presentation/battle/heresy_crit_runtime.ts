@@ -9,6 +9,7 @@ import {
   verdictToClipSlot,
 } from '../render/clips/clip_registry.ts';
 import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
+import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
 import type { EclipseWarpVisualState, startEclipseWarpPreview } from '../render/heresy_warp.ts';
 import type { RenderPools } from '../render/pools.ts';
 import { isRangedWeaponId } from '../render/ranged_renderer.ts';
@@ -37,6 +38,7 @@ import {
 } from './axe_heresy_runtime.ts';
 import type { GlintEffectState, LanePreset, MeleeActionRequest, MeleeVerdict } from './battle_types.ts';
 import {
+  type FlinchTracker,
   type LiveActionState,
   createLiveActionState,
   getFinisherGlintDurationMs,
@@ -45,7 +47,27 @@ import {
   spawnAirPullParticle,
   stepCoiledBackHopReturn,
 } from './choreographer_fx.ts';
+import type { DefenderCueTracker } from './defender_cue_runner.ts';
 import type { DefenderSkidTracker } from './defender_recovery.ts';
+import {
+  GREATSWORD_HERESY_BOUNCE_TRAVEL_FRAC,
+  GREATSWORD_HERESY_CATCH_FOOTING_MS,
+  GREATSWORD_HERESY_MIN_STEPBACK_DESKTOP_PX,
+  GREATSWORD_HERESY_MIN_STEPBACK_PORTRAIT_PX,
+  GREATSWORD_HERESY_SKID_TARGET_DESKTOP_PX,
+  GREATSWORD_HERESY_SKID_TARGET_PORTRAIT_PX,
+  GREATSWORD_HERESY_SKIP_PEAK_DESKTOP_PX,
+  GREATSWORD_HERESY_SKIP_PEAK_PORTRAIT_PX,
+  GREATSWORD_HERESY_STANDOFF_GAP_DESKTOP_PX,
+  GREATSWORD_HERESY_STANDOFF_GAP_PORTRAIT_PX,
+  GREATSWORD_HERESY_WAVE_DURATION_MS,
+  GreatswordHeresyRuntime,
+  type GreatswordHeresySkidPlan,
+  type GreatswordHeresySkipSample,
+  computeGreatswordHeresySkidPlan,
+  computeGreatswordHeresyStandoffX,
+  sampleGreatswordHeresySkipSkid,
+} from './greatsword_heresy_runtime.ts';
 import {
   type ActiveSlashEntry,
   resolveActionDashX,
@@ -97,9 +119,25 @@ export {
   computeAxeHeresyHit2BlastDistancePx,
   computeAxeHeresyYankPlan,
   computeCrossupLandingX,
+  computeGreatswordHeresySkidPlan,
+  computeGreatswordHeresyStandoffX,
   computeSafeForwardShoveMaxPx,
   computeShoveImpulseForTargetDistance,
   getCrossupBounds,
+  GREATSWORD_HERESY_BOUNCE_TRAVEL_FRAC,
+  GREATSWORD_HERESY_CATCH_FOOTING_MS,
+  GREATSWORD_HERESY_MIN_STEPBACK_DESKTOP_PX,
+  GREATSWORD_HERESY_MIN_STEPBACK_PORTRAIT_PX,
+  GREATSWORD_HERESY_SKID_TARGET_DESKTOP_PX,
+  GREATSWORD_HERESY_SKID_TARGET_PORTRAIT_PX,
+  GREATSWORD_HERESY_SKIP_PEAK_DESKTOP_PX,
+  GREATSWORD_HERESY_SKIP_PEAK_PORTRAIT_PX,
+  GREATSWORD_HERESY_STANDOFF_GAP_DESKTOP_PX,
+  GREATSWORD_HERESY_STANDOFF_GAP_PORTRAIT_PX,
+  GREATSWORD_HERESY_WAVE_DURATION_MS,
+  type GreatswordHeresySkidPlan,
+  type GreatswordHeresySkipSample,
+  sampleGreatswordHeresySkipSkid,
   spawnAxeHeresyFloorCrushShockwave,
   spawnBootPlowFrictionSparks,
   triggerClipShoveIfPresent,
@@ -200,6 +238,7 @@ export function stepRecoveryOrWarpReturn(input: {
   readonly activeEnd: number;
   readonly hasClip: boolean;
   readonly hasReturnWarp: boolean;
+  readonly hasGroundedRetreat?: boolean | undefined;
   readonly warpReturnedHome: boolean;
   readonly recoveryStartX?: number | null | undefined;
   readonly attackerRig: SkeletonRig;
@@ -211,10 +250,10 @@ export function stepRecoveryOrWarpReturn(input: {
   readonly onGroundDust: (x: number, c: number, hex: string) => void;
 }): { readonly setCameraIdle: boolean; readonly resetLegacySwing: boolean } {
   const { act } = input;
-  if (input.hasReturnWarp) {
+  if (input.hasReturnWarp || input.hasGroundedRetreat) {
     if (input.hasClip) input.onDispatchClipRecovery('follow_through');
     if (input.warpReturnedHome) act.heroReturnedHome = true;
-    return { setCameraIdle: input.warpReturnedHome, resetLegacySwing: false };
+    return { setCameraIdle: input.hasReturnWarp && input.warpReturnedHome, resetLegacySwing: false };
   }
   const recU = act.script.recoveryMs > 0 ? Math.min(1, (act.elapsedMs - input.activeEnd) / act.script.recoveryMs) : 1;
   const startX = input.recoveryStartX ?? act.dashX;
@@ -277,17 +316,21 @@ export function stepActionGlintAndAirPull(input: ActionGlintStepInput): GlintEff
 export class HeresyCritRuntime {
   private readonly swordWarp = new SwordWarpRuntime();
   private readonly axeHeresy = new AxeHeresyRuntime();
+  private readonly greatswordHeresy = new GreatswordHeresyRuntime();
 
   reset(): void {
     this.swordWarp.reset();
     this.axeHeresy.reset();
+    this.greatswordHeresy.reset();
   }
 
   getAttackerAlpha(): number { return this.swordWarp.getAttackerAlpha(); }
   setAttackerAlpha(alpha: number): void { this.swordWarp.setAttackerAlpha(alpha); }
   isPreviewRunning(): boolean { return this.swordWarp.isPreviewRunning(); }
   getActiveWarpVisual(): EclipseWarpVisualState | null { return this.swordWarp.getActiveWarpVisual(); }
+  getActiveCrescentWave(): GreatswordCrescentWaveVisual | null { return this.greatswordHeresy.getActiveCrescentWave(); }
   hasReturnWarp(clip: WeaponAnimClip | null): boolean { return this.swordWarp.hasReturnWarp(clip); }
+  hasGroundedRetreat(clip: WeaponAnimClip | null): boolean { return clip?.id === 'greatsword_heresy_crit'; }
 
   startPreview(input: Parameters<typeof startEclipseWarpPreview>[1], bodyW: number, bodyH: number): void {
     this.swordWarp.startPreview(input, bodyW, bodyH);
@@ -309,11 +352,32 @@ export class HeresyCritRuntime {
     readonly lanePreset: LanePreset;
     readonly defenderRig: SkeletonRig;
     readonly defenderWeapon: WeaponId | null;
+    readonly defenderCue: DefenderCueTracker;
+    readonly defenderFlinch: FlinchTracker;
     readonly defenderSkid: DefenderSkidTracker;
+    readonly idleIdx: number;
     readonly pools: RenderPools;
     readonly rng: SeededRng;
     readonly heresyTier: HeresyVisualTier;
   }): boolean {
+    if (input.clip?.id === 'greatsword_heresy_crit') {
+      return this.greatswordHeresy.onHitGate({
+        clipId: input.clip.id,
+        hitIndex: input.hitIndex,
+        triggerLethalNow: input.triggerLethalNow,
+        defenderHomeX: input.defenderHomeX,
+        lanePreset: input.lanePreset,
+        defenderRig: input.defenderRig,
+        defenderWeapon: input.defenderWeapon,
+        defenderCue: input.defenderCue,
+        defenderFlinch: input.defenderFlinch,
+        defenderSkid: input.defenderSkid,
+        idleIdx: input.idleIdx,
+        pools: input.pools,
+        rng: input.rng,
+        heresyTier: input.heresyTier,
+      });
+    }
     if (input.clip?.id === 'axe_heresy_crit') {
       return this.axeHeresy.onHitGate({
         clipId: input.clip.id,
@@ -354,9 +418,12 @@ export class HeresyCritRuntime {
     readonly attackerRig: SkeletonRig;
     readonly defenderRig: SkeletonRig;
     readonly defenderSkid: DefenderSkidTracker;
+    readonly defenderWeapon: WeaponId | null;
     readonly secondaryMotion: SecondaryMotionRuntime;
     readonly lanePreset: LanePreset;
     readonly defaultHeresyTier: HeresyVisualTier;
+    readonly onCameraShake: (ampPx: number, durationMs: number) => void;
+    readonly onStartCollapse: (groundedFlat?: boolean) => void;
   }): LiveWarpStepResult {
     const defSettledX = input.defenderSkid.active && input.defenderSkid.params && input.defenderSkid.params.direction > 0
       ? input.defenderSkid.startX + input.defenderSkid.params.totalDistancePx
@@ -377,6 +444,31 @@ export class HeresyCritRuntime {
       input.attackerRig.setAirborneLiftPx(0);
       input.attackerRig.setLegOverride(null);
       if (res.snappedToDest) input.secondaryMotion.snapFighterToRig(0, input.attackerRig);
+      return res;
+    }
+    const gsRes = this.greatswordHeresy.stepLiveAction({
+      clipId: input.act.resolvedClip?.id ?? null,
+      elapsedMs: input.act.elapsedMs,
+      simDtMs: input.simDtMs,
+      attackerHomeX: input.attackerHomeX,
+      dashX: input.act.dashX,
+      defenderHomeX: input.defenderHomeX,
+      lanePreset: input.lanePreset,
+      attackerRig: input.attackerRig,
+      defenderRig: input.defenderRig,
+      defenderSkid: input.defenderSkid,
+      defenderWeapon: input.defenderWeapon,
+      idleIdx: input.idleIdx,
+      pools: input.pools,
+      rng: input.rng,
+      heresyTier: hTier,
+      onCameraShake: input.onCameraShake,
+      onStartCollapse: input.onStartCollapse,
+    });
+    if (gsRes.overrideHeroX !== null) {
+      res.overrideX = gsRes.overrideHeroX;
+      res.recoveryStartX = gsRes.recoveryStartX;
+      res.returnedHome = gsRes.returnedHome;
       return res;
     }
     const axeRes = this.axeHeresy.stepLiveAction({

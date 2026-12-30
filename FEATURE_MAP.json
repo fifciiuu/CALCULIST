@@ -235,6 +235,7 @@
         "src/presentation/render/clips/axe_heresy_clip.ts",
         "src/presentation/render/clips/greatsword_flourish_clip.ts",
         "src/presentation/render/clips/greatsword_clips.ts",
+        "src/presentation/render/clips/greatsword_heresy_clip.ts",
         "src/presentation/render/clips/spear_flourish_clip.ts",
         "src/presentation/render/clips/spear_clips.ts",
         "src/presentation/render/clips/gauntlets_clips.ts",
@@ -272,6 +273,7 @@
         "src/presentation/render/heresy_crackle.ts",
         "src/presentation/render/heresy_vfx.ts",
         "src/presentation/render/heresy_warp.ts",
+        "src/presentation/render/greatsword_heresy_fx.ts",
         "src/presentation/render/blood_fx.ts",
         "src/presentation/render/weapon_renderer.ts",
         "src/presentation/render/pools.ts",
@@ -304,8 +306,8 @@
         "tests/pass2b_vfx_heresy.test.ts",
         "tests/pass2b_h1c_kinematics_ruby.test.ts"
       ],
-      "status": "implemented_pass_2b_h2b",
-      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars, tight clamped lightBuf dirty-rect fast path in light_dirty_rect.ts skipping calm-frame light clears/composites, and { alpha: false } display vs { willReadFrequently: true } scratch split), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with universal geometric split-elbow offhand forearm depth layering (`shouldPromoteBackForearm` promoting `backForearm+backHand` + offhand weapon between `torso` and `head` on forward/2H grips while keeping `backUpperArm` behind chest and preserving single-pass Dodge translucency), Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse, smooth native-Hz 1/120s Verlet flared capes/robes, 2-3 node crimson helmet plumes/ribbons, FloatingCaster hover ground-wake & 240ms palm-down Arcane Re-Ignition Lift, and tight 3-6px velocity-gated colorBuf-only stepped pixel motion blur echoes (`secondary_motion_renderer.ts`), 2-bone analytical IK with tiered wrist-lock & stride knee-flex boost (`skeleton_poses.ts`) across all 10 polished base weapons, declarative `ClipSlashCue` (`axe_clash_drop` full-thickness overhead clash-entry crescent), plateau-held 4-point steel-gold/ruby-crimson finisher glints, all 10/10 composed Surrender Tableaus, 1-file-per-weapon Heresy Crit clips (`sword_heresy_clip.ts`, `axe_heresy_clip.ts`), global Layer 3 `OBSIDIAN_CRIMSON` dual-buffer Heresy VFX + ruby-core `HERESY_STEEL_INFUSION`, 3-beat Axe `x_guard_clash` (`clash_fx.ts`), closed-form scrub-safe `eclipse_warp_strips` (`heresy_warp.ts`), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones (`thrust_fx.ts`), knuckle shock-cones (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_ray_fx.ts` wide under-floor rising cosmic gravity ray with 0 sub-floor bleed & feathered skyward crown, `astral_orb_fx.ts`), flourish/ward FX (`flourish_fx.ts`), unified BattleCamera, and #devlab right-side keybind rail."
+      "status": "implemented_pass_2b_h3",
+      "description": "Native 640x360 Desktop (428x280 Portrait, 640..854x360 adaptive-wide) dual-buffer pixel compositor over immutable 480x270 logical world space via pixel_grid.ts (RENDER_SCALE = 4/3, toPx/toSize/toPxSpan, INTERNAL_FLOOR_Y = 288, zero fractional ctx.scale, zero mixels, 1px native #08070d ink contours, exact 2x 720p / 3x 1080p, 40px cinema bars, tight clamped lightBuf dirty-rect fast path in light_dirty_rect.ts skipping calm-frame light clears/composites, and { alpha: false } display vs { willReadFrequently: true } scratch split), bold 5x7/8x11 floaters, 3 priority pools + zero-alloc colorBuf-only wound BloodSprayPool (`blood_fx.ts`), 5 articulated skeletons (`skeleton_draw_ops.ts` + `skeleton_painter.ts`) with universal geometric split-elbow offhand forearm depth layering (`shouldPromoteBackForearm` promoting `backForearm+backHand` + offhand weapon between `torso` and `head` on forward/2H grips while keeping `backUpperArm` behind chest and preserving single-pass Dodge translucency), Law 1 knuckle-wrap draw order & dual prone/supine enemy death collapse, smooth native-Hz 1/120s Verlet flared capes/robes, 2-3 node crimson helmet plumes/ribbons, FloatingCaster hover ground-wake & 240ms palm-down Arcane Re-Ignition Lift, and tight 3-6px velocity-gated colorBuf-only stepped pixel motion blur echoes (`secondary_motion_renderer.ts`), 2-bone analytical IK with tiered wrist-lock & stride knee-flex boost (`skeleton_poses.ts`) across all 10 polished base weapons, declarative `ClipSlashCue` (`axe_clash_drop` full-thickness overhead clash-entry crescent), plateau-held 4-point steel-gold/ruby-crimson finisher glints, all 10/10 composed Surrender Tableaus, 1-file-per-weapon Heresy Crit clips (`sword_heresy_clip.ts`, `axe_heresy_clip.ts`, `greatsword_heresy_clip.ts`), zero-alloc Obsidian-Crimson Crescent Vacuum Air-Wave (`greatsword_heresy_fx.ts`), global Layer 3 `OBSIDIAN_CRIMSON` dual-buffer Heresy VFX + ruby-core `HERESY_STEEL_INFUSION`, 3-beat Axe `x_guard_clash` (`clash_fx.ts`), closed-form scrub-safe `eclipse_warp_strips` (`heresy_warp.ts`), Contracts A–D (`clip_contracts.ts`), 2.5D tilted Z-plane slashes (`perspective_slash.ts`), blade-locked needle cones (`thrust_fx.ts`), knuckle shock-cones (`gauntlet_fx.ts`), shared & isolated ranged renderers (`ranged_renderer.ts`, `wand_fx.ts`, `tome_book_fx.ts`, `tome_fx.ts`, `bow_fx.ts`, `daggers_fx.ts`, `astral_orb_ray_fx.ts` wide under-floor rising cosmic gravity ray with 0 sub-floor bleed & feathered skyward crown, `astral_orb_fx.ts`), flourish/ward FX (`flourish_fx.ts`), unified BattleCamera, and #devlab right-side keybind rail."
     },
     "physics": {
       "entry": "src/presentation/physics/kinematics_solver.ts",
@@ -371,6 +373,7 @@
         "src/presentation/battle/surrender_runtime.ts",
         "src/presentation/battle/sword_heresy_runtime.ts",
         "src/presentation/battle/axe_heresy_runtime.ts",
+        "src/presentation/battle/greatsword_heresy_runtime.ts",
         "src/presentation/battle/heresy_crit_runtime.ts",
         "src/presentation/battle/choreographer.ts",
         "src/presentation/battle/flourish_overlay.ts",
@@ -394,9 +397,10 @@
         "tests/pass2b_surr2_ranged_surrenders.test.ts",
         "tests/pass2b_h1_sword_heresy.test.ts",
         "tests/pass2b_h2_axe_heresy.test.ts",
-        "tests/pass2b_h2b_polish_depth_orb.test.ts"
+        "tests/pass2b_h2b_polish_depth_orb.test.ts",
+        "tests/pass2b_h3_greatsword_heresy.test.ts"
       ],
-      "status": "implemented_pass_2b_h2b"
+      "status": "implemented_pass_2b_h3"
     },
     "audio": {
       "entry": "src/presentation/audio/audio_director.ts",

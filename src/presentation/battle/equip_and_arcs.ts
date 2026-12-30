@@ -266,6 +266,19 @@ export function snapOffBladeLockedSlashEntries(
   }
 }
 
+export function hasPreLaunchedSlashCue(
+  slashCues: readonly ClipSlashCue[] | undefined,
+  hitIndex: number,
+  style: SlashArcStyle | undefined,
+): boolean {
+  if (!slashCues || !style) return false;
+  for (let i = 0; i < slashCues.length; i += 1) {
+    const c = slashCues[i];
+    if (c && c.hitIndex === hitIndex && c.style === style) return true;
+  }
+  return false;
+}
+
 export function stepClipSlashCues(
   slashCues: readonly ClipSlashCue[] | undefined,
   firedSlashCueIndices: Set<number>,
@@ -488,10 +501,11 @@ export function applyDefenderHitReaction(
     return true;
   }
 
-  // Dedicated finisher knockdowns/buckles & Axe Heresy Hit-3 yank own the defender reaction directly
+  // Dedicated finisher knockdowns/buckles, Axe Hit-3 yank & Greatsword Heresy Hit-2 slam own defender reaction directly
   if (
     (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) ||
-    (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2)
+    (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2) ||
+    (weaponId === 'greatsword' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1)
   ) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;

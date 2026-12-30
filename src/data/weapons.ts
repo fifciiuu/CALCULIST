@@ -342,6 +342,44 @@ const GREATSWORD_CRIT: ActionScript = {
   ],
 };
 
+export const GREATSWORD_HERESY_CRIT: ActionScript = {
+  id: 'greatsword_heresy_crit',
+  windupMs: 400,
+  dashMs: 280,
+  activeMs: 2960,
+  recoveryMs: 980,
+  isContinuousRanged: false,
+  hits: [
+    {
+      t: 160,
+      freezeMs: 90,
+      shakePx: 4,
+      impactFlash: false,
+      dmgWeight: 0.2,
+      vfxId: 'greatsword_sweep',
+      sfxId: 'greatsword_sweep',
+    },
+    {
+      t: 820,
+      freezeMs: 220,
+      shakePx: 6,
+      impactFlash: false,
+      dmgWeight: 0.35,
+      vfxId: 'greatsword_overhead',
+      sfxId: 'greatsword_slam',
+    },
+    {
+      t: 2285,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.45,
+      vfxId: 'greatsword_sweep',
+      sfxId: 'greatsword_sweep',
+    },
+  ],
+};
+
 const GREATSWORD_GRAZE: ActionScript = {
   id: 'greatsword_graze',
   windupMs: 320,
@@ -1098,6 +1136,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: GREATSWORD_NORMAL,
     critScript: GREATSWORD_CRIT,
+    heresyCritScript: GREATSWORD_HERESY_CRIT,
     grazeScript: GREATSWORD_GRAZE,
     whiffScript: GREATSWORD_WHIFF,
     backlashScript: SHARED_BACKLASH,
