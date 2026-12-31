@@ -360,7 +360,7 @@ export function stepActiveDefenderCues(
     tracker.pancake.phase = 'none';
     applyScrambleRiseCue(defenderRig, sample.normalizedT, meleeWep, idleIdx);
   } else {
-    if (matchCue.kind === 'shield_eyes_brace') easeBraceOutOfCollapse(defenderRig, sample.normalizedT);
+    if (matchCue.kind === 'shield_eyes_brace' || matchCue.kind === 'desperate_guard_break') easeBraceOutOfCollapse(defenderRig, sample.normalizedT);
     const cueIdleIdx = matchCue.kind === 'x_guard_clash' ? 0 : idleIdx;
     const basePose = meleeWep
       ? evaluateMeleeStancePose(arch, meleeWep, cueIdleIdx)
@@ -379,7 +379,7 @@ export function stepActiveDefenderCues(
   const surgeU = isBeatBSurge ? Math.min(1, (sample.normalizedT - X_GUARD_BEAT_A_FRAC) / (X_GUARD_SURGE_END_FRAC - X_GUARD_BEAT_A_FRAC)) : 0;
   const heroSurgeIntensity = isBeatBSurge ? Math.sin(surgeU * Math.PI * 0.9) : 0;
   const defenderCrackIntensity = !isXGuard || spec.isFloating ? 0 : sample.guardBroken ? 1 : isBeatBSurge ? Math.min(1, surgeU * 1.15) : 0;
-  const effSparks = isXGuard ? (sample.normalizedT < 0.06 || (isBeatBSurge && surgeU >= 0.32) || sample.guardBroken) : sample.emitsRawSparks;
+  const effSparks = isXGuard ? (sample.normalizedT < 0.06 || (isBeatBSurge && surgeU >= 0.32) || sample.guardBroken) : matchCue.pressForce === 0 ? false : sample.emitsRawSparks;
   const effTremor = isXGuard ? (sample.guardBroken || isBeatAStalemate ? 0 : sample.tremorPx * (0.65 + pushRamp * 1.15)) : sample.tremorPx;
   let contactX = (isOverhead ? sockets.head.x : sockets.hand_main.x) + facing * 3;
   let contactY = isOverhead ? (arch === 'FloatingCaster' ? sockets.head.y - 5 : sockets.head.y - 2) : sockets.torso.y - 7;

@@ -41,6 +41,7 @@ import { GREATSWORD_HERESY_CRIT_CLIP } from './greatsword_heresy_clip.ts';
 import { MELEE_SURRENDER_CLIPS } from './melee_surrender_clips.ts';
 import { RANGED_SURRENDER_CLIPS } from './ranged_surrender_clips.ts';
 import { SPEAR_BACKLASH_CLIP, SPEAR_CLIP_SET } from './spear_clips.ts';
+import { SPEAR_HERESY_CRIT_CLIP } from './spear_heresy_clip.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 import { SWORD_HERESY_CRIT_CLIP } from './sword_heresy_clip.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
@@ -189,6 +190,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('greatsword', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('spear', {
   ...SPEAR_CLIP_SET,
   backlash: SPEAR_BACKLASH_CLIP,
+  heresy_crit: SPEAR_HERESY_CRIT_CLIP,
   surrender: MELEE_SURRENDER_CLIPS.spear,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {

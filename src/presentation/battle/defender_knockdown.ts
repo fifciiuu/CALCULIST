@@ -481,10 +481,13 @@ export function applyScrambleRiseCue(
   const arch = defenderRig.getArchetypeId();
   const spec = ARCHETYPE_SPECS[arch];
   const u = normalizedT <= 0 ? 0 : normalizedT >= 1 ? 1 : normalizedT;
+  const isSupine = defenderRig.getCollapseOrientation() === 'supine';
   const startCollapse = getFloorSlamPancakeTargetCollapse(arch);
-  const startPose = resolvePancakeDownPose(arch, false, idleIdx);
+  const startPose = isSupine
+    ? evaluateDefenderReactionPose(arch, arch === 'ColossalPinnacle' || arch === 'HeavyBrute' ? 'death_supine_buckle' : 'death_supine_flat', idleIdx)
+    : resolvePancakeDownPose(arch, false, idleIdx);
   const endPose = resolveDefenderStandingPose(arch, defenderWeapon, idleIdx);
-  const startKneeDrop = arch === 'ColossalPinnacle' ? 1 : 0;
+  const startKneeDrop = !isSupine && arch === 'ColossalPinnacle' ? 1 : 0;
   const riseProgress = Math.min(0.76, u * 0.76);
   const sample = sampleThreeBeatGetUp(arch, riseProgress, startCollapse, startPose, endPose, startKneeDrop);
   const strain = Math.sin(u * Math.PI) * 0.08 * Math.sin(u * Math.PI * 5);
@@ -523,11 +526,13 @@ export function easeBraceOutOfCollapse(defenderRig: SkeletonRig, normalizedT: nu
   const cur = defenderRig.getCollapseProgress();
   if (cur <= 0.004) {
     defenderRig.setCollapseProgress(0);
+    defenderRig.setCollapseOrientation('prone');
     defenderRig.setLegOverride(null);
     return;
   }
   const u = normalizedT <= 0 ? 0 : normalizedT >= 1 ? 1 : normalizedT;
   const next = cur * (1 - smoothstep01(Math.min(1, u * 2.4)));
   defenderRig.setCollapseProgress(next <= 0.004 ? 0 : next);
+  if (next <= 0.004) defenderRig.setCollapseOrientation('prone');
   defenderRig.setLegOverride(null);
 }

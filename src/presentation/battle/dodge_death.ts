@@ -13,7 +13,7 @@ import {
   evaluateMeleeStancePose,
   isMeleeWeaponId,
 } from '../render/melee_poses.ts';
-import { ARCHETYPE_SPECS, type JointPose, type SkeletonRig } from '../render/skeletons.ts';
+import { ARCHETYPE_SPECS, type CollapseOrientation, type JointPose, type SkeletonRig } from '../render/skeletons.ts';
 import type {
   DeathBeat,
   DodgeGhostState,
@@ -529,6 +529,7 @@ export function beginTragicCollapse(
   currentDropped: DroppedWeaponState | null,
   startGroundedFlat = false,
   collapseDir: 1 | -1 = 1,
+  groundedOrientation: CollapseOrientation = 'prone',
 ): DroppedWeaponState | null {
   if (collapse.active) return currentDropped;
   collapse.active = true;
@@ -543,9 +544,16 @@ export function beginTragicCollapse(
     collapse.lastPoseBeat = 'flat';
     rig.setAirborneLiftPx(0);
     rig.setLegOverride(null);
-    rig.setCollapseOrientation('prone');
+    rig.setCollapseOrientation(groundedOrientation);
     rig.setCollapseProgress(1);
-    rig.setCustomPose(evaluateDefenderReactionPose(rig.getArchetypeId(), 'death_flat', 0), 0);
+    rig.setCustomPose(
+      evaluateDefenderReactionPose(
+        rig.getArchetypeId(),
+        groundedOrientation === 'supine' ? 'death_supine_flat' : 'death_flat',
+        0,
+      ),
+      0,
+    );
   } else {
     collapse.groundedFlatLocked = false;
     collapse.lockedRootX = rig.getRootX();

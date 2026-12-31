@@ -38,6 +38,7 @@ export type PerspectiveSlashPlane =
   | 'axe_vertical_crush'
   | 'greatsword_horizontal_z'
   | 'greatsword_rising_z'
+  | 'spear_broadside_z'
   | 'graze_skim'
   | 'whiff_z';
 
@@ -160,6 +161,16 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
     bandPx: 13,
     nearSign: 1,
   },
+  spear_broadside_z: {
+    plane: 'spear_broadside_z',
+    perspectiveTiltRad: 0.04,
+    depthSquash: 0.3,
+    startThetaRad: -2.38,
+    endThetaRad: 1.26,
+    radiusScale: 1.22,
+    bandPx: 10,
+    nearSign: 1,
+  },
   graze_skim: {
     plane: 'graze_skim',
     perspectiveTiltRad: 0.36,
@@ -198,6 +209,7 @@ export function isPerspectiveSlashStyle(style: SlashArcStyle): boolean {
     style === 'axe_cleave' ||
     style === 'greatsword_sweep' ||
     style === 'greatsword_rising' ||
+    style === 'spear_broadside_sweep' ||
     style === 'graze_clip' ||
     style === 'whiff_air'
   );
@@ -213,6 +225,7 @@ export function resolvePerspectiveSlashGeometry(style: SlashArcStyle): Perspecti
   if (style === 'axe_cleave') return PERSPECTIVE_SWING_SPECS.axe_vertical_crush;
   if (style === 'greatsword_sweep') return PERSPECTIVE_SWING_SPECS.greatsword_horizontal_z;
   if (style === 'greatsword_rising') return PERSPECTIVE_SWING_SPECS.greatsword_rising_z;
+  if (style === 'spear_broadside_sweep') return PERSPECTIVE_SWING_SPECS.spear_broadside_z;
   if (style === 'graze_clip') return PERSPECTIVE_SWING_SPECS.graze_skim;
   if (style === 'whiff_air') return PERSPECTIVE_SWING_SPECS.whiff_z;
   return PERSPECTIVE_SWING_SPECS.diagonal_down;

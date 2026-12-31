@@ -468,6 +468,53 @@ const SPEAR_CRIT: ActionScript = {
   ],
 };
 
+export const SPEAR_HERESY_CRIT: ActionScript = {
+  id: 'spear_heresy_crit',
+  windupMs: 140,
+  dashMs: 240,
+  activeMs: 3920,
+  recoveryMs: 620,
+  isContinuousRanged: false,
+  hits: [
+    {
+      t: 110,
+      freezeMs: 90,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.14,
+      vfxId: 'spear_lunge',
+      sfxId: 'spear_thrust',
+    },
+    {
+      t: 270,
+      freezeMs: 90,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.14,
+      vfxId: 'spear_lunge',
+      sfxId: 'spear_thrust',
+    },
+    {
+      t: 750,
+      freezeMs: 140,
+      shakePx: 5,
+      impactFlash: false,
+      dmgWeight: 0.22,
+      vfxId: 'spear_lunge',
+      sfxId: 'spear_thrust',
+    },
+    {
+      t: 2360,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.5,
+      vfxId: 'spear_triple',
+      sfxId: 'impact_crit',
+    },
+  ],
+};
+
 const SPEAR_GRAZE: ActionScript = {
   id: 'spear_graze',
   windupMs: 140,
@@ -1151,6 +1198,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: SPEAR_NORMAL,
     critScript: SPEAR_CRIT,
+    heresyCritScript: SPEAR_HERESY_CRIT,
     grazeScript: SPEAR_GRAZE,
     whiffScript: SPEAR_WHIFF,
     backlashScript: SHARED_BACKLASH,

@@ -10,6 +10,7 @@ import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kine
 import type { DefenderReactionKind } from '../render/melee_poses.ts';
 import { type HeresyImpactBurstVisual, type HeresyVisualTier, computeHeresySteelInfusionAlpha } from '../render/heresy_vfx.ts';
 import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
+import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
 import type { EclipseWarpVisualState } from '../render/heresy_warp.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
 import type { SecondaryMotionSceneSnapshot } from '../render/secondary_motion_renderer.ts';
@@ -69,6 +70,7 @@ export interface SnapshotBuildParams {
   readonly attackerHitFlashHex: string | null;
   readonly attackerRenderAlpha?: number | undefined;
   readonly attackerSwapVisual?: EquipSwapVisualState | null | undefined;
+  readonly attackerCatchDipPx?: number | undefined;
   readonly attackerHolsterSwayPx?: number | undefined;
   readonly defenderHitFlashHex: string | null;
   readonly defenderFallen: boolean;
@@ -87,6 +89,7 @@ export interface SnapshotBuildParams {
   readonly secondaryMotion?: SecondaryMotionSceneSnapshot | null | undefined;
   readonly eclipseWarp?: EclipseWarpVisualState | null | undefined;
   readonly greatswordCrescent?: GreatswordCrescentWaveVisual | null | undefined;
+  readonly spearHeresy?: SpearHeresyFxVisual | null | undefined;
   readonly heresyBursts?: readonly HeresyImpactBurstVisual[] | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
@@ -258,7 +261,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
       holsterGlowHex: p.attackerSwapVisual?.holsterGlowHex,
       holsterGlowMix: p.attackerSwapVisual?.holsterGlowMix,
       holsterSwayPx: p.attackerHolsterSwayPx,
-      catchDipPx: p.attackerSwapVisual?.catchDipPx,
+      catchDipPx: p.attackerSwapVisual?.catchDipPx ?? p.attackerCatchDipPx,
       droppedWeapon: null,
       dodgeGhosts: [],
     },
@@ -299,6 +302,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     secondaryMotion: p.secondaryMotion ?? null,
     eclipseWarp: p.eclipseWarp ?? null,
     greatswordCrescent: p.greatswordCrescent ?? null,
+    spearHeresy: p.spearHeresy ?? null,
     heresyBursts: p.heresyBursts,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,

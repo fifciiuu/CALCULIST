@@ -112,7 +112,7 @@ export interface WeaponAnimClip {
   readonly glintWindows?: readonly ClipGlintWindow[] | undefined;
   readonly slashCues?: readonly ClipSlashCue[] | undefined;
   readonly shoveCues?: readonly ClipShoveCue[] | undefined;
-  readonly hitSlashStyles?: readonly SlashArcStyle[] | undefined;
+  readonly hitSlashStyles?: readonly (SlashArcStyle | null)[] | undefined;
 }
 
 export interface SampledWeaponAnimClip {

@@ -128,7 +128,7 @@ describe('Pass 2B-H3 — 1. Greatsword Heresy Registration & Universal Heresy Pr
 
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword') {
+      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear') {
         expect(res.isBespokeHeresyCrit, `${weaponId} bespoke`).toBe(true);
         expect(res.clipSlot).toBe('heresy_crit');
         expect(res.script.id).toBe(`${weaponId}_heresy_crit`);

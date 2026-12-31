@@ -13,6 +13,7 @@ import { renderDefenderBootCracks, renderHeroClashSurgeAura } from '../render/cl
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import { renderGreatswordCrescentWave } from '../render/greatsword_heresy_fx.ts';
+import { renderSpearHeresyFx } from '../render/spear_heresy_fx.ts';
 import {
   computeActionCrackleLifeProgress,
   isHeresyActive,
@@ -364,6 +365,9 @@ export function renderBattleHeresyOverlay(
       });
     }
   }
+  if (snapshot.spearHeresy?.active) {
+    renderSpearHeresyFx(compositor, snapshot.spearHeresy, ox, oy);
+  }
   if (snapshot.eclipseWarp?.active) {
     renderEclipseWarpStrips(compositor, snapshot.eclipseWarp, ox, oy);
   }
@@ -401,6 +405,7 @@ export function renderBattleHeresyOverlay(
   if (
     atkVisible &&
     snapshot.actionRunning &&
+    snapshot.attacker.weaponId !== null &&
     snapshot.activeVerdict !== 'Whiff' &&
     snapshot.activeVerdict !== 'Backlash'
   ) {

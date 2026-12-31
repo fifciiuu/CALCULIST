@@ -422,7 +422,8 @@ export function resolveFinisherGlintAnchor(
   if (weaponId === 'spear') {
     const f = attackerRig.getFacing();
     const axis = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, f);
-    const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'profile');
+    const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
+    const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'profile', gripShift);
     return { x: tip.x, y: tip.y };
   }
   if (weaponId === 'gauntlets') {
@@ -486,7 +487,7 @@ export function applyDefenderHitReaction(
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
-  if ((weaponId === 'greatsword' || weaponId === 'axe') && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
+  if ((weaponId === 'greatsword' || weaponId === 'axe' || (weaponId === 'spear' && totalHits === 4)) && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
@@ -501,11 +502,12 @@ export function applyDefenderHitReaction(
     return true;
   }
 
-  // Dedicated finisher knockdowns/buckles, Axe Hit-3 yank & Greatsword Heresy Hit-2 slam own defender reaction directly
+  // Dedicated finisher knockdowns/buckles, Axe Hit-3 yank, Greatsword Heresy Hit-2 slam & Spear Heresy Hits 3-4 own defender reaction directly
   if (
     (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) ||
     (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2) ||
-    (weaponId === 'greatsword' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1)
+    (weaponId === 'greatsword' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1) ||
+    (weaponId === 'spear' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 2)
   ) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;

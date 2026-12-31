@@ -39,6 +39,7 @@ export type SlashArcStyle =
   | 'greatsword_overhead'
   | 'spear_thrust'
   | 'spear_impale'
+  | 'spear_broadside_sweep'
   | 'gauntlet_jab'
   | 'gauntlet_uppercut'
   | 'graze_clip'
