@@ -26,6 +26,7 @@ import {
   BACK_HOLSTER_SCALE,
   type WeaponPerspectiveState,
   computePolearmShaftAxis,
+  computeSpearHorizontalSweepAxis,
   computeTwoHandPommelAxis,
   flushWeaponBuffer,
   rasterizeAxeState,
@@ -49,10 +50,12 @@ export {
   SWORD_GRIP_RAIL_BOUNDS,
   WEAPON_PERSPECTIVE_STATES,
   type PolearmGripRailBounds,
+  type SpearHorizontalSweepAxis,
   type TwoHandGripAxis,
   type WeaponGripRailBounds,
   type WeaponPerspectiveState,
   computePolearmShaftAxis,
+  computeSpearHorizontalSweepAxis,
   computeTwoHandPommelAxis,
   getAxeBladeEdgeWorld,
   getSpearButtWorld,
@@ -398,14 +401,25 @@ export function renderMeleeWeapon(
   const state: WeaponPerspectiveState = options.perspectiveState ?? 'profile';
 
   if ((options.weaponId === 'greatsword' || options.weaponId === 'spear') && options.customOriginX === undefined) {
-    const axis =
-      options.weaponId === 'spear'
-        ? computePolearmShaftAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing)
-        : computeTwoHandPommelAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
+    const singleHandSpear = options.weaponId === 'spear' && options.frame?.singleHandWeapon === true;
+    const isHorizSpear = options.weaponId === 'spear' && !singleHandSpear && state === 'horizontal_forehand';
+    let originX = options.sockets.hand_main.x;
+    let originY = options.sockets.hand_main.y;
     resetWeaponBuffer();
     if (options.weaponId === 'greatsword') {
+      const axis = computeTwoHandPommelAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
+      originX = axis.originX;
+      originY = axis.originY;
       rasterizeGreatswordState(axis.angleRad, state, axis.gripLenPx, 1.0);
+    } else if (singleHandSpear) {
+      rasterizeSpearState(options.swingAngleOffsetRad ?? -0.48, state, 1.0, options.frame?.weaponGripShiftPx ?? 0);
+    } else if (isHorizSpear) {
+      const hAxis = computeSpearHorizontalSweepAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
+      rasterizeSpearState(hAxis.vy, state, 1.0, options.frame?.weaponGripShiftPx ?? 0, hAxis.vx);
     } else {
+      const axis = computePolearmShaftAxis(options.sockets.hand_main, options.sockets.hand_off, options.facing);
+      originX = axis.originX;
+      originY = axis.originY;
       rasterizeSpearState(axis.angleRad, state, 1.0, options.frame?.weaponGripShiftPx ?? 0);
     }
     const floorY = options.burialFloorY ?? options.frame?.floorY ?? FLOOR_Y;
@@ -415,8 +429,8 @@ export function renderMeleeWeapon(
         : toPx(floorY + 2) + oyPx;
     flushWeaponBuffer(
       compositor,
-      toPx(axis.originX) + oxPx,
-      toPx(axis.originY) + oyPx,
+      toPx(originX) + oxPx,
+      toPx(originY) + oyPx,
       options.facing,
       options.biomeRimHex,
       1.0,

@@ -25,6 +25,7 @@ import {
   type WeaponPerspectiveState,
   computeGrazeDashX,
   computePolearmShaftAxis,
+  computeSpearHorizontalSweepAxis,
   computeTwoHandPommelAxis,
   getAxeBladeEdgeWorld,
   getRangedMuzzleWorld,
@@ -421,9 +422,12 @@ export function resolveFinisherGlintAnchor(
   }
   if (weaponId === 'spear') {
     const f = attackerRig.getFacing();
-    const axis = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, f);
-    const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
-    const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, axis.angleRad, f, 'profile', gripShift);
+    const frame = attackerRig.getSolvedFrame();
+    const angleRad = frame.singleHandWeapon
+      ? swingAngleRad
+      : computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, f).angleRad;
+    const gripShift = frame.weaponGripShiftPx ?? 0;
+    const tip = getWeaponTipWorld('spear', sockets.hand_main.x, sockets.hand_main.y, angleRad, f, 'profile', gripShift);
     return { x: tip.x, y: tip.y };
   }
   if (weaponId === 'gauntlets') {
@@ -602,18 +606,27 @@ export function recordAttackerWeaponTip(
     trail.push(tip.x, tip.y, hand.x, hand.y, active);
     return;
   }
+  const frame = attackerRig.getSolvedFrame();
+  const gripShift = frame.weaponGripShiftPx ?? 0;
+  if (weaponId === 'spear' && !frame.singleHandWeapon && perspective === 'horizontal_forehand') {
+    const hAxis = computeSpearHorizontalSweepAxis(sockets.hand_main, sockets.hand_off, facing);
+    const reach = 45 - gripShift;
+    trail.push(hand.x + hAxis.vx * reach * facing, hand.y + hAxis.vy * reach, hand.x, hand.y, active);
+    return;
+  }
   const localHand = facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;
   let angleRad = localHand + aimRad + swingAngleRad;
   if (weaponId === 'greatsword') {
     angleRad = computeTwoHandPommelAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'spear') {
-    angleRad = computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
+    angleRad = frame.singleHandWeapon
+      ? swingAngleRad
+      : computePolearmShaftAxis(sockets.hand_main, sockets.hand_off, facing).angleRad;
   } else if (weaponId === 'sword') {
     angleRad = localHand - 0.55 + aimRad + swingAngleRad;
   } else if (weaponId === 'axe') {
     angleRad = localHand - 0.92 + aimRad + swingAngleRad;
   }
-  const gripShift = attackerRig.getSolvedFrame().weaponGripShiftPx ?? 0;
   const tip = getWeaponTipWorld(weaponId, hand.x, hand.y, angleRad, facing, perspective, gripShift);
   trail.push(tip.x, tip.y, hand.x, hand.y, active);
 }

@@ -211,6 +211,7 @@ export interface SkeletonIKOverride {
   readonly handOff?: ArmIKTarget | null | undefined;
   readonly weaponId?: WeaponId | undefined;
   readonly gripShiftPx?: number | undefined;
+  readonly singleHandGrip?: boolean | undefined;
 }
 
 export interface SkeletonLegOverride {
@@ -251,6 +252,7 @@ export interface SolvedSkeletonFrame {
   readonly backClothLocal: readonly ClothNode[];
   readonly frontStoleLocal: readonly ClothNode[];
   readonly weaponGripShiftPx?: number | undefined;
+  readonly singleHandWeapon?: boolean | undefined;
   readonly sockets: SkeletonSockets;
 }
 

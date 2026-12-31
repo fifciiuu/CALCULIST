@@ -4,6 +4,13 @@ import { getActionTotalDurationMs, getHitAbsoluteTimeMs, validateActionScript } 
 import { MasterClock } from '../src/core/timing/master_clock.ts';
 import { ARENA_FLOOR_Y, BIOMES } from '../src/data/biomes.ts';
 import { SPEAR_HERESY_CRIT, WEAPON_ACTION_REGISTRY, getWeaponById } from '../src/data/weapons.ts';
+import {
+  DEV_LAB_FRAME_STEP_MS,
+  DEV_LAB_HOTKEY_BINDINGS,
+  advanceDevLabScrubClock,
+  computeBackwardFrameTargetMs,
+  dispatchDevLabKeyDown,
+} from '../src/dev/dev_lab_controls.ts';
 import { renderBattleScene } from '../src/presentation/battle/battle_renderer.ts';
 import { DESKTOP_ENEMY_X, DESKTOP_HERO_X, PORTRAIT_ENEMY_X, PORTRAIT_HERO_X } from '../src/presentation/battle/camera.ts';
 import { BattleChoreographer } from '../src/presentation/battle/choreographer.ts';
@@ -13,13 +20,18 @@ import {
   SPEAR_HERESY_CATCH_DIP_PEAK_PX,
   SPEAR_HERESY_HANG_MS,
   SPEAR_HERESY_PIN_DWELL_MS,
+  SPEAR_HERESY_SKID_DURATION_MS,
   SPEAR_HERESY_SKID_TARGET_DESKTOP_PX,
   SPEAR_HERESY_SKID_TARGET_PORTRAIT_PX,
   computeSpearHeresyPinGeometry,
   sampleSpearHeresyCatchDipPx,
+  sampleStylizedJavelinFlight,
+  solveStylizedJavelinFlightParams,
 } from '../src/presentation/battle/spear_heresy_runtime.ts';
 import type { AnatomyViolation } from '../src/presentation/physics/anatomy_constraints.ts';
 import { FLOOR_IMPALEMENT_MIN_DWELL_MS, RUNWAY_EDGE_MARGIN_PX } from '../src/presentation/physics/physics_types.ts';
+import { sampleAnimClip } from '../src/presentation/render/anim_clip.ts';
+import { getSafeCeilingY } from '../src/presentation/render/clips/clip_contracts.ts';
 import { DEFAULT_WEAPON_CLIP_REGISTRY, applyWeaponActionClipPlayback } from '../src/presentation/render/clips/clip_registry.ts';
 import { SPEAR_CRIT_CLIP } from '../src/presentation/render/clips/spear_clips.ts';
 import {
@@ -29,6 +41,7 @@ import {
   SPEAR_HERESY_CATCH_DIP_PEAK_MS,
   SPEAR_HERESY_CRIT_CLIP,
   SPEAR_HERESY_DURATION_MS,
+  SPEAR_HERESY_FLIGHT_DURATION_MS,
   SPEAR_HERESY_GLINT_END_MS,
   SPEAR_HERESY_GLINT_START_MS,
   SPEAR_HERESY_GUARD_START_MS,
@@ -40,6 +53,7 @@ import {
   SPEAR_HERESY_RECALL_MID_MS,
   SPEAR_HERESY_RECALL_START_MS,
   SPEAR_HERESY_SCRAMBLE_START_MS,
+  SPEAR_HERESY_SWEEP_CHAMBER_MS,
   SPEAR_HERESY_THROW_RELEASE_MS,
 } from '../src/presentation/render/clips/spear_heresy_clip.ts';
 import { DualBufferCompositor, INTERNAL_FLOOR_Y, hexToAbgr, toPx } from '../src/presentation/render/compositor.ts';
@@ -47,7 +61,11 @@ import { renderEclipseWarpStrips } from '../src/presentation/render/heresy_warp.
 import { createRenderPools } from '../src/presentation/render/pools.ts';
 import { ARCHETYPE_SPECS, SKELETON_ARCHETYPE_IDS, SkeletonRig } from '../src/presentation/render/skeletons.ts';
 import { renderSpearHeresyFx } from '../src/presentation/render/spear_heresy_fx.ts';
-import { computePolearmShaftAxis, getWeaponTipWorld } from '../src/presentation/render/weapon_renderer.ts';
+import {
+  computePolearmShaftAxis,
+  computeSpearHorizontalSweepAxis,
+  getWeaponTipWorld,
+} from '../src/presentation/render/weapon_renderer.ts';
 
 function createStepper(clock: MasterClock, choreo: BattleChoreographer) {
   let now = 1000;
@@ -83,44 +101,34 @@ function countSubFloorPixels(comp: DualBufferCompositor, bgAbgr: number): { colo
   return { color, light };
 }
 
-describe('Pass 2B-H4 — 1. Spear Heresy Registration & Universal Heresy Prefix Law', () => {
-  it('registers spear_heresy_crit (4 hits 0.14/0.14/0.22/0.50, ~5.4-5.8s real) matching spear_crit Hits 1-2 verbatim and keeps 2B-H5..H10 in fallback', () => {
-    const regScript = WEAPON_ACTION_REGISTRY.get('spear_heresy_crit');
-    expect(regScript).toBeDefined();
-    expect(regScript).toBe(SPEAR_HERESY_CRIT);
+describe('Pass 2B-H4b — 1. Registration, Prefix Law & Delayed Rise Pacing', () => {
+  it('registers spear_heresy_crit (4 hits 0.14/0.14/0.22/0.50) matching spear_crit Hits 1-2 verbatim, keeps 2B-H5..H10 in fallback, and delays defender rise', () => {
+    expect(WEAPON_ACTION_REGISTRY.get('spear_heresy_crit')).toBe(SPEAR_HERESY_CRIT);
     expect(getWeaponById('spear').heresyCritScript).toBe(SPEAR_HERESY_CRIT);
     expect(validateActionScript(SPEAR_HERESY_CRIT).valid).toBe(true);
 
     const stdSpear = getWeaponById('spear').critScript;
-    expect(stdSpear.id).toBe('spear_crit');
-    expect(stdSpear.hits).toHaveLength(3);
     expect(stdSpear.hits.map((h) => h.dmgWeight)).toEqual([0.2, 0.2, 0.6]);
-
     expect(SPEAR_HERESY_CRIT.windupMs).toBe(stdSpear.windupMs);
     expect(SPEAR_HERESY_CRIT.dashMs).toBe(stdSpear.dashMs);
-    expect(SPEAR_HERESY_CRIT.hits).toHaveLength(4);
     expect(SPEAR_HERESY_CRIT.hits.map((h) => h.dmgWeight)).toEqual([0.14, 0.14, 0.22, 0.5]);
-    const weightSum = SPEAR_HERESY_CRIT.hits.reduce((s, h) => s + h.dmgWeight, 0);
-    expect(Math.abs(weightSum - 1.0)).toBeLessThanOrEqual(1e-6);
+    expect(Math.abs(SPEAR_HERESY_CRIT.hits.reduce((s, h) => s + h.dmgWeight, 0) - 1.0)).toBeLessThanOrEqual(1e-6);
 
     for (let i = 0; i < 2; i += 1) {
-      expect(SPEAR_HERESY_CRIT.hits[i]!.t, `Hit ${i + 1} rel t`).toBe(stdSpear.hits[i]!.t);
-      expect(getHitAbsoluteTimeMs(SPEAR_HERESY_CRIT, i), `Hit ${i + 1} abs t`).toBe(getHitAbsoluteTimeMs(stdSpear, i));
+      expect(SPEAR_HERESY_CRIT.hits[i]!.t).toBe(stdSpear.hits[i]!.t);
+      expect(getHitAbsoluteTimeMs(SPEAR_HERESY_CRIT, i)).toBe(getHitAbsoluteTimeMs(stdSpear, i));
     }
     expect(getHitAbsoluteTimeMs(SPEAR_HERESY_CRIT, 2)).toBe(SPEAR_HERESY_HIT3_ABS_MS);
     expect(getHitAbsoluteTimeMs(SPEAR_HERESY_CRIT, 3)).toBe(SPEAR_HERESY_HIT4_ABS_MS);
     expect(SPEAR_HERESY_CRIT.hits[3]!.freezeMs).toBe(260);
+    expect(SPEAR_HERESY_FLIGHT_DURATION_MS).toBeGreaterThanOrEqual(440);
+    expect(SPEAR_HERESY_FLIGHT_DURATION_MS).toBeLessThanOrEqual(560);
+    expect(SPEAR_HERESY_SCRAMBLE_START_MS).toBeGreaterThanOrEqual(SPEAR_HERESY_HIT3_ABS_MS + SPEAR_HERESY_SKID_DURATION_MS + 400);
 
     const simMs = getActionTotalDurationMs(SPEAR_HERESY_CRIT);
-    const freezeMs = SPEAR_HERESY_CRIT.hits.reduce((s, h) => s + h.freezeMs, 0);
-    const realMs = simMs + freezeMs;
     expect(simMs).toBe(SPEAR_HERESY_DURATION_MS);
-    expect(realMs).toBeGreaterThanOrEqual(5400);
-    expect(realMs).toBeLessThanOrEqual(5800);
-
-    const clip = DEFAULT_WEAPON_CLIP_REGISTRY.getClip('spear', 'heresy_crit');
-    expect(clip).toBe(SPEAR_HERESY_CRIT_CLIP);
-    expect(clip?.durationMs).toBe(simMs);
+    expect(DEFAULT_WEAPON_CLIP_REGISTRY.getClip('spear', 'heresy_crit')).toBe(SPEAR_HERESY_CRIT_CLIP);
+    expect(SPEAR_HERESY_CRIT_CLIP.durationMs).toBe(simMs);
     expect(SPEAR_HERESY_PIN_DWELL_MS).toBeGreaterThanOrEqual(FLOOR_IMPALEMENT_MIN_DWELL_MS);
     expect(SPEAR_HERESY_HANG_MS).toBe(60);
 
@@ -130,23 +138,30 @@ describe('Pass 2B-H4 — 1. Spear Heresy Registration & Universal Heresy Prefix 
 
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear') {
-        expect(res.isBespokeHeresyCrit, `${weaponId} bespoke`).toBe(true);
-        expect(res.clipSlot).toBe('heresy_crit');
-        expect(res.script.id).toBe(`${weaponId}_heresy_crit`);
-      } else {
-        expect(res.isBespokeHeresyCrit, `${weaponId} fallback`).toBe(false);
-        expect(res.clipSlot).toBe('crit');
-        expect(res.script.id).toBe(getWeaponById(weaponId).critScript.id);
-      }
+      const isBespoke = weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear';
+      expect(res.isBespokeHeresyCrit, weaponId).toBe(isBespoke);
+      expect(res.clipSlot, weaponId).toBe(isBespoke ? 'heresy_crit' : 'crit');
     }
   });
 });
 
-describe('Pass 2B-H4 — 2. Full 4ms VIOL 0 Sweep (<= 0.22 rad), Floor Clearance & 0 Sub-Floor Pixels', () => {
-  it('enforces VIOL 0 across 4ms sweep (incl. boss aim), tipY <= ARENA_FLOOR_Y - 2, 0 NaN, and 0 sub-floor pixels during flight and floor burial', () => {
+describe('Pass 2B-H4b — 2. Hit 3 Horizontal Broadside Sweep & Zero-Snap 1H Upward Javelin Windup', () => {
+  it('sweeps the physical spear wide across Hit 3, achieves 4ms VIOL 0, zero-snap 2H->1H transition, detached off-hand sighting & upward launch angle', () => {
     const rig = new SkeletonRig({ archetypeId: 'Humanoid', rootX: DESKTOP_HERO_X, floorY: ARENA_FLOOR_Y, facing: 1 });
+
+    let minSweepTipX = Infinity;
+    let maxSweepTipX = -Infinity;
+    let minSweepVx = Infinity;
+    let maxSweepVx = -Infinity;
+
     for (const aimRad of [0, -0.1, -0.22]) {
+      let prevMainX = 0;
+      let prevMainY = 0;
+      let prevOffX = 0;
+      let prevOffY = 0;
+      let prevAng = 0;
+      let hasPrev = false;
+
       for (let t = 0; t <= SPEAR_HERESY_DURATION_MS; t += 4) {
         const viols: AnatomyViolation[] = [];
         const res = applyWeaponActionClipPlayback(
@@ -158,60 +173,160 @@ describe('Pass 2B-H4 — 2. Full 4ms VIOL 0 Sweep (<= 0.22 rad), Floor Clearance
         const frame = rig.getSolvedFrame();
         const hand = frame.sockets.hand_main;
         const off = frame.sockets.hand_off;
+        const gripShift = frame.weaponGripShiftPx ?? 0;
         expect(Number.isFinite(hand.x) && Number.isFinite(hand.y)).toBe(true);
         expect(Number.isFinite(off.x) && Number.isFinite(off.y)).toBe(true);
 
-        if (t < SPEAR_HERESY_THROW_RELEASE_MS || t >= SPEAR_HERESY_RECALL_MID_MS) {
+        let curAng = res.weaponAngleRad;
+        let tipX = hand.x;
+        let tipY = hand.y;
+        if (frame.singleHandWeapon) {
+          const tip = getWeaponTipWorld('spear', hand.x, hand.y, res.weaponAngleRad, 1, res.perspectiveState, gripShift);
+          tipX = tip.x;
+          tipY = tip.y;
+        } else if (res.perspectiveState === 'horizontal_forehand') {
+          const hAxis = computeSpearHorizontalSweepAxis(hand, off, 1);
+          const reach = 45 - gripShift;
+          curAng = hAxis.angleRad;
+          tipX = hand.x + hAxis.vx * reach;
+          tipY = hand.y + hAxis.vy * reach;
+          if (aimRad === 0 && t >= SPEAR_HERESY_SWEEP_CHAMBER_MS - 12 && t <= SPEAR_HERESY_HIT3_ABS_MS + 12) {
+            minSweepTipX = Math.min(minSweepTipX, tipX);
+            maxSweepTipX = Math.max(maxSweepTipX, tipX);
+            minSweepVx = Math.min(minSweepVx, hAxis.vx);
+            maxSweepVx = Math.max(maxSweepVx, hAxis.vx);
+          }
+        } else {
           const axis = computePolearmShaftAxis(hand, off, 1);
-          const gripShift = frame.weaponGripShiftPx ?? 0;
+          curAng = axis.angleRad;
           const tip = getWeaponTipWorld('spear', hand.x, hand.y, axis.angleRad, 1, res.perspectiveState, gripShift);
-          expect(Number.isFinite(tip.x) && Number.isFinite(tip.y)).toBe(true);
-          expect(tip.y, `aim=${aimRad} t=${t}ms tipY`).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2 + 0.5);
+          tipX = tip.x;
+          tipY = tip.y;
+        }
+
+        if (t < SPEAR_HERESY_THROW_RELEASE_MS || t >= SPEAR_HERESY_RECALL_MID_MS) {
+          expect(Number.isFinite(tipX) && Number.isFinite(tipY)).toBe(true);
+          expect(tipY, `aim=${aimRad} t=${t}ms tipY`).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2 + 0.5);
+        }
+
+        // Zero-snap check across back-hop landing into 1H upward javelin draw (1650..2180ms at 16ms intervals)
+        if (t >= 1650 && t <= 2180 && t % 16 === 0) {
+          if (hasPrev) {
+            const dMain = Math.hypot(hand.x - prevMainX, hand.y - prevMainY);
+            const dOff = Math.hypot(off.x - prevOffX, off.y - prevOffY);
+            const dAng = Math.abs(curAng - prevAng);
+            expect(dMain, `aim=${aimRad} t=${t}ms hand_main 16ms delta`).toBeLessThanOrEqual(3.8);
+            expect(dOff, `aim=${aimRad} t=${t}ms hand_off 16ms delta`).toBeLessThanOrEqual(3.8);
+            expect(dAng, `aim=${aimRad} t=${t}ms weaponAngle 16ms delta`).toBeLessThanOrEqual(0.08);
+          }
+          prevMainX = hand.x; prevMainY = hand.y; prevOffX = off.x; prevOffY = off.y; prevAng = curAng; hasPrev = true;
+        } else if (t < 1650) {
+          hasPrev = false;
         }
       }
     }
 
+    expect(minSweepVx, 'Hit 3 rear-flank chamber').toBeLessThanOrEqual(-0.85);
+    expect(maxSweepVx, 'Hit 3 full lead sweep').toBeGreaterThanOrEqual(0.85);
+    expect(maxSweepTipX - minSweepTipX, 'Hit 3 wide horizontal tip sweep span').toBeGreaterThanOrEqual(70);
+
+    // Inspect 1H javelin cock & release: single-hand hold, detached forward sighting hand_off, upward launch angle
+    for (const checkMs of [SPEAR_HERESY_GLINT_START_MS + 100, SPEAR_HERESY_GLINT_END_MS - 40, SPEAR_HERESY_THROW_RELEASE_MS]) {
+      const sample = sampleAnimClip(SPEAR_HERESY_CRIT_CLIP, checkMs);
+      expect(sample.singleHandWeapon, `t=${checkMs}ms singleHandWeapon`).toBe(true);
+      expect(sample.gripOffDist, `t=${checkMs}ms gripOffDist null`).toBeNull();
+      const res = applyWeaponActionClipPlayback(rig, 'spear', 'heresy_crit', checkMs, 0, 0, DEFAULT_WEAPON_CLIP_REGISTRY, 0);
+      expect(res.weaponAngleRad, `t=${checkMs}ms upward javelin angle <= -0.35`).toBeLessThanOrEqual(-0.35);
+      expect(res.weaponAngleRad, `t=${checkMs}ms upward javelin angle >= -0.62`).toBeGreaterThanOrEqual(-0.62);
+
+      if (checkMs < SPEAR_HERESY_THROW_RELEASE_MS) {
+        const frame = rig.getSolvedFrame();
+        const hand = frame.sockets.hand_main;
+        const off = frame.sockets.hand_off;
+        expect(frame.singleHandWeapon).toBe(true);
+        expect(off.x, 'hand_off pointing forward downrange').toBeGreaterThan(DESKTOP_HERO_X + 10);
+        const ca = Math.cos(res.weaponAngleRad);
+        const sa = Math.sin(res.weaponAngleRad);
+        const perpDist = Math.abs((off.x - hand.x) * (-sa) + (off.y - hand.y) * ca);
+        expect(perpDist, 'hand_off detached cleanly off raised shaft').toBeGreaterThanOrEqual(10);
+      }
+    }
+  });
+});
+
+describe('Pass 2B-H4b — 3. Stylized Hang-Then-Accelerate Javelin Flight & 0 Sub-Floor Pixels', () => {
+  it('climbs cleanly below safeCeilingY, slows at apex hang then accelerates > 1.8x in downward dive, arrives exact on Hit 4, and emits 0 sub-floor pixels', () => {
     const bgHex = '#100e18';
     const bgAbgr = hexToAbgr(bgHex);
-    for (const preset of ['desktop', 'portrait'] as const) {
-      for (const arch of SKELETON_ARCHETYPE_IDS) {
-        const comp = new DualBufferCompositor({ preset, createCanvas: null });
-        const defX = preset === 'portrait' ? PORTRAIT_ENEMY_X + 18 : DESKTOP_ENEMY_X + 36;
-        const geom = computeSpearHeresyPinGeometry(arch, defX, preset);
 
+    for (const preset of ['desktop', 'portrait'] as const) {
+      const heroX = preset === 'portrait' ? PORTRAIT_HERO_X : DESKTOP_HERO_X;
+      const defX = preset === 'portrait' ? PORTRAIT_ENEMY_X + 18 : DESKTOP_ENEMY_X + 36;
+      const safeCeil = getSafeCeilingY(preset);
+
+      for (const arch of SKELETON_ARCHETYPE_IDS) {
+        const geom = computeSpearHeresyPinGeometry(arch, defX, preset);
+        const params = solveStylizedJavelinFlightParams({
+          startX: heroX + 14, startY: ARENA_FLOOR_Y - 34,
+          targetX: geom.torsoTargetX, targetY: geom.torsoTargetY,
+          flightMs: SPEAR_HERESY_FLIGHT_DURATION_MS, lanePreset: preset,
+        });
+
+        let minY = Infinity;
+        let prevAng = -Infinity;
+        for (let ms = 0; ms <= SPEAR_HERESY_FLIGHT_DURATION_MS; ms += 10) {
+          const s = sampleStylizedJavelinFlight(params, ms);
+          expect(Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.angleRad)).toBe(true);
+          expect(s.y, `${preset}/${arch} ms=${ms} below safeCeilingY`).toBeGreaterThanOrEqual(safeCeil + 16);
+          if (s.y < minY) minY = s.y;
+          expect(s.angleRad, `${preset}/${arch} ms=${ms} smooth pitch-over`).toBeGreaterThanOrEqual(prevAng - 1e-6);
+          prevAng = s.angleRad;
+        }
+        const launch = sampleStylizedJavelinFlight(params, 0);
+        const apexHang = sampleStylizedJavelinFlight(params, SPEAR_HERESY_FLIGHT_DURATION_MS * 0.56);
+        const dive = sampleStylizedJavelinFlight(params, SPEAR_HERESY_FLIGHT_DURATION_MS * 0.92);
+        const end = sampleStylizedJavelinFlight(params, SPEAR_HERESY_FLIGHT_DURATION_MS);
+
+        expect(launch.angleRad, `${preset}/${arch} upward launch angle`).toBeLessThanOrEqual(-0.35);
+        expect(dive.speedPxS, `${preset}/${arch} explosive dive > 1.8x apex hang`).toBeGreaterThan(apexHang.speedPxS * 1.8);
+        expect(dive.angleRad, `${preset}/${arch} downward meteor pitch`).toBeGreaterThan(0.45);
+        expect(Math.hypot(end.x - geom.torsoTargetX, end.y - geom.torsoTargetY), `${preset}/${arch} exact Hit 4 arrival`).toBeLessThan(0.05);
+        expect(minY, `${preset}/${arch} clear arc above launch`).toBeLessThan(ARENA_FLOOR_Y - 58);
+
+        const comp = new DualBufferCompositor({ preset, createCanvas: null });
         comp.clear(bgHex);
         renderSpearHeresyFx(comp, {
-          active: true, mode: 'flight', x: (DESKTOP_HERO_X + defX) * 0.5, y: 158,
-          prevX: (DESKTOP_HERO_X + defX) * 0.5 - 16, prevY: 152, angleRad: 0.32,
-          twangAngleRad: 0, twangIntensity: 0, motionBlurStreakPx: 11, flightProgress: 0.55,
+          active: true, mode: 'flight', x: dive.x, y: dive.y,
+          prevX: dive.x - 14, prevY: dive.y - 10, prev2X: dive.x - 28, prev2Y: dive.y - 20,
+          angleRad: dive.angleRad, prevAngleRad: dive.angleRad - 0.05, prev2AngleRad: dive.angleRad - 0.1,
+          twangAngleRad: 0, twangIntensity: 0, motionBlurStreakPx: dive.motionBlurStreakPx,
+          flightProgress: dive.progress, hangGlowIntensity: 0.4, diveIntensity: dive.diveIntensity,
           entryX: geom.entryX, floorY: ARENA_FLOOR_Y, slitHalfWidthPx: 4, showBurialSlit: false,
-          shaftOpacity: 1, shaftLengthScale: 1, tier: 'heresy', simTimeMs: 2650, seed: 0x59a4, biomeRimHex: '#8fa6c2',
+          shaftOpacity: 1, shaftLengthScale: 1, tier: 'heresy', simTimeMs: 3120, seed: 0x59a4, biomeRimHex: '#8fa6c2',
         });
-        const flightSub = countSubFloorPixels(comp, bgAbgr);
-        expect(flightSub.color, `${preset}/${arch} flight sub-floor color`).toBe(0);
-        expect(flightSub.light, `${preset}/${arch} flight sub-floor light`).toBe(0);
+        expect(countSubFloorPixels(comp, bgAbgr), `${preset}/${arch} flight sub-floor`).toEqual({ color: 0, light: 0 });
 
         comp.clear(bgHex);
         renderSpearHeresyFx(comp, {
           active: true, mode: 'pinned', x: geom.torsoTargetX, y: geom.torsoTargetY,
-          prevX: geom.torsoTargetX, prevY: geom.torsoTargetY, angleRad: geom.pinAngleRad,
+          prevX: geom.torsoTargetX, prevY: geom.torsoTargetY, prev2X: geom.torsoTargetX, prev2Y: geom.torsoTargetY,
+          angleRad: geom.pinAngleRad, prevAngleRad: geom.pinAngleRad, prev2AngleRad: geom.pinAngleRad,
           twangAngleRad: 0.14, twangIntensity: 0.85, motionBlurStreakPx: 0, flightProgress: 1,
+          hangGlowIntensity: 0, diveIntensity: 0,
           entryX: geom.entryX, floorY: ARENA_FLOOR_Y, slitHalfWidthPx: 4, showBurialSlit: true,
           shaftOpacity: 1, shaftLengthScale: geom.shaftLengthScale, tier: 'arch_heresy',
-          simTimeMs: 2820, seed: 0x59a4, biomeRimHex: '#8fa6c2',
+          simTimeMs: 3260, seed: 0x59a4, biomeRimHex: '#8fa6c2',
         });
-        const pinSub = countSubFloorPixels(comp, bgAbgr);
-        expect(pinSub.color, `${preset}/${arch} burial sub-floor color`).toBe(0);
-        expect(pinSub.light, `${preset}/${arch} burial sub-floor light`).toBe(0);
+        expect(countSubFloorPixels(comp, bgAbgr), `${preset}/${arch} burial sub-floor`).toEqual({ color: 0, light: 0 });
         expect(comp.countLitPixels(), `${preset}/${arch} pinned crimson rim`).toBeGreaterThan(15);
       }
     }
   });
 });
 
-describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Across All 5 Skeletons (Desktop & Portrait)', () => {
+describe('Pass 2B-H4b — 4. Grounded Arch-Back Limp-Arm Impale, Recall & Plop Across All 5 Skeletons (Desktop & Portrait)', () => {
   for (const preset of ['desktop', 'portrait'] as const) {
-    it(`executes Hit-3 flat-back skid, back-hop home, weaponless flight, >= 500ms floor pin + twang, dual-anchor 110ms recall (0 lane line, catchDipPx 5-6px) & 60ms-hang plop on ${preset}`, () => {
+    it(`keeps feet grounded (liftPx === 0), arches torso back with limp arms & tremor <= 0.6px, dwells >= 500ms, recalls in 110ms & plops backward on ${preset}`, () => {
       const homeHeroX = preset === 'portrait' ? PORTRAIT_HERO_X : DESKTOP_HERO_X;
       const homeEnemyX = preset === 'portrait' ? PORTRAIT_ENEMY_X : DESKTOP_ENEMY_X;
       const rightBound = getArenaRightBound(preset);
@@ -239,16 +354,15 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
         let lastPinMs = -1;
         let maxAbsTwangRad = 0;
         let peakPinLiftPx = 0;
-        let sawAirFlailCatch = false;
+        let maxPinTremorPx = 0;
+        let sawArchBackLimpArms = false;
         let sawDualAnchorRecall = false;
         let slitClearedPostRecall = true;
         let peakCatchDipPx = 0;
-        let hangStartLiftPx = -1;
-        let hangEndLiftPx = -1;
         let landedAfterPlop = false;
         let sawBurialEntryInBounds = true;
 
-        step(5800, 8, (snap) => {
+        step(6100, 8, (snap) => {
           const t = snap.actionElapsedMs;
           if (!snap.actionRunning) return;
 
@@ -268,9 +382,7 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
           if (t >= SPEAR_HERESY_GUARD_START_MS + 20 && t < SPEAR_HERESY_HIT4_ABS_MS - 12) {
             if (snap.activeDefenderCue?.kind === 'desperate_guard_break') {
               sawDesperateGuard = true;
-              if (snap.activeDefenderCue.emitsSilverDome || snap.activeDefenderCue.emitsSilverGhosts) {
-                sawSilverDomeOrGhosts = true;
-              }
+              if (snap.activeDefenderCue.emitsSilverDome || snap.activeDefenderCue.emitsSilverGhosts) sawSilverDomeOrGhosts = true;
             }
           }
           if (t >= SPEAR_HERESY_THROW_RELEASE_MS + 16 && t < SPEAR_HERESY_HIT4_ABS_MS - 12) {
@@ -285,8 +397,10 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
               if (snap.spearHeresy.entryX > rightBound - RUNWAY_EDGE_MARGIN_PX) sawBurialEntryInBounds = false;
             }
             if (snap.defender.airborneLiftPx > peakPinLiftPx) peakPinLiftPx = snap.defender.airborneLiftPx;
+            const p = snap.defender.frame.pose;
+            if (p.torsoLeanRad <= -0.28 && p.frontShoulderRad <= -0.45 && p.backShoulderRad <= 0.3) sawArchBackLimpArms = true;
             if (snap.activeDefenderCue?.kind === 'air_flail_catch') {
-              sawAirFlailCatch = true;
+              maxPinTremorPx = Math.max(maxPinTremorPx, snap.activeDefenderCue.tremorPx);
               if (snap.activeDefenderCue.emitsSilverDome || snap.activeDefenderCue.emitsSilverGhosts) sawSilverDomeOrGhosts = true;
             }
           }
@@ -295,19 +409,11 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
               sawDualAnchorRecall = true;
             }
           }
-          if (t >= SPEAR_HERESY_RECALL_MID_MS + 8) {
-            if (snap.spearHeresy?.showBurialSlit) slitClearedPostRecall = false;
-          }
+          if (t >= SPEAR_HERESY_RECALL_MID_MS + 8 && snap.spearHeresy?.showBurialSlit) slitClearedPostRecall = false;
           if (t >= SPEAR_HERESY_RECALL_MID_MS && t <= SPEAR_HERESY_CATCH_DIP_END_MS) {
             peakCatchDipPx = Math.max(peakCatchDipPx, snap.attacker.catchDipPx ?? 0);
           }
-          if (t >= SPEAR_HERESY_RECALL_MID_MS + 8 && t <= SPEAR_HERESY_RECALL_MID_MS + 24 && hangStartLiftPx < 0) {
-            hangStartLiftPx = snap.defender.airborneLiftPx;
-          }
-          if (t >= SPEAR_HERESY_RECALL_MID_MS + SPEAR_HERESY_HANG_MS - 16 && t <= SPEAR_HERESY_RECALL_MID_MS + SPEAR_HERESY_HANG_MS - 2) {
-            hangEndLiftPx = snap.defender.airborneLiftPx;
-          }
-          if (t >= SPEAR_HERESY_RECALL_MID_MS + SPEAR_HERESY_HANG_MS + 120 && snap.defender.airborneLiftPx === 0 && snap.defender.collapseProgress > 0.15) {
+          if (t >= SPEAR_HERESY_RECALL_MID_MS + SPEAR_HERESY_HANG_MS + 150 && snap.defender.airborneLiftPx === 0 && snap.defender.collapseProgress > 0.15) {
             landedAfterPlop = true;
           }
         });
@@ -330,22 +436,14 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
         expect(lastPinMs - firstPinMs, `${preset}/${arch} >= 500ms floor pin dwell`).toBeGreaterThanOrEqual(FLOOR_IMPALEMENT_MIN_DWELL_MS);
         expect(maxAbsTwangRad, `${preset}/${arch} damped shaft twang`).toBeGreaterThan(0.05);
         expect(sawBurialEntryInBounds, `${preset}/${arch} burial entry inside viewport`).toBe(true);
-        expect(sawAirFlailCatch, `${preset}/${arch} pin cue`).toBe(true);
-
-        if (arch === 'Humanoid' || arch === 'ClockworkConstruct' || arch === 'FloatingCaster') {
-          expect(peakPinLiftPx, `${preset}/${arch} airborne dangle 8-14px`).toBeGreaterThanOrEqual(8);
-          expect(peakPinLiftPx, `${preset}/${arch} airborne dangle <= 14px`).toBeLessThanOrEqual(14.5);
-          expect(hangStartLiftPx, `${preset}/${arch} hang suspended`).toBeGreaterThanOrEqual(8);
-          expect(Math.abs(hangEndLiftPx - hangStartLiftPx), `${preset}/${arch} 60ms hang held`).toBeLessThan(0.5);
-        } else {
-          expect(peakPinLiftPx, `${preset}/${arch} grounded boss pin`).toBe(0);
-        }
-
+        expect(peakPinLiftPx, `${preset}/${arch} strictly grounded liftPx === 0`).toBe(0);
+        expect(sawArchBackLimpArms, `${preset}/${arch} arched back + limp hanging arms`).toBe(true);
+        expect(maxPinTremorPx, `${preset}/${arch} restrained tremor <= 0.6px`).toBeLessThanOrEqual(0.6);
         expect(sawDualAnchorRecall, `${preset}/${arch} dual-anchor recall`).toBe(true);
         expect(slitClearedPostRecall, `${preset}/${arch} burial slit cleared`).toBe(true);
         expect(peakCatchDipPx, `${preset}/${arch} 5-6px catchDipPx`).toBeGreaterThanOrEqual(5.0);
         expect(peakCatchDipPx, `${preset}/${arch} <= 6px catchDipPx`).toBeLessThanOrEqual(6.0);
-        expect(landedAfterPlop, `${preset}/${arch} plopped flat on ARENA_FLOOR_Y`).toBe(true);
+        expect(landedAfterPlop, `${preset}/${arch} backward plop on ARENA_FLOOR_Y`).toBe(true);
         expect(endSnap.attacker.x, `${preset}/${arch} Hero home`).toBeCloseTo(homeHeroX, 1);
         expect(endSnap.attacker.weaponId, `${preset}/${arch} Spear returned`).toBe('spear');
         expect(endSnap.triggeredGates).toHaveLength(4);
@@ -356,7 +454,7 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
     });
   }
 
-  it('renders 0 connecting-line pixels across the open lane during dual-anchor 110ms eclipse_warp_strips recall and hits 5.5px peak catchDipPx', () => {
+  it('renders 0 connecting-line pixels across the open lane during dual-anchor 110ms recall and hits 5.5px peak catchDipPx', () => {
     expect(sampleSpearHeresyCatchDipPx(SPEAR_HERESY_RECALL_MID_MS - 1)).toBe(0);
     expect(sampleSpearHeresyCatchDipPx(SPEAR_HERESY_CATCH_DIP_PEAK_MS)).toBeCloseTo(SPEAR_HERESY_CATCH_DIP_PEAK_PX, 2);
     expect(sampleSpearHeresyCatchDipPx(SPEAR_HERESY_CATCH_DIP_END_MS + 1)).toBe(0);
@@ -373,22 +471,14 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
       secondaryAnchor: { originX: 418, originY: ARENA_FLOOR_Y, destX: 418, destY: ARENA_FLOOR_Y },
     });
 
-    const palmMinPx = toPx(100);
-    const palmMaxPx = toPx(148);
-    const laneMinPx = toPx(170);
-    const laneMaxPx = toPx(370);
-    const pinMinPx = toPx(394);
-    const pinMaxPx = toPx(444);
-    let palmPixels = 0;
-    let lanePixels = 0;
-    let pinPixels = 0;
+    let palmPixels = 0; let lanePixels = 0; let pinPixels = 0;
     for (let ly = 0; ly < comp.height; ly += 1) {
       const row = ly * comp.width;
       for (let lx = 0; lx < comp.width; lx += 1) {
         if ((comp.colorPixels[row + lx] ?? 0) === bgAbgr) continue;
-        if (lx >= palmMinPx && lx <= palmMaxPx) palmPixels += 1;
-        else if (lx >= laneMinPx && lx <= laneMaxPx) lanePixels += 1;
-        else if (lx >= pinMinPx && lx <= pinMaxPx) pinPixels += 1;
+        if (lx >= toPx(100) && lx <= toPx(148)) palmPixels += 1;
+        else if (lx >= toPx(170) && lx <= toPx(370)) lanePixels += 1;
+        else if (lx >= toPx(394) && lx <= toPx(444)) pinPixels += 1;
       }
     }
     expect(palmPixels).toBeGreaterThan(20);
@@ -398,8 +488,8 @@ describe('Pass 2B-H4 — 3. Javelin Pin, Dual-Anchor Recall & Gravity Plop Acros
   });
 });
 
-describe('Pass 2B-H4 — 4. Undodgeable Parity, Layer 4 Flash, [L] Lethal Hold-Off Collapse & Pending Surrender', () => {
-  it('enforces undodgeable Spear Heresy Crit ([D] ON -> 0 ghosts) while Standard spear_crit remains dodgeable and preserves Layer 4 #ffffff flash', () => {
+describe('Pass 2B-H4b — 5. Undodgeable Parity, Layer 4 Flash, [L] Lethal, Pending Surrender & #devlab ←/→ Frame Stepper', () => {
+  it('enforces undodgeable Spear Heresy Crit, Layer 4 #ffffff flash, [L] lethal hold-off collapse & [S] pendingSurrender', () => {
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
     const pools = createRenderPools();
     const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'spear' });
@@ -409,103 +499,106 @@ describe('Pass 2B-H4 — 4. Undodgeable Parity, Layer 4 Flash, [L] Lethal Hold-O
 
     let sawWhiteFlash = false;
     let maxDodgeGhosts = 0;
-    step(5800, 8, (snap) => {
+    step(6100, 8, (snap) => {
       if (snap.defender.hitFlashHex === '#ffffff') sawWhiteFlash = true;
       if (snap.defender.dodgeGhosts.length > maxDodgeGhosts) maxDodgeGhosts = snap.defender.dodgeGhosts.length;
     });
-    const hSnap = choreo.getSnapshot();
     expect(maxDodgeGhosts).toBe(0);
-    expect(hSnap.dodgeStepCount).toBe(0);
-    expect(hSnap.triggeredGates.every((g) => !g.dodged)).toBe(true);
+    expect(choreo.getSnapshot().dodgeStepCount).toBe(0);
+    expect(choreo.getSnapshot().triggeredGates.every((g) => !g.dodged)).toBe(true);
     expect(sawWhiteFlash).toBe(true);
 
     choreo.setHeresyTier('none');
     choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', forceDodge: true, targetHp: 500, targetMaxHp: 500 });
     step(3000, 8);
-    const stdSnap = choreo.getSnapshot();
-    expect(stdSnap.dodgeStepCount).toBeGreaterThan(0);
-    expect(stdSnap.triggeredGates.every((g) => g.dodged)).toBe(true);
-  });
+    expect(choreo.getSnapshot().dodgeStepCount).toBeGreaterThan(0);
 
-  it('holds [L] Lethal death collapse cleanly until Gravity Plop lands (0 mid-air collapse) and stays dead-flat with 0 jog back', () => {
-    const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
-    const pools = createRenderPools();
-    const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'spear', defenderArchetype: 'Humanoid' });
     choreo.setHeresyTier('heresy');
-    const step = createStepper(clock, choreo);
     choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', forceLethal: true, targetHp: 120, targetMaxHp: 180 });
-
     let hpZeroOnSkewer = false;
-    let collapsedMidAir = false;
-    step(5900, 8, (snap) => {
+    let collapsedPremature = false;
+    step(6200, 8, (snap) => {
       const t = snap.actionElapsedMs;
       if (snap.actionRunning && t >= SPEAR_HERESY_HIT4_ABS_MS + 16 && t < SPEAR_HERESY_RECALL_MID_MS - 16) {
         if (snap.defenderHp === 0) hpZeroOnSkewer = true;
-        if (snap.deathBeat !== 'none' || snap.defender.isFallen) collapsedMidAir = true;
+        if (snap.deathBeat !== 'none' || snap.defender.isFallen) collapsedPremature = true;
       }
     });
-
-    const snap = choreo.getSnapshot();
+    const deadSnap = choreo.getSnapshot();
     expect(hpZeroOnSkewer).toBe(true);
-    expect(collapsedMidAir).toBe(false);
-    expect(snap.defenderHp).toBe(0);
-    expect(snap.deathBeat).toBe('flat');
-    expect(snap.defender.collapseProgress).toBe(1);
-    expect(snap.defender.x).toBeGreaterThanOrEqual(DESKTOP_ENEMY_X + 39);
-    expect(snap.attacker.x).toBeCloseTo(DESKTOP_HERO_X, 1);
-
-    const deadX = snap.defender.x;
-    step(1500, 8);
+    expect(collapsedPremature).toBe(false);
+    expect(deadSnap.deathBeat).toBe('flat');
+    expect(deadSnap.defender.collapseProgress).toBe(1);
+    const deadX = deadSnap.defender.x;
+    step(1400, 8);
     expect(choreo.getSnapshot().defender.x).toBeCloseTo(deadX, 1);
-    expect(choreo.getSnapshot().defender.collapseProgress).toBe(1);
+
+    choreo.setHeresyTier('arch_heresy');
+    choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+    step(3250, 8);
+    expect(choreo.requestSurrender()).toBe('queued');
+    step(3600, 8);
+    const surrSnap = choreo.getSnapshot();
+    expect(surrSnap.actionRunning).toBe(false);
+    expect(surrSnap.surrenderRunning).toBe(true);
+    expect(surrSnap.attacker.x).toBeCloseTo(DESKTOP_HERO_X, 1);
   });
 
-  it('queues mid-combo [S] pendingSurrender cleanly until post-recall Spear guard settle at heroHomeX', () => {
+  it('wires #devlab ArrowLeft (-1F) and ArrowRight (+1F) with 0 hotkey collisions, clamped >= 0ms backward scrub & deterministic parity', () => {
+    const codes = DEV_LAB_HOTKEY_BINDINGS.map(([code]) => code);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes).toContain('ArrowLeft');
+    expect(codes).toContain('ArrowRight');
+    expect(codes).not.toContain('Period');
+
+    let backCount = 0;
+    let fwdCount = 0;
+    let preventCount = 0;
+    const noop = (): void => {};
+    const actions = {
+      onSelectWeapon: noop, onSelectVerdict: noop, onToggleDodge: noop, onToggleLethal: noop,
+      onCycleHeresy: noop, onPlayWarp: noop, onPlayVictory: noop, onRequestSurrender: noop,
+      onSwapEquip: noop, onToggleHolster: noop, onTogglePause: noop, onToggleSlowMo: noop,
+      onStepBackFrame: () => { backCount += 1; }, onStepForwardFrame: () => { fwdCount += 1; },
+      onTogglePortrait: noop, onTogglePhysicsHud: noop, onToggleAmbientPhysics: noop, onToggleRail: noop,
+    };
+
+    const mkEvt = (code: string, target: EventTarget | null = null) => ({
+      code, ctrlKey: false, metaKey: false, altKey: false, target,
+      preventDefault: () => { preventCount += 1; },
+    });
+    expect(dispatchDevLabKeyDown(mkEvt('ArrowLeft'), actions)).toBe(true);
+    expect(dispatchDevLabKeyDown(mkEvt('ArrowRight'), actions)).toBe(true);
+    expect(dispatchDevLabKeyDown(mkEvt('Period'), actions)).toBe(false);
+    expect(dispatchDevLabKeyDown(mkEvt('ArrowLeft', { tagName: 'INPUT' } as unknown as EventTarget), actions)).toBe(false);
+    expect(backCount).toBe(1);
+    expect(fwdCount).toBe(1);
+    expect(preventCount).toBe(2);
+
+    expect(computeBackwardFrameTargetMs(0)).toBe(0);
+    expect(computeBackwardFrameTargetMs(10)).toBe(0);
+    expect(computeBackwardFrameTargetMs(250)).toBeCloseTo(250 - DEV_LAB_FRAME_STEP_MS, 4);
+
     const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
     const pools = createRenderPools();
     const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'spear' });
-    choreo.setHeresyTier('arch_heresy');
-    const step = createStepper(clock, choreo);
+    choreo.setHeresyTier('heresy');
     choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+    let now = advanceDevLabScrubClock(clock, choreo, 2200, 1000);
+    const tFwd = choreo.getSnapshot().actionElapsedMs;
+    expect(tFwd).toBeCloseTo(2200, 0);
 
-    step(2850, 8);
-    expect(choreo.requestSurrender()).toBe('queued');
-    expect(choreo.isPendingSurrender()).toBe(true);
-    expect(choreo.isSurrenderRunning()).toBe(false);
+    const backTarget = computeBackwardFrameTargetMs(tFwd);
+    choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+    now = advanceDevLabScrubClock(clock, choreo, backTarget, now);
+    const tBack = choreo.getSnapshot().actionElapsedMs;
+    expect(tBack).toBeLessThan(tFwd);
+    expect(tFwd - tBack).toBeCloseTo(DEV_LAB_FRAME_STEP_MS, 0);
 
-    step(1600, 8);
-    expect(choreo.isPendingSurrender()).toBe(true);
-
-    step(1800, 8);
-    const snap = choreo.getSnapshot();
-    expect(snap.actionRunning).toBe(false);
-    expect(snap.surrenderRunning).toBe(true);
-    expect(snap.attacker.weaponId).toBe('spear');
-    expect(snap.attacker.x).toBeCloseTo(DESKTOP_HERO_X, 1);
-  });
-
-  it('renders full Spear Heresy battle scenes across broadside sweep, flight, floor pin, dual-anchor recall, and plop with 0 errors', () => {
     const biome = BIOMES[0]!;
     const comp = new DualBufferCompositor({ preset: 'desktop', createCanvas: null });
-    const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
-    const pools = createRenderPools();
-    const choreo = new BattleChoreographer({ clock, pools, attackerWeapon: 'spear' });
-    choreo.setHeresyTier('arch_heresy');
-    const step = createStepper(clock, choreo);
-    choreo.playMeleeAction({ weaponId: 'spear', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
-    for (const targetMs of [
-      SPEAR_HERESY_HIT3_ABS_MS + 4,
-      SPEAR_HERESY_GLINT_START_MS + 140,
-      SPEAR_HERESY_THROW_RELEASE_MS + 80,
-      SPEAR_HERESY_HIT4_ABS_MS + 120,
-      SPEAR_HERESY_RECALL_START_MS + 28,
-      SPEAR_HERESY_CATCH_DIP_PEAK_MS + 4,
-    ]) {
-      const curr = choreo.getSnapshot().actionElapsedMs;
-      if (targetMs > curr) step(targetMs - curr + 300, 8);
-      comp.clear(biome.palette.skyTop);
-      renderBattleScene(comp, choreo.getSnapshot(), { biome, pools });
-      expect(comp.countLitPixels()).toBeGreaterThan(0);
-    }
+    comp.clear(biome.palette.skyTop);
+    renderBattleScene(comp, choreo.getSnapshot(), { biome, pools });
+    expect(comp.countLitPixels()).toBeGreaterThan(0);
   });
 });

@@ -42,6 +42,14 @@ import {
   SkeletonRig,
 } from '../presentation/render/skeletons.ts';
 import {
+  DEV_LAB_FRAME_STEP_MS,
+  advanceDevLabScrubClock,
+  computeBackwardFrameTargetMs,
+  dispatchDevLabKeyDown,
+  resolveDevLabHolsterWeapon,
+  resolveDevLabPairedWeapon,
+} from './dev_lab_controls.ts';
+import {
   LINEUP_X,
   SHORT_NAMES,
   drawTestStageBackdrop,
@@ -117,6 +125,8 @@ export interface DevLabController {
   swapEquip(targetWeaponId?: WeaponId, mode?: GlowSwapMode): void;
   resetBench(): void;
   stepManualMs(deltaMs: number): void;
+  stepFrameForward(): void;
+  stepFrameBackward(): void;
   scrubActionMs(targetActionMs: number): void;
   renderNow(): void;
   getSnapshot(): DevLabSnapshot;
@@ -156,6 +166,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   let biomeIndex = 0;
   let ambientAccumulatorMs = 0;
   let manualNowMs = 1000;
+  let lastActionDurationMs = 0;
 
   const choreographer = new BattleChoreographer({
     clock,
@@ -197,7 +208,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     onSetSpeed: (s) => { setPaused(false); setTimeScale(s); },
     onToggleSlowMo: () => toggleSlowMo(),
     onTogglePause: () => setPaused(!clock.isPaused()),
-    onStepFrame: () => { setPaused(true); stepManualMs(16); },
+    onStepBackFrame: () => stepFrameBackward(),
+    onStepFrame: () => stepFrameForward(),
     onScrubPercent: (pct) => {
       const snap = choreographer.getSnapshot();
       const total = snap.actionDurationMs > 0 ? snap.actionDurationMs : 820;
@@ -225,20 +237,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   ui.rail.append(physDrawer.root);
   root.replaceChildren(ui.shell);
 
-  function resolvePairedWeapon(active: WeaponId): WeaponId {
-    if (active === 'axe') return 'gauntlets';
-    if (active === 'gauntlets') return 'axe';
-    if (active === 'wand' || active === 'tome' || active === 'bow' || active === 'throwing_daggers' || active === 'astral_orb') return 'sword';
-    if (active === 'sword') return 'greatsword';
-    if (active === 'greatsword') return 'sword';
-    return 'sword';
-  }
-
-  function resolveHolsterWeapon(active: WeaponId): WeaponId | null {
-    if (!showHolster) return null;
-    const paired = resolvePairedWeapon(active);
-    return paired === 'gauntlets' ? null : paired;
-  }
+  const resolveHolsterWeapon = (active: WeaponId): WeaponId | null => resolveDevLabHolsterWeapon(active, showHolster);
 
   function toggleSlowMo(): void {
     const isSlow = Math.abs(clock.getTimeScale() - 0.25) < 0.01;
@@ -395,7 +394,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     ui.pillPools.textContent = `FX ${stats.combatFx.activeCount} FLT ${stats.floater.activeCount}`;
     ui.pillViewport.textContent = `${layout.sourceWidth}X${layout.sourceHeight} ${scaleText}`;
     ui.scrubLabel.textContent = `SCRUB ${pct}%`;
-    if (!clock.isPaused() && battleSnap.actionRunning) ui.scrubInput.value = String(pct);
+    if (battleSnap.actionRunning) ui.scrubInput.value = String(pct);
   }
 
   function setBenchMode(next: DevLabBenchMode): void { mode = next; syncUiState(); renderFrame(); }
@@ -453,7 +452,8 @@ export function mountDevLab(root: HTMLElement): DevLabController {
   function playStrike(): void {
     mode = 'melee'; pools.combatFxPool.clear(); pools.floaterPool.clear();
     choreographer.setHolsterWeapon(resolveHolsterWeapon(weaponId));
-    choreographer.playMeleeAction({ weaponId, verdict, damageType, forceDodge, forceLethal, heresyTier, targetHp: forceLethal ? 45 : 180, targetMaxHp: 180 });
+    const script = choreographer.playMeleeAction({ weaponId, verdict, damageType, forceDodge, forceLethal, heresyTier, targetHp: forceLethal ? 45 : 180, targetMaxHp: 180 });
+    lastActionDurationMs = getActionTotalDurationMs(script);
     syncUiState(); renderFrame();
   }
 
@@ -463,7 +463,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
 
   function swapEquip(targetWeaponId?: WeaponId, swapMode: GlowSwapMode = 'standard'): void {
     mode = 'melee';
-    choreographer.playEquipSwap(targetWeaponId ?? resolvePairedWeapon(choreographer.getAttackerWeapon()), showHolster, swapMode);
+    choreographer.playEquipSwap(targetWeaponId ?? resolveDevLabPairedWeapon(choreographer.getAttackerWeapon()), showHolster, swapMode);
     syncUiState(); renderFrame();
   }
 
@@ -499,30 +499,10 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     const safeTarget = Math.max(0, targetActionMs);
     clock.setPaused(true);
     playStrike();
-
     const script = choreographer.getSnapshot().activeScript;
     const total = script ? getActionTotalDurationMs(script) : 1400;
     const clampedTarget = Math.min(total + 1250, safeTarget);
-
-    const prevScale = clock.getTimeScale();
-    clock.setPaused(false);
-    clock.setTimeScale(1);
-    manualNowMs += 16;
-    clock.step(manualNowMs);
-
-    let simAccum = 0;
-    let safetySteps = 0;
-    while (simAccum < clampedTarget && safetySteps < 1400) {
-      safetySteps += 1;
-      const stepChunk = Math.min(10, Math.max(2, clampedTarget - simAccum));
-      manualNowMs += stepChunk;
-      const tick = clock.step(manualNowMs);
-      choreographer.step(tick);
-      simAccum += tick.simDtMs;
-    }
-
-    clock.setTimeScale(prevScale);
-    clock.setPaused(true);
+    manualNowMs = advanceDevLabScrubClock(clock, choreographer, clampedTarget, manualNowMs);
     const pct = total > 0 ? Math.min(100, snapPx((clampedTarget / total) * 100)) : 0;
     ui.scrubInput.value = String(pct);
     ui.scrubLabel.textContent = `SCRUB ${pct}%`;
@@ -530,48 +510,40 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     renderFrame();
   }
 
-  const handleKeyDown = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const target = e.target;
-    if (
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      target instanceof HTMLSelectElement
-    ) {
+  function stepFrameForward(): void { setPaused(true); stepManualMs(DEV_LAB_FRAME_STEP_MS); }
+
+  function stepFrameBackward(): void {
+    const snap = choreographer.getSnapshot();
+    setPaused(true);
+    if (snap.actionRunning) { scrubActionMs(computeBackwardFrameTargetMs(snap.actionElapsedMs)); return; }
+    if (snap.victoryFlourishRunning) {
+      const targetMs = computeBackwardFrameTargetMs(snap.victoryFlourishElapsedMs);
+      playVictoryFlourish();
+      if (targetMs > 0) stepManualMs(targetMs);
       return;
     }
+    if (snap.surrenderRunning) {
+      const targetMs = computeBackwardFrameTargetMs(snap.surrenderElapsedMs);
+      resetBench();
+      requestSurrender();
+      if (targetMs > 0) stepManualMs(targetMs);
+      return;
+    }
+    if (lastActionDurationMs > 0) scrubActionMs(computeBackwardFrameTargetMs(lastActionDurationMs));
+  }
 
-    const code = e.code;
-    if (code === 'Digit1') { setWeapon('sword'); return; }
-    if (code === 'Digit2') { setWeapon('axe'); return; }
-    if (code === 'Digit3') { setWeapon('greatsword'); return; }
-    if (code === 'Digit4') { setWeapon('spear'); return; }
-    if (code === 'Digit5') { setWeapon('gauntlets'); return; }
-    if (code === 'Digit6') { setWeapon('wand'); return; }
-    if (code === 'Digit7') { setWeapon('tome'); return; }
-    if (code === 'Digit8') { setWeapon('bow'); return; }
-    if (code === 'Digit9') { setWeapon('throwing_daggers'); return; }
-    if (code === 'Digit0') { setWeapon('astral_orb'); return; }
-    if (code === 'KeyQ') { setVerdict('Normal', true); return; }
-    if (code === 'KeyW') { setVerdict('Crit', true); return; }
-    if (code === 'KeyE') { setVerdict('Graze', true); return; }
-    if (code === 'KeyR') { setVerdict('Whiff', true); return; }
-    if (code === 'KeyT') { setVerdict('Backlash', true); return; }
-    if (code === 'KeyD') { setForceDodge(!forceDodge); return; }
-    if (code === 'KeyL') { setForceLethal(!forceLethal); return; }
-    if (code === 'KeyH') { cycleHeresyTier(); return; }
-    if (code === 'KeyV') { playWarpPreview(); return; }
-    if (code === 'KeyC') { playVictoryFlourish(); return; }
-    if (code === 'KeyS') { requestSurrender(); return; }
-    if (code === 'KeyX') { swapEquip(); return; }
-    if (code === 'KeyB') { setShowHolster(!showHolster); return; }
-    if (code === 'Space') { e.preventDefault(); setPaused(!clock.isPaused()); return; }
-    if (code === 'KeyZ') { toggleSlowMo(); return; }
-    if (code === 'Period') { setPaused(true); stepManualMs(16); return; }
-    if (code === 'KeyP') { setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'); return; }
-    if (code === 'KeyY') { setPhysicsHud(!physicsHudEnabled); return; }
-    if (code === 'KeyA') { setAmbientPhysics(!ambientPhysics); return; }
-    if (code === 'KeyF') { setRailHidden(!railHidden); }
+  const handleKeyDown = (e: KeyboardEvent): void => {
+    dispatchDevLabKeyDown(e, {
+      onSelectWeapon: setWeapon, onSelectVerdict: (v) => setVerdict(v, true),
+      onToggleDodge: () => setForceDodge(!forceDodge), onToggleLethal: () => setForceLethal(!forceLethal),
+      onCycleHeresy: cycleHeresyTier, onPlayWarp: playWarpPreview, onPlayVictory: playVictoryFlourish,
+      onRequestSurrender: requestSurrender, onSwapEquip: swapEquip, onToggleHolster: () => setShowHolster(!showHolster),
+      onTogglePause: () => setPaused(!clock.isPaused()), onToggleSlowMo: toggleSlowMo,
+      onStepBackFrame: stepFrameBackward, onStepForwardFrame: stepFrameForward,
+      onTogglePortrait: () => setLanePreset(lanePreset === 'portrait' ? 'desktop' : 'portrait'),
+      onTogglePhysicsHud: () => setPhysicsHud(!physicsHudEnabled),
+      onToggleAmbientPhysics: () => setAmbientPhysics(!ambientPhysics), onToggleRail: () => setRailHidden(!railHidden),
+    });
   };
 
   const handleResize = (): void => renderFrame();
@@ -618,7 +590,7 @@ export function mountDevLab(root: HTMLElement): DevLabController {
     setLanePreset,
     setRailHidden,
     setGizmos, setPhysicsHud, setAmbientPhysics, setWearOverride, setPhysicsTuning, resetPhysicsTuning, triggerViolationTest, clearViolationTest,
-    setBiomeIndex, setBufferView, setPaused, setTimeScale, playStrike, playVictoryFlourish, requestSurrender, swapEquip, resetBench, stepManualMs, scrubActionMs, renderNow: renderFrame,
+    setBiomeIndex, setBufferView, setPaused, setTimeScale, playStrike, playVictoryFlourish, requestSurrender, swapEquip, resetBench, stepManualMs, stepFrameForward, stepFrameBackward, scrubActionMs, renderNow: renderFrame,
     getSnapshot(): DevLabSnapshot {
       const biome = BIOMES[biomeIndex] ?? BIOMES[0];
       return {

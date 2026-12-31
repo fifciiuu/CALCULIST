@@ -20,6 +20,7 @@ export interface DevLabUiCallbacks {
   readonly onSetSpeed: (scale: number) => void;
   readonly onToggleSlowMo: () => void;
   readonly onTogglePause: () => void;
+  readonly onStepBackFrame: () => void;
   readonly onStepFrame: () => void;
   readonly onScrubPercent: (pct: number) => void;
   readonly onTogglePortrait: () => void;
@@ -61,6 +62,8 @@ export interface DevLabUiRefs {
   readonly btnSpeed1x: HTMLButtonElement;
   readonly btnSpeedSlow: HTMLButtonElement;
   readonly btnPause: HTMLButtonElement;
+  readonly btnStepBackFrame: HTMLButtonElement;
+  readonly btnStepFrame: HTMLButtonElement;
   readonly btnPortrait: HTMLButtonElement;
   readonly btnHideRail: HTMLButtonElement;
   readonly btnGizmos: HTMLButtonElement;
@@ -235,7 +238,9 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   btnPause.dataset.control = 'pause';
   const btnSpeedSlow = makeKbdBtn('Z', '0.25X', 'Toggle quarter slow motion', cb.onToggleSlowMo);
   btnSpeedSlow.dataset.control = 'slowmo';
-  const btnStepFrame = makeKbdBtn('.', '+1F', 'Step one frame forward', cb.onStepFrame);
+  const btnStepBackFrame = makeKbdBtn('←', '-1F', 'Step one frame backward', cb.onStepBackFrame);
+  btnStepBackFrame.dataset.control = 'step-back';
+  const btnStepFrame = makeKbdBtn('→', '+1F', 'Step one frame forward', cb.onStepFrame);
   btnStepFrame.dataset.control = 'step';
   const btnSpeed1x = makeKbdBtn(null, '1.0X', 'Normal playback speed', () => cb.onSetSpeed(1));
   const btnPortrait = makeKbdBtn('P', '428X280', 'Toggle 428x280 Portrait crop', cb.onTogglePortrait);
@@ -255,6 +260,7 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
   secTime.grid.append(
     btnPause,
     btnSpeedSlow,
+    btnStepBackFrame,
     btnStepFrame,
     btnSpeed1x,
     btnPortrait,
@@ -314,6 +320,8 @@ export function buildDevLabUi(cb: DevLabUiCallbacks): DevLabUiRefs {
     btnSpeed1x,
     btnSpeedSlow,
     btnPause,
+    btnStepBackFrame,
+    btnStepFrame,
     btnPortrait,
     btnHideRail,
     btnGizmos,

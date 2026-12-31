@@ -163,12 +163,12 @@ const PERSPECTIVE_SWING_SPECS: Readonly<Record<PerspectiveSlashPlane, Perspectiv
   },
   spear_broadside_z: {
     plane: 'spear_broadside_z',
-    perspectiveTiltRad: 0.04,
-    depthSquash: 0.3,
-    startThetaRad: -2.38,
-    endThetaRad: 1.26,
-    radiusScale: 1.22,
-    bandPx: 10,
+    perspectiveTiltRad: -0.06,
+    depthSquash: 0.28,
+    startThetaRad: -2.45,
+    endThetaRad: 1.22,
+    radiusScale: 1.28,
+    bandPx: 11,
     nearSign: 1,
   },
   graze_skim: {

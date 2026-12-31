@@ -295,6 +295,18 @@ export function computeTwoHandPommelAxis(
   };
 }
 
+export interface SpearHorizontalSweepAxis {
+  readonly originX: number; readonly originY: number; readonly vx: number; readonly vy: number; readonly angleRad: number;
+}
+
+export function computeSpearHorizontalSweepAxis(handMain: SocketPoint, handOff: SocketPoint, facing: FacingDirection): SpearHorizontalSweepAxis {
+  const dx = (handOff.x - handMain.x) * facing;
+  const dy = handOff.y - handMain.y;
+  const vx = dx < -9 ? -1 : dx > 9 ? 1 : dx / 9;
+  const vy = dy < -2.34 ? -0.26 : dy > 2.34 ? 0.26 : dy / 9;
+  return { originX: handMain.x, originY: handMain.y, vx, vy, angleRad: Math.atan2(vy, Math.abs(vx) < 0.08 ? (vx < 0 ? -0.08 : 0.08) : vx) };
+}
+
 // Strict polearm grip rail deriving shaft axis from hand_main (rear piston) -> hand_off (lead guide)
 export function computePolearmShaftAxis(
   handMain: SocketPoint,
@@ -521,32 +533,36 @@ export function rasterizeGreatswordState(
   plotRotRect(c, s, bladeLen + 3.8, bladeLen + 5.5, -0.7, 0.7, STEEL_LIT, scale, true, 3);
 }
 
-export function rasterizeSpearState(
-  angleRad: number,
-  state: WeaponPerspectiveState,
-  scale = 1,
-  gripShiftPx = 0,
-): void {
-  const c = Math.cos(angleRad);
-  const s = Math.sin(angleRad);
+export function rasterizeSpearState(angleRad: number, state: WeaponPerspectiveState, scale = 1, gripShiftPx = 0, horizVx?: number): void {
+  const isHoriz = state === 'horizontal_forehand' && horizVx !== undefined;
+  const c = isHoriz ? (horizVx < -1 ? -1 : horizVx > 1 ? 1 : horizVx) : Math.cos(angleRad);
+  const s = isHoriz ? (angleRad < -0.28 ? -0.28 : angleRad > 0.28 ? 0.28 : angleRad) : Math.sin(angleRad);
+  const wScale = isHoriz ? 1 + 0.3 * (1 - Math.abs(c)) : 1;
+  const es = scale * RENDER_SCALE;
+  const plot = (x0: number, x1: number, y0: number, y1: number, abgr: number, rim = true, st = 0): void => {
+    if (!isHoriz) { plotRotRect(c, s, x0, x1, y0, y1, abgr, scale, rim, st); return; }
+    for (let ux = x0 * es; ux <= x1 * es; ux += 0.5) {
+      for (let uy = y0 * es; uy <= y1 * es; uy += 0.5) plotLocal(ux * c, ux * s + uy * wScale, abgr, rim, st);
+    }
+  };
   const lungeExt = state === 'thrust_lunge' ? 4.5 : 0;
   const sh = Number.isFinite(gripShiftPx) ? gripShiftPx : 0;
   const buttStart = -25.0 - sh + lungeExt * 0.25;
   const buttEnd = -22.0 - sh + lungeExt * 0.25;
 
-  plotRotRect(c, s, buttStart, buttEnd, -1.25, 1.25, IRON_GUARD, scale);
-  plotRotRect(c, s, buttStart + 0.5, buttEnd - 0.6, -0.75, 0.75, STEEL_MID, scale);
-  plotRotRect(c, s, buttEnd, 27.0 - sh + lungeExt, -0.88, 0.88, HAFT_DARK, scale, false);
-  plotRotRect(c, s, buttEnd, 27.0 - sh + lungeExt, -0.88, -0.1, HAFT_LIT, scale, false);
-  plotRotRect(c, s, 0.8 - sh, 2.1 - sh, -1.15, 1.15, IRON_GUARD, scale);
-  plotRotRect(c, s, 25.0 - sh + lungeExt, 27.0 - sh + lungeExt, -1.2, 1.2, IRON_DARK, scale);
-  plotRotRect(c, s, 27.0 - sh + lungeExt, 30.0 - sh + lungeExt, -3.2, 3.2, IRON_GUARD, scale);
-  plotRotRect(c, s, 27.5 - sh + lungeExt, 29.4 - sh + lungeExt, -2.6, 2.6, STEEL_MID, scale);
-  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 2.1, STEEL_DARK, scale, true, 1);
-  plotRotRect(c, s, 30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 0.1, STEEL_MID, scale, true, 2);
-  plotRotRect(c, s, 30.8 - sh + lungeExt, 40.6 - sh + lungeExt, -1.5, -0.35, STEEL_LIT, scale, true, 3);
-  plotRotRect(c, s, 38.8 - sh + lungeExt, 42.6 - sh + lungeExt, -1.2, 1.2, STEEL_MID, scale, true, 2);
-  plotRotRect(c, s, 41.2 - sh + lungeExt, 45.5 - sh + lungeExt, -0.65, 0.65, STEEL_LIT, scale, true, 3);
+  plot(buttStart, buttEnd, -1.25, 1.25, IRON_GUARD);
+  plot(buttStart + 0.5, buttEnd - 0.6, -0.75, 0.75, STEEL_MID);
+  plot(buttEnd, 27.0 - sh + lungeExt, -0.88, 0.88, HAFT_DARK, false);
+  plot(buttEnd, 27.0 - sh + lungeExt, -0.88, -0.1, HAFT_LIT, false);
+  plot(0.8 - sh, 2.1 - sh, -1.15, 1.15, IRON_GUARD);
+  plot(25.0 - sh + lungeExt, 27.0 - sh + lungeExt, -1.2, 1.2, IRON_DARK);
+  plot(27.0 - sh + lungeExt, 30.0 - sh + lungeExt, -3.2, 3.2, IRON_GUARD);
+  plot(27.5 - sh + lungeExt, 29.4 - sh + lungeExt, -2.6, 2.6, STEEL_MID);
+  plot(30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 2.1, STEEL_DARK, true, 1);
+  plot(30.0 - sh + lungeExt, 38.8 - sh + lungeExt, -2.1, 0.1, STEEL_MID, true, 2);
+  plot(30.8 - sh + lungeExt, 40.6 - sh + lungeExt, -1.5, -0.35, STEEL_LIT, true, 3);
+  plot(38.8 - sh + lungeExt, 42.6 - sh + lungeExt, -1.2, 1.2, STEEL_MID, true, 2);
+  plot(41.2 - sh + lungeExt, 45.5 - sh + lungeExt, -0.65, 0.65, STEEL_LIT, true, 3);
 }
 
 export function getSpearButtWorld(

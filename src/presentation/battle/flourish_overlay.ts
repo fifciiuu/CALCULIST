@@ -33,6 +33,7 @@ import type { SkeletonRig } from '../render/skeletons.ts';
 import {
   type WeaponPerspectiveState,
   computePolearmShaftAxis,
+  computeSpearHorizontalSweepAxis,
   computeTwoHandPommelAxis,
   getAxeBladeEdgeWorld,
   getSpearButtWorld,
@@ -97,6 +98,10 @@ export function resolveFighterWeaponAngleRad(fighter: FighterRenderState): numbe
     return computeTwoHandPommelAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
   }
   if (fighter.weaponId === 'spear') {
+    if (fighter.frame.singleHandWeapon) return fighter.swingAngleOffsetRad;
+    if (fighter.perspectiveState === 'horizontal_forehand') {
+      return computeSpearHorizontalSweepAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
+    }
     return computePolearmShaftAxis(hand, fighter.frame.sockets.hand_off, fighter.facing).angleRad;
   }
   const localHand = fighter.facing === 1 ? hand.angleRad : Math.PI - hand.angleRad;

@@ -7,19 +7,16 @@ import {
   computeTotalMassKg, solveCoulombSkidParams,
 } from '../physics/kinematics_solver.ts';
 import {
-  DESCENT_GRAVITY_MULT, DESCENT_MASS_EXPONENT, FLOOR_IMPALEMENT_MIN_DWELL_MS,
-  HEROIC_GRAVITY_PX_S2, REFERENCE_MASS_KG, RUNWAY_EDGE_MARGIN_PX,
+  FLOOR_IMPALEMENT_MIN_DWELL_MS, HEROIC_GRAVITY_PX_S2, RUNWAY_EDGE_MARGIN_PX,
 } from '../physics/physics_types.ts';
-import {
-  type BallisticProjectileParams, type BallisticProjectileSample,
-  sampleBallisticProjectile, solveBallisticProjectileParams,
-} from '../physics/ranged_contact_solver.ts';
+import { getSafeCeilingY } from '../render/clips/clip_contracts.ts';
 import {
   SPEAR_HERESY_BACKHOP_END_MS, SPEAR_HERESY_BACKHOP_START_MS,
   SPEAR_HERESY_CATCH_DIP_END_MS, SPEAR_HERESY_CATCH_DIP_PEAK_MS,
-  SPEAR_HERESY_HIT4_ABS_MS, SPEAR_HERESY_RECALL_DURATION_MS,
-  SPEAR_HERESY_RECALL_END_MS, SPEAR_HERESY_RECALL_MID_MS,
-  SPEAR_HERESY_RECALL_START_MS, SPEAR_HERESY_THROW_RELEASE_MS,
+  SPEAR_HERESY_FLIGHT_DURATION_MS, SPEAR_HERESY_HIT4_ABS_MS,
+  SPEAR_HERESY_RECALL_DURATION_MS, SPEAR_HERESY_RECALL_END_MS,
+  SPEAR_HERESY_RECALL_MID_MS, SPEAR_HERESY_RECALL_START_MS,
+  SPEAR_HERESY_THROW_RELEASE_MS,
 } from '../render/clips/spear_heresy_clip.ts';
 import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
 import {
@@ -42,14 +39,18 @@ import {
 import { getArenaRightBound } from './dodge_death.ts';
 import { computeShoveImpulseForTargetDistance } from './sword_heresy_runtime.ts';
 
-export const SPEAR_HERESY_SKID_DURATION_MS = 560;
+export const SPEAR_HERESY_SKID_DURATION_MS = 540;
 export const SPEAR_HERESY_PIN_DWELL_MS = SPEAR_HERESY_RECALL_MID_MS - SPEAR_HERESY_HIT4_ABS_MS;
 export const SPEAR_HERESY_HANG_MS = 60;
-export const SPEAR_HERESY_PLOP_GROUND_PAUSE_MS = 200;
+export const SPEAR_HERESY_PLOP_FALL_MS = 170;
+export const SPEAR_HERESY_PLOP_GROUND_PAUSE_MS = 220;
 export const SPEAR_HERESY_PLOP_RISE_MS = 380;
 export const SPEAR_HERESY_CATCH_DIP_PEAK_PX = 5.5;
-export const SPEAR_HERESY_BURIAL_TAIL_MARGIN_DESKTOP_PX = 24;
-export const SPEAR_HERESY_BURIAL_TAIL_MARGIN_PORTRAIT_PX = 16;
+export const SPEAR_HERESY_BURIAL_TAIL_MARGIN_DESKTOP_PX = 28;
+export const SPEAR_HERESY_BURIAL_TAIL_MARGIN_PORTRAIT_PX = 18;
+export const SPEAR_HERESY_APEX_HANG_SPLIT_U = 0.58;
+export const SPEAR_HERESY_PIN_MAX_TREMOR_PX = 0.45;
+export const SPEAR_HERESY_PIN_MAX_TREMOR_RAD = 0.032;
 
 export const SPEAR_HERESY_SKID_TARGET_DESKTOP_PX: Readonly<Record<SkeletonArchetypeId, number>> = {
   Humanoid: 42, ClockworkConstruct: 42, FloatingCaster: 42, HeavyBrute: 24, ColossalPinnacle: 14,
@@ -67,6 +68,18 @@ export interface SpearHeresyPinGeometry {
   readonly archetype: SkeletonArchetypeId; readonly pinLiftPx: number; readonly pinAngleRad: number;
   readonly entryX: number; readonly torsoTargetX: number; readonly torsoTargetY: number;
   readonly shaftLengthScale: number; readonly isAirborneDangle: boolean;
+}
+export interface StylizedJavelinFlightParams {
+  readonly startX: number; readonly startY: number;
+  readonly ctrlX: number; readonly ctrlY: number;
+  readonly targetX: number; readonly targetY: number;
+  readonly apexY: number; readonly safeCeilingY: number;
+  readonly flightMs: number;
+}
+export interface StylizedJavelinFlightSample {
+  x: number; y: number; vx: number; vy: number; speedPxS: number; angleRad: number;
+  progress: number; arcS: number; hangGlowIntensity: number; diveIntensity: number;
+  motionBlurStreakPx: number; arrived: boolean;
 }
 export interface SpearHeresyStepResult {
   overrideHeroX: number | null; recoveryStartX: number | null; returnedHome: boolean;
@@ -102,25 +115,100 @@ export function computeSpearHeresyHit3SkidPlan(input: {
   };
 }
 
+// Grounded impale pin geometry across all 5 skeletons (zero mid-air teleport: pinLiftPx === 0)
 export function computeSpearHeresyPinGeometry(
   archetype: SkeletonArchetypeId, defX: number, lanePreset: LanePreset,
 ): SpearHeresyPinGeometry {
   const spec = ARCHETYPE_SPECS[archetype];
-  const isAirborneDangle = archetype === 'Humanoid' || archetype === 'ClockworkConstruct' || archetype === 'FloatingCaster';
-  const pinLiftPx = archetype === 'FloatingCaster' ? 10 : isAirborneDangle ? 12 : 0;
   const torsoOffsetY = archetype === 'ColossalPinnacle'
-    ? 46 : archetype === 'HeavyBrute' ? 28 : archetype === 'FloatingCaster' ? 35 : 24 + pinLiftPx;
-  const rawAngle = archetype === 'ColossalPinnacle' ? 0.96 : archetype === 'HeavyBrute' ? 0.84 : 0.82;
+    ? 44 : archetype === 'HeavyBrute' ? 27 : archetype === 'ClockworkConstruct' ? 27 : archetype === 'FloatingCaster' ? 23 : 22;
+  const rawAngle = archetype === 'ColossalPinnacle' ? 0.92 : archetype === 'HeavyBrute' ? 0.78 : 0.72;
   const maxEntryX = getArenaRightBound(lanePreset) - RUNWAY_EDGE_MARGIN_PX - 4;
-  const entryX = Math.min(maxEntryX, Math.max(defX + spec.hurtboxHalfWidthPx + 6, defX + torsoOffsetY / Math.tan(rawAngle)));
+  const entryX = Math.min(maxEntryX, Math.max(defX + spec.hurtboxHalfWidthPx + 8, defX + torsoOffsetY / Math.tan(rawAngle)));
   return {
-    archetype, pinLiftPx, pinAngleRad: Math.atan2(torsoOffsetY, Math.max(12, entryX - defX)), entryX,
+    archetype, pinLiftPx: 0, pinAngleRad: Math.atan2(torsoOffsetY, Math.max(14, entryX - defX)), entryX,
     torsoTargetX: defX, torsoTargetY: ARENA_FLOOR_Y - torsoOffsetY,
-    shaftLengthScale: archetype === 'ColossalPinnacle' ? 1.24 : 1.04, isAirborneDangle,
+    shaftLengthScale: archetype === 'ColossalPinnacle' ? 1.24 : 1.04, isAirborneDangle: false,
   };
 }
 
-// Closed-form sudden-weight catch dip curve peaking at 5.5px on recall midpoint (3655..3855ms)
+// Closed-form stylized two-phase Bézier flight: fast climb -> slow apex hang -> explosive cubic meteor dive
+export function solveStylizedJavelinFlightParams(input: {
+  readonly startX: number; readonly startY: number; readonly targetX: number; readonly targetY: number;
+  readonly flightMs?: number | undefined; readonly lanePreset: LanePreset;
+}): StylizedJavelinFlightParams {
+  const safeCeilingY = getSafeCeilingY(input.lanePreset);
+  const minApexY = safeCeilingY + 20;
+  const desiredLift = input.lanePreset === 'portrait' ? 38 : 52;
+  const baseHighY = Math.min(input.startY, input.targetY);
+  const apexY = Math.max(minApexY, baseHighY - desiredLift);
+  const apexX = input.startX + (input.targetX - input.startX) * 0.56;
+  const ctrlX = 2 * apexX - 0.5 * (input.startX + input.targetX);
+  let ctrlY = 2 * apexY - 0.5 * (input.startY + input.targetY);
+  const denom = input.startY - 2 * ctrlY + input.targetY;
+  if (denom > 1e-4) {
+    const sMin = clamp01((input.startY - ctrlY) / denom);
+    const inv = 1 - sMin;
+    const minY = inv * inv * input.startY + 2 * inv * sMin * ctrlY + sMin * sMin * input.targetY;
+    if (minY < minApexY && sMin > 0.05 && sMin < 0.95) {
+      ctrlY += (minApexY - minY) / (2 * inv * sMin);
+    }
+  }
+  return {
+    startX: input.startX, startY: input.startY, ctrlX, ctrlY,
+    targetX: input.targetX, targetY: input.targetY, apexY, safeCeilingY,
+    flightMs: Math.max(120, input.flightMs ?? SPEAR_HERESY_FLIGHT_DURATION_MS),
+  };
+}
+
+export function createStylizedJavelinFlightSample(): StylizedJavelinFlightSample {
+  return {
+    x: 0, y: 0, vx: 0, vy: 0, speedPxS: 0, angleRad: 0, progress: 0, arcS: 0,
+    hangGlowIntensity: 0, diveIntensity: 0, motionBlurStreakPx: 0, arrived: false,
+  };
+}
+
+export function sampleStylizedJavelinFlight(
+  params: StylizedJavelinFlightParams, elapsedMs: number,
+  out: StylizedJavelinFlightSample = createStylizedJavelinFlightSample(),
+): StylizedJavelinFlightSample {
+  const safeMs = Number.isFinite(elapsedMs) ? elapsedMs : 0;
+  const u = clamp01(safeMs / Math.max(1, params.flightMs));
+  const splitU = SPEAR_HERESY_APEX_HANG_SPLIT_U;
+  const splitS = 0.53;
+  const hangLinearFrac = 0.14;
+  const hangExitSlope = (splitS / splitU) * hangLinearFrac;
+  let s: number;
+  let dsDu: number;
+  if (u <= splitU) {
+    const v = u / splitU;
+    const invV = 1 - v;
+    s = splitS * ((1 - hangLinearFrac) * (1 - invV * invV * invV) + hangLinearFrac * v);
+    dsDu = (splitS / splitU) * ((1 - hangLinearFrac) * 3 * invV * invV + hangLinearFrac);
+  } else {
+    const remU = 1 - splitU; const remS = 1 - splitS; const w = (u - splitU) / remU; const m0 = hangExitSlope * remU;
+    s = splitS + m0 * w + (remS - m0) * w * w * w;
+    dsDu = (m0 + 3 * (remS - m0) * w * w) / remU;
+  }
+  const inv = 1 - s;
+  const x = inv * inv * params.startX + 2 * inv * s * params.ctrlX + s * s * params.targetX;
+  const y = inv * inv * params.startY + 2 * inv * s * params.ctrlY + s * s * params.targetY;
+  const dxDs = 2 * inv * (params.ctrlX - params.startX) + 2 * s * (params.targetX - params.ctrlX);
+  const dyDs = 2 * inv * (params.ctrlY - params.startY) + 2 * s * (params.targetY - params.ctrlY);
+  const dtSec = Math.max(0.001, params.flightMs * 0.001);
+  const vx = (dxDs * dsDu) / dtSec; const vy = (dyDs * dsDu) / dtSec;
+  const speedPxS = Math.hypot(vx, vy);
+  out.x = x; out.y = y; out.vx = vx; out.vy = vy; out.speedPxS = speedPxS;
+  out.angleRad = Math.atan2(dyDs, Math.max(1e-4, dxDs));
+  out.progress = u; out.arcS = s;
+  out.hangGlowIntensity = u >= 0.34 && u <= 0.64 ? Math.sin(((u - 0.34) / 0.3) * Math.PI) : 0;
+  out.diveIntensity = clamp01((u - 0.56) / 0.32);
+  out.motionBlurStreakPx = Math.max(3, Math.min(24, speedPxS / 62));
+  out.arrived = u >= 1;
+  return out;
+}
+
+// Closed-form sudden-weight catch dip curve peaking at 5.5px on recall midpoint
 export function sampleSpearHeresyCatchDipPx(elapsedMs: number): number {
   if (!Number.isFinite(elapsedMs) || elapsedMs < SPEAR_HERESY_RECALL_MID_MS || elapsedMs >= SPEAR_HERESY_CATCH_DIP_END_MS) return 0;
   if (elapsedMs <= SPEAR_HERESY_CATCH_DIP_PEAK_MS) {
@@ -133,8 +221,9 @@ export function sampleSpearHeresyCatchDipPx(elapsedMs: number): number {
 
 export class SpearHeresyRuntime {
   private readonly stepScratch: SpearHeresyStepResult = { overrideHeroX: null, recoveryStartX: null, returnedHome: false };
-  private readonly ballisticScratch: BallisticProjectileSample = { x: 0, y: 0, vx: 0, vy: 0, speedPxS: 0, angleRad: 0, progress: 0, arrived: false, motionBlurStreakPx: 0 };
-  private readonly prevBallisticScratch: BallisticProjectileSample = { x: 0, y: 0, vx: 0, vy: 0, speedPxS: 0, angleRad: 0, progress: 0, arrived: false, motionBlurStreakPx: 0 };
+  private readonly flightScratch: StylizedJavelinFlightSample = createStylizedJavelinFlightSample();
+  private readonly prevFlightScratch: StylizedJavelinFlightSample = createStylizedJavelinFlightSample();
+  private readonly prev2FlightScratch: StylizedJavelinFlightSample = createStylizedJavelinFlightSample();
   private readonly twangScratch: PinnedShaftTwangSample = { active: false, angleOffsetRad: 0, envelopeRad: 0, gravitySagRad: 0, motionBlurIntensity: 0, dwellMs: FLOOR_IMPALEMENT_MIN_DWELL_MS };
   private readonly warpSampleScratch: EclipseWarpSample = createEclipseWarpSample();
   private readonly secondaryAnchorScratch: Mutable<EclipseWarpAnchorPair> = { originX: 0, originY: ARENA_FLOOR_Y, destX: 0, destY: ARENA_FLOOR_Y };
@@ -144,24 +233,28 @@ export class SpearHeresyRuntime {
     facing: 1, tier: 'heresy', seed: 0x59ec, fighterAlpha: 1, isShredded: false, threadVisible: false, secondaryAnchor: undefined,
   };
   private readonly fxScratch: Mutable<SpearHeresyFxVisual> = {
-    active: false, mode: 'none', x: 0, y: 0, prevX: 0, prevY: 0, angleRad: 0, twangAngleRad: 0, twangIntensity: 0,
-    motionBlurStreakPx: 0, flightProgress: 0, entryX: 0, floorY: ARENA_FLOOR_Y, slitHalfWidthPx: 4, showBurialSlit: false,
+    active: false, mode: 'none', x: 0, y: 0, prevX: 0, prevY: 0, prev2X: 0, prev2Y: 0,
+    angleRad: 0, prevAngleRad: 0, prev2AngleRad: 0, twangAngleRad: 0, twangIntensity: 0,
+    motionBlurStreakPx: 0, flightProgress: 0, hangGlowIntensity: 0, diveIntensity: 0,
+    entryX: 0, floorY: ARENA_FLOOR_Y, slitHalfWidthPx: 4, showBurialSlit: false,
     shaftOpacity: 1, shaftLengthScale: 1, tier: 'heresy', simTimeMs: 0, seed: 0x59a4, biomeRimHex: '#8fa6c2',
   };
   private readonly cueVisualScratch: Mutable<DefenderCueVisualState> = {
     active: false, kind: 'air_flail_catch', archetypeAdapter: 'physical_martial', guardBroken: false, normalizedT: 0,
     emitsRawSparks: false, emitsCrackingWardPane: false, emitsSilverDome: false, emitsSilverGhosts: false, contactX: 0, contactY: 0, tremorPx: 0,
   };
+  private readonly pinIkScratch = { handOff: { worldX: 0, worldY: 0, allowOverheadReach: false, allowFullExtension: true } };
+  private readonly pinLegScratch = { singleKneeDrop: 0, frontBootLiftPx: 0, rearBootLiftPx: 0 };
 
   private hit3SkidActive = false; private hit3SkidElapsedMs = 0; private hit3SkidDustAccumMs = 0;
   private hit3SkidPlan: SpearHeresyHit3SkidPlan | null = null;
   private hit3StartPose: ReturnType<SkeletonRig['getSolvedFrame']>['pose'] | null = null;
   private backHopPushDustFired = false; private backHopLandDustFired = false; private backHopLegActive = false;
   private weaponHidden = false; private activeCatchDipPx = 0; private recallSparksFired = false;
-  private javelinParams: BallisticProjectileParams | null = null;
+  private javelinParams: StylizedJavelinFlightParams | null = null;
   private pinPhase: 'none' | 'pinned' | 'hang' | 'plop_fall' | 'plop_pause' | 'plop_rise' | 'done' = 'none';
   private pinPhaseElapsedMs = 0; private pinGeom: SpearHeresyPinGeometry | null = null;
-  private pinLethal = false; private pinMassKg = 75; private plopFallVy = 0; private plopCurLiftPx = 0;
+  private pinLethal = false; private pinMassKg = 75;
   private plopStartPose: ReturnType<SkeletonRig['getSolvedFrame']>['pose'] | null = null; private plopRiseDustFired = false;
 
   reset(): void {
@@ -170,7 +263,7 @@ export class SpearHeresyRuntime {
     this.backHopPushDustFired = false; this.backHopLandDustFired = false; this.backHopLegActive = false;
     this.weaponHidden = false; this.activeCatchDipPx = 0; this.recallSparksFired = false; this.javelinParams = null;
     this.pinPhase = 'none'; this.pinPhaseElapsedMs = 0; this.pinGeom = null; this.pinLethal = false; this.pinMassKg = 75;
-    this.plopFallVy = 0; this.plopCurLiftPx = 0; this.plopStartPose = null; this.plopRiseDustFired = false;
+    this.plopStartPose = null; this.plopRiseDustFired = false;
     this.fxScratch.active = false; this.fxScratch.mode = 'none'; this.fxScratch.showBurialSlit = false;
     this.warpVisualScratch.active = false; this.cueVisualScratch.active = false;
   }
@@ -209,8 +302,9 @@ export class SpearHeresyRuntime {
       const geom = computeSpearHeresyPinGeometry(arch, input.defenderRig.getRootX(), input.lanePreset);
       this.pinGeom = geom; this.pinPhase = 'pinned'; this.pinPhaseElapsedMs = 0; this.pinLethal = input.triggerLethalNow;
       this.pinMassKg = computeTotalMassKg(arch, 'medium', input.defenderWeapon ?? undefined);
-      this.plopCurLiftPx = geom.pinLiftPx; this.plopFallVy = 0; this.plopRiseDustFired = false;
-      input.defenderRig.setIKOverride(null); input.defenderRig.setCollapseProgress(0); input.defenderRig.setCollapseOrientation('supine');
+      this.plopRiseDustFired = false;
+      input.defenderRig.setIKOverride(null); input.defenderRig.setAirborneLiftPx(0);
+      input.defenderRig.setCollapseProgress(0); input.defenderRig.setCollapseOrientation('supine');
       spawnFloorBurialTwinVDebris(input.pools, input.rng, geom.entryX, ARENA_FLOOR_Y, 'ashlar_stone', false);
       return true;
     }
@@ -319,18 +413,21 @@ export class SpearHeresyRuntime {
       if (!this.javelinParams) {
         const hand = input.attackerRig.getSockets().hand_main;
         const geom = computeSpearHeresyPinGeometry(input.defenderRig.getArchetypeId(), input.defenderRig.getRootX(), input.lanePreset);
-        this.javelinParams = solveBallisticProjectileParams({
-          startX: hand.x + 8, startY: hand.y - 3, targetX: geom.torsoTargetX, targetY: geom.torsoTargetY,
-          flightMs: SPEAR_HERESY_HIT4_ABS_MS - SPEAR_HERESY_THROW_RELEASE_MS, mode: 'tangent',
-          arcHeightPx: input.lanePreset === 'portrait' ? 28 : 40,
+        this.javelinParams = solveStylizedJavelinFlightParams({
+          startX: hand.x + 6, startY: hand.y - 2, targetX: geom.torsoTargetX, targetY: geom.torsoTargetY,
+          flightMs: SPEAR_HERESY_FLIGHT_DURATION_MS, lanePreset: input.lanePreset,
         });
       }
       const flightMs = t - SPEAR_HERESY_THROW_RELEASE_MS;
-      const sample = sampleBallisticProjectile(this.javelinParams, flightMs, this.ballisticScratch);
-      const prevSample = sampleBallisticProjectile(this.javelinParams, Math.max(0, flightMs - 14), this.prevBallisticScratch);
-      fx.active = true; fx.mode = 'flight'; fx.x = sample.x; fx.y = sample.y; fx.prevX = prevSample.x; fx.prevY = prevSample.y;
-      fx.angleRad = sample.angleRad; fx.twangAngleRad = 0; fx.twangIntensity = 0; fx.motionBlurStreakPx = sample.motionBlurStreakPx;
-      fx.flightProgress = sample.progress; fx.showBurialSlit = false; fx.shaftOpacity = 1; fx.shaftLengthScale = 1;
+      const sample = sampleStylizedJavelinFlight(this.javelinParams, flightMs, this.flightScratch);
+      const prev1 = sampleStylizedJavelinFlight(this.javelinParams, Math.max(0, flightMs - 14), this.prevFlightScratch);
+      const prev2 = sampleStylizedJavelinFlight(this.javelinParams, Math.max(0, flightMs - 28), this.prev2FlightScratch);
+      fx.active = true; fx.mode = 'flight';
+      fx.x = sample.x; fx.y = sample.y; fx.prevX = prev1.x; fx.prevY = prev1.y; fx.prev2X = prev2.x; fx.prev2Y = prev2.y;
+      fx.angleRad = sample.angleRad; fx.prevAngleRad = prev1.angleRad; fx.prev2AngleRad = prev2.angleRad;
+      fx.twangAngleRad = 0; fx.twangIntensity = 0; fx.motionBlurStreakPx = sample.motionBlurStreakPx;
+      fx.flightProgress = sample.progress; fx.hangGlowIntensity = sample.hangGlowIntensity; fx.diveIntensity = sample.diveIntensity;
+      fx.showBurialSlit = false; fx.shaftOpacity = 1; fx.shaftLengthScale = 1;
       return;
     }
     if (t >= SPEAR_HERESY_HIT4_ABS_MS && t < SPEAR_HERESY_RECALL_MID_MS && this.pinGeom) {
@@ -342,6 +439,7 @@ export class SpearHeresyRuntime {
       const dissolveU = inDissolve ? clamp01((t - SPEAR_HERESY_RECALL_START_MS) / (SPEAR_HERESY_RECALL_MID_MS - SPEAR_HERESY_RECALL_START_MS)) : 0;
       fx.active = true; fx.mode = inDissolve ? 'dissolving' : 'pinned'; fx.x = this.pinGeom.torsoTargetX; fx.y = this.pinGeom.torsoTargetY;
       fx.angleRad = this.pinGeom.pinAngleRad; fx.twangAngleRad = twang.angleOffsetRad; fx.twangIntensity = twang.motionBlurIntensity;
+      fx.hangGlowIntensity = 0; fx.diveIntensity = 0;
       fx.entryX = this.pinGeom.entryX; fx.floorY = ARENA_FLOOR_Y; fx.slitHalfWidthPx = 4; fx.showBurialSlit = true;
       fx.shaftOpacity = 1 - dissolveU; fx.shaftLengthScale = this.pinGeom.shaftLengthScale;
     } else {
@@ -389,60 +487,70 @@ export class SpearHeresyRuntime {
     if (this.pinPhase === 'pinned') {
       if (t >= SPEAR_HERESY_RECALL_MID_MS) { this.pinPhase = 'hang'; this.pinPhaseElapsedMs = 0; }
       else {
-        const dwellU = clamp01((t - SPEAR_HERESY_HIT4_ABS_MS) / Math.max(1, SPEAR_HERESY_PIN_DWELL_MS));
-        const liftRamp = smoothstep01(Math.min(1, (t - SPEAR_HERESY_HIT4_ABS_MS) / 38));
-        const twangBob = Math.sin(this.twangScratch.angleOffsetRad) * 6;
-        if (geom.isAirborneDangle) {
-          const curLift = Math.max(0, geom.pinLiftPx * liftRamp + twangBob * 0.35);
-          this.plopCurLiftPx = curLift;
-          const kickWave = Math.sin(dwellU * Math.PI * 7.5);
-          const armWave = Math.sin(dwellU * Math.PI * 6.0) * 0.34;
-          const base = evaluateDefenderReactionPose(arch, 'launch_air', input.idleIdx);
-          input.defenderRig.setAirborneLiftPx(curLift); input.defenderRig.setCollapseProgress(0);
-          input.defenderRig.setCustomPose({ ...base, torsoLeanRad: -0.26 + twangBob * 0.02, headNodRad: -0.28, frontShoulderRad: 1.48 + armWave, frontElbowFlexRad: 0.92, backShoulderRad: 1.32 - armWave, backElbowFlexRad: 0.86, clothSwayBias: 2.2 }, 0);
-          input.defenderRig.setLegOverride(spec.isFloating ? null : { frontBootLiftPx: 2.2 + Math.max(0, kickWave) * 3.6, rearBootLiftPx: 2.2 + Math.max(0, -kickWave) * 3.6, frontBootOffsetDeltaX: kickWave * 3.2, rearBootOffsetDeltaX: -kickWave * 3.2 });
-        } else if (arch === 'HeavyBrute') {
-          this.plopCurLiftPx = 0;
-          const base = evaluateDefenderReactionPose(arch, 'death_supine_buckle', input.idleIdx);
-          input.defenderRig.setAirborneLiftPx(0); input.defenderRig.setCollapseProgress(0.12 * liftRamp);
-          input.defenderRig.setCustomPose({ ...base, pelvisDropPx: 6.4, torsoLeanRad: -0.32, headNodRad: -0.28, frontShoulderRad: 1.15, frontElbowFlexRad: 0.95, backShoulderRad: 0.92, backElbowFlexRad: 0.88 }, 0);
-          input.defenderRig.setLegOverride({ singleKneeDrop: 0.74 * liftRamp, frontBootLiftPx: 3.4 * liftRamp });
-        } else {
-          this.plopCurLiftPx = 0;
-          const base = evaluateDefenderReactionPose(arch, 'flinch3', input.idleIdx);
-          input.defenderRig.setAirborneLiftPx(0); input.defenderRig.setCollapseProgress(0);
-          input.defenderRig.setCustomPose({ ...base, rootOffsetX: -3.2, pelvisDropPx: 3.2, torsoLeanRad: -0.34, headNodRad: -0.32, frontShoulderRad: 1.08, frontElbowFlexRad: 0.78, backShoulderRad: 0.94, backElbowFlexRad: 0.82 }, 0);
-          input.defenderRig.setLegOverride(null);
-        }
+        const dwellMs = Math.max(0, t - SPEAR_HERESY_HIT4_ABS_MS);
+        const dwellU = clamp01(dwellMs / Math.max(1, SPEAR_HERESY_PIN_DWELL_MS));
+        const sag = smoothstep01(Math.min(1, dwellMs / 260));
+        const twangNorm = Math.max(-1, Math.min(1, this.twangScratch.angleOffsetRad / 0.22));
+        const microX = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_PX;
+        const microRad = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_RAD;
+        const base = evaluateDefenderReactionPose(arch, 'death_supine_buckle', input.idleIdx);
+
+        input.defenderRig.setAirborneLiftPx(0);
+        input.defenderRig.setCollapseProgress(0);
+        const isCaster = arch === 'FloatingCaster'; const isBrute = arch === 'HeavyBrute'; const isColossal = arch === 'ColossalPinnacle';
+        const pelvisDrop = isCaster ? 0 : isBrute ? 6.2 + sag : isColossal ? 4.0 + sag * 0.9 : (arch === 'Humanoid' ? 4.4 : 5.2) + sag * 1.1;
+        const rootOx = (isColossal ? -2.4 : isBrute ? -2.0 : isCaster ? -1.4 : -1.6) + microX;
+        const lean = (arch === 'Humanoid' ? -0.37 : arch === 'ClockworkConstruct' ? -0.33 : -0.34) + microRad;
+        const fSh = (isColossal ? -0.58 : isBrute ? -0.62 : isCaster ? -0.64 : -0.68) - sag * 0.05 + microRad;
+        input.defenderRig.setCustomPose({
+          ...base, rootOffsetX: rootOx, pelvisDropPx: pelvisDrop,
+          hoverOffsetPx: isCaster ? -(spec.hoverBasePx - 0.6) - sag * 0.4 : 0,
+          torsoLeanRad: lean, headNodRad: -0.3 + microRad * 0.5,
+          frontShoulderRad: fSh, frontElbowFlexRad: (isColossal ? 0.16 : 0.13) + sag * 0.04,
+          backShoulderRad: 0.2, backElbowFlexRad: 0.09 + sag * 0.04,
+          frontFootOffsetX: !isCaster && !isBrute && !isColossal ? -spec.stanceSpreadPx - 1.2 : base.frontFootOffsetX,
+          backFootOffsetX: !isCaster && !isBrute && !isColossal ? spec.stanceSpreadPx + 2.4 : base.backFootOffsetX,
+          clothSwayBias: isBrute || isColossal ? 1.2 : 1.4,
+        }, 0);
+        if (isBrute) {
+          this.pinLegScratch.singleKneeDrop = 0.72 * smoothstep01(Math.min(1, dwellMs / 65));
+          input.defenderRig.setLegOverride(this.pinLegScratch);
+        } else { input.defenderRig.setLegOverride(null); }
+        const f = input.defenderRig.getSolvedFrame();
+        const defFacing = input.defenderRig.getFacing();
+        this.pinIkScratch.handOff.worldX = f.rootX + (f.chestLocalX - spec.torsoHalfWidthTopPx * 0.85 - sag * 1.2) * defFacing;
+        this.pinIkScratch.handOff.worldY = Math.min(ARENA_FLOOR_Y - 3, f.floorY + f.chestLocalY + (spec.upperArmLengthPx + spec.foreArmLengthPx) * 0.86);
+        input.defenderRig.setIKOverride(this.pinIkScratch);
+
         const cv = this.cueVisualScratch;
         cv.active = true; cv.kind = 'air_flail_catch'; cv.normalizedT = dwellU;
         cv.archetypeAdapter = arch === 'FloatingCaster' ? 'hover_ward_pane' : arch === 'ColossalPinnacle' ? 'colossal_single_knee_brace' : arch === 'ClockworkConstruct' ? 'clockwork_shield_plate' : 'physical_martial';
-        cv.contactX = geom.torsoTargetX; cv.contactY = geom.torsoTargetY;
+        cv.contactX = geom.torsoTargetX; cv.contactY = geom.torsoTargetY; cv.tremorPx = Math.abs(microX);
         return;
       }
     }
     if (this.pinPhase === 'hang') {
-      input.defenderRig.setAirborneLiftPx(this.plopCurLiftPx);
+      input.defenderRig.setAirborneLiftPx(0);
       if (this.pinPhaseElapsedMs >= SPEAR_HERESY_HANG_MS) {
-        this.pinPhase = 'plop_fall'; this.pinPhaseElapsedMs = 0; this.plopFallVy = 0;
-        this.plopStartPose = input.defenderRig.getSolvedFrame().pose; input.defenderRig.setLegOverride(null);
+        this.pinPhase = 'plop_fall'; this.pinPhaseElapsedMs = 0;
+        this.plopStartPose = input.defenderRig.getSolvedFrame().pose;
+        input.defenderRig.setIKOverride(null); input.defenderRig.setLegOverride(null);
       }
       return;
     }
     if (this.pinPhase === 'plop_fall') {
-      const gFall = DESCENT_GRAVITY_MULT * HEROIC_GRAVITY_PX_S2 * Math.pow(Math.max(1, this.pinMassKg) / REFERENCE_MASS_KG, DESCENT_MASS_EXPONENT);
-      let landed = false; let fallU = 1;
-      if (geom.isAirborneDangle) {
-        this.plopFallVy += gFall * (input.simDtMs * 0.001);
-        this.plopCurLiftPx = Math.max(0, this.plopCurLiftPx - this.plopFallVy * (input.simDtMs * 0.001));
-        fallU = clamp01(1 - this.plopCurLiftPx / Math.max(1, geom.pinLiftPx)); landed = this.plopCurLiftPx <= 0.02;
-      } else { fallU = clamp01(this.pinPhaseElapsedMs / 150); landed = fallU >= 1; }
+      const fallU = clamp01(this.pinPhaseElapsedMs / SPEAR_HERESY_PLOP_FALL_MS);
+      const toppleEase = fallU * fallU;
+      const landed = fallU >= 1;
       const targetCollapse = this.pinLethal ? 1.0 : arch === 'ColossalPinnacle' ? 0.24 : arch === 'HeavyBrute' ? 0.72 : 0.94;
-      const downPose = evaluateDefenderReactionPose(arch, this.pinLethal || geom.isAirborneDangle ? 'death_supine_flat' : 'death_supine_buckle', this.pinLethal ? 0 : input.idleIdx);
-      input.defenderRig.setAirborneLiftPx(this.plopCurLiftPx); input.defenderRig.setCollapseOrientation('supine');
-      input.defenderRig.setCollapseProgress(targetCollapse * smoothstep01(fallU));
-      input.defenderRig.setCustomPose(lerpJointPoseRaw(this.plopStartPose ?? downPose, downPose, smoothstep01(fallU), arch), 0);
-      if (!this.pinLethal && arch === 'ColossalPinnacle') input.defenderRig.setLegOverride({ singleKneeDrop: 0.85 * smoothstep01(fallU) });
+      const downPose = evaluateDefenderReactionPose(
+        arch, this.pinLethal || (arch !== 'HeavyBrute' && arch !== 'ColossalPinnacle') ? 'death_supine_flat' : 'death_supine_buckle',
+        this.pinLethal ? 0 : input.idleIdx,
+      );
+      input.defenderRig.setAirborneLiftPx(0); input.defenderRig.setCollapseOrientation('supine');
+      input.defenderRig.setCollapseProgress(targetCollapse * toppleEase);
+      input.defenderRig.setCustomPose(lerpJointPoseRaw(this.plopStartPose ?? downPose, downPose, toppleEase, arch), 0);
+      if (!this.pinLethal && arch === 'ColossalPinnacle') input.defenderRig.setLegOverride({ singleKneeDrop: 0.85 * toppleEase });
       if (landed) {
         input.defenderRig.setAirborneLiftPx(0); input.defenderRig.setCollapseProgress(targetCollapse);
         spawnGroundDustFx(input.pools, input.rng, input.defenderRig.getRootX(), ARENA_FLOOR_Y, arch === 'ColossalPinnacle' ? 14 : 11, '#c6d4e1');

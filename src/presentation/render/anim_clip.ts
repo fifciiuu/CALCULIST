@@ -47,6 +47,7 @@ export interface WeaponAnimKeyframe {
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
   readonly flipWeaponEdge?: boolean | undefined;
+  readonly singleHandWeapon?: boolean | undefined;
   readonly allowFloorContact?: boolean | undefined;
   readonly allowFloorBurial?: boolean | undefined;
   readonly allowOverheadReach?: boolean | undefined;
@@ -135,6 +136,7 @@ export interface SampledWeaponAnimClip {
   readonly perspectiveState: WeaponPerspectiveState;
   readonly trailActive: boolean;
   readonly flipWeaponEdge: boolean;
+  readonly singleHandWeapon: boolean;
   readonly allowFloorContact: boolean;
   readonly allowFloorBurial: boolean;
   readonly allowOverheadReach: boolean;
@@ -191,6 +193,7 @@ function toSampledFromKey(kf: WeaponAnimKeyframe, tMs: number, progress: number)
     perspectiveState: kf.perspectiveState,
     trailActive: kf.trailActive,
     flipWeaponEdge: kf.flipWeaponEdge === true,
+    singleHandWeapon: kf.singleHandWeapon === true,
     allowFloorContact: kf.allowFloorContact === true || kf.allowFloorBurial === true,
     allowFloorBurial: kf.allowFloorBurial === true,
     allowOverheadReach: kf.allowOverheadReach !== false,
@@ -224,6 +227,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
       perspectiveState: 'profile',
       trailActive: false,
       flipWeaponEdge: false,
+      singleHandWeapon: false,
       allowFloorContact: false,
       allowFloorBurial: false,
       allowOverheadReach: true,
@@ -287,6 +291,7 @@ export function sampleAnimClip(clip: WeaponAnimClip, rawTMs: number): SampledWea
     perspectiveState: rawU < 0.5 ? a.perspectiveState : b.perspectiveState,
     trailActive: a.trailActive || (rawU >= 0.999 && b.trailActive),
     flipWeaponEdge: rawU < 0.5 ? a.flipWeaponEdge === true : b.flipWeaponEdge === true,
+    singleHandWeapon: a.singleHandWeapon === true || (rawU >= 0.999 && b.singleHandWeapon === true),
     allowFloorContact:
       a.allowFloorContact === true ||
       a.allowFloorBurial === true ||

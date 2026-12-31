@@ -472,7 +472,7 @@ export const SPEAR_HERESY_CRIT: ActionScript = {
   id: 'spear_heresy_crit',
   windupMs: 140,
   dashMs: 240,
-  activeMs: 3920,
+  activeMs: 4200,
   recoveryMs: 620,
   isContinuousRanged: false,
   hits: [
@@ -495,7 +495,7 @@ export const SPEAR_HERESY_CRIT: ActionScript = {
       sfxId: 'spear_thrust',
     },
     {
-      t: 750,
+      t: 760,
       freezeMs: 140,
       shakePx: 5,
       impactFlash: false,
@@ -504,7 +504,7 @@ export const SPEAR_HERESY_CRIT: ActionScript = {
       sfxId: 'spear_thrust',
     },
     {
-      t: 2360,
+      t: 2810,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

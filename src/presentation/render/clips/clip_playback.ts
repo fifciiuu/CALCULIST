@@ -144,7 +144,7 @@ export function applySampledClipToRig(
       ? Math.max(-0.22, Math.min(0.1, aimElevationRad * 0.65))
       : 0;
   const spearAimRad =
-    weaponId === 'spear' && !isNeutralPhase
+    weaponId === 'spear' && !isNeutralPhase && !sample.singleHandWeapon
       ? Math.max(-0.36, Math.min(0.06, aimElevationRad))
       : 0;
   const isTallBossUppercut =
@@ -331,6 +331,7 @@ export function applySampledClipToRig(
   rig.setIKOverride({
     weaponId,
     gripShiftPx: spearGripShift,
+    singleHandGrip: weaponId === 'spear' && sample.singleHandWeapon,
     handMain: {
       worldX: grip.mainTargetWorld.x,
       worldY: grip.mainTargetWorld.y,

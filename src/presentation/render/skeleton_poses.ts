@@ -634,6 +634,7 @@ export function solveSkeletonFrame(
     backClothLocal,
     frontStoleLocal,
     weaponGripShiftPx: ikOverride?.gripShiftPx ?? 0,
+    singleHandWeapon: ikOverride?.singleHandGrip === true,
     sockets,
   };
 }
