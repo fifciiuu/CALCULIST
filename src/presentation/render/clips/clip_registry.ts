@@ -46,6 +46,7 @@ import { SPEAR_HERESY_CRIT_CLIP } from './spear_heresy_clip.ts';
 import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 import { SWORD_HERESY_CRIT_CLIP } from './sword_heresy_clip.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
+import { TOME_HERESY_CRIT_CLIP } from './tome_heresy_clip.ts';
 import { WAND_BACKLASH_CLIP, WAND_CLIP_SET } from './wand_clips.ts';
 import { WAND_HERESY_CRIT_CLIP } from './wand_heresy_clip.ts';
 
@@ -210,6 +211,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('tome', {
   ...TOME_CLIP_SET,
   backlash: TOME_BACKLASH_CLIP,
+  heresy_crit: TOME_HERESY_CRIT_CLIP,
   surrender: RANGED_SURRENDER_CLIPS.tome,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('bow', {

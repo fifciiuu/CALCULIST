@@ -578,7 +578,7 @@ export function buildRangedSceneSnapshot(
     wandOwned &&
     (state.wand.projectiles.length > 0 || state.wand.vortex !== null || state.wand.beam !== null ||
       state.wand.backlashSwell !== null || state.wand.backlashDetonate !== null ||
-      state.wand.targetRings.length > 0 || state.wand.tipSmoke !== null);
+      state.wand.targetRings.length > 0 || state.wand.tipSmoke !== null || state.wand.conductorTrailCount >= 2);
   const hasVisual =
     wandHasVisual || state.shatters.length > 0 || tomeOwned || bowOwned || daggersOwned || orbOwned ||
     (activeWeapon !== null && Math.abs(state.recoil.currentOffsetX) > 1e-4);
@@ -586,7 +586,7 @@ export function buildRangedSceneSnapshot(
 
   const wandParts = wandOwned
     ? buildWandVisualParts(state.wand, state.muzzleX, state.muzzleY)
-    : { projectiles: [], vortex: null, beamBolt: null, backlashBlast: null, targetRings: [], tipSmoke: null };
+    : { projectiles: [], vortex: null, beamBolt: null, backlashBlast: null, targetRings: [], tipSmoke: null, conductorTrail: null };
   const shatterShards: RangedShatterShardVisual[] = [];
   for (let i = 0; i < state.shatters.length; i += 1) {
     const sh = state.shatters[i];
@@ -605,7 +605,7 @@ export function buildRangedSceneSnapshot(
     weaponId: activeWeapon, aimAngleRad: state.aimAngleRad, recoilOffsetX: state.recoil.currentOffsetX,
     muzzleX: state.muzzleX, muzzleY: state.muzzleY,
     projectiles: wandParts.projectiles, vortex: wandParts.vortex, beamBolt: wandParts.beamBolt,
-    backlashBlast: wandParts.backlashBlast, targetRings: wandParts.targetRings, shatterShards, tipSmoke: wandParts.tipSmoke,
+    backlashBlast: wandParts.backlashBlast, targetRings: wandParts.targetRings, shatterShards, tipSmoke: wandParts.tipSmoke, conductorTrail: wandParts.conductorTrail,
     tome: tomeOwned ? buildTomeSceneSnapshot(state.tome) : null,
     bow: bowOwned ? buildBowSceneSnapshot(state.bow) : null,
     daggers: daggersOwned ? buildDaggersSceneSnapshot(state.daggers) : null,

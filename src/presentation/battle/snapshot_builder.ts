@@ -12,6 +12,7 @@ import { type HeresyImpactBurstVisual, type HeresyVisualTier, computeHeresySteel
 import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
 import type { GauntletsHeresyFxVisual } from '../render/gauntlets_heresy_fx.ts';
 import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
+import type { TomeHeresyFxVisual } from '../render/tome_heresy_fx.ts';
 import type { WandHeresyFxVisual } from '../render/wand_heresy_fx.ts';
 import type { EclipseWarpVisualState } from '../render/heresy_warp.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
@@ -94,6 +95,7 @@ export interface SnapshotBuildParams {
   readonly spearHeresy?: SpearHeresyFxVisual | null | undefined;
   readonly gauntletsHeresy?: GauntletsHeresyFxVisual | null | undefined;
   readonly wandHeresy?: WandHeresyFxVisual | null | undefined;
+  readonly tomeHeresy?: TomeHeresyFxVisual | null | undefined;
   readonly heresyBursts?: readonly HeresyImpactBurstVisual[] | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
@@ -309,6 +311,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     spearHeresy: p.spearHeresy ?? null,
     gauntletsHeresy: p.gauntletsHeresy ?? null,
     wandHeresy: p.wandHeresy ?? null,
+    tomeHeresy: p.tomeHeresy ?? null,
     heresyBursts: p.heresyBursts,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,

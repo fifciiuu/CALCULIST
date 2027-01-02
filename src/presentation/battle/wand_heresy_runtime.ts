@@ -194,13 +194,19 @@ export class WandHeresyRuntime {
     this.fxScratch.conductorTrailCount = 0; this.fxScratch.conductorTrailAlpha = 0;
   }
 
-  // Welds vortex, rail start & muzzle smoke 1:1 to live post-recoil wand muzzle every tick (0.00px detachment)
-  getActiveWandHeresyFx(liveMuzzleX?: number, liveMuzzleY?: number): WandHeresyFxVisual | null {
+  // Welds vortex, rail start, muzzle smoke & rail impact star 1:1 to live post-recoil muzzle and skidding defender chest
+  getActiveWandHeresyFx(
+    liveMuzzleX?: number, liveMuzzleY?: number, liveDefCenterX?: number, liveDefCenterY?: number,
+  ): WandHeresyFxVisual | null {
     if (!this.fxScratch.active) return null;
     if (liveMuzzleX !== undefined && liveMuzzleY !== undefined && Number.isFinite(liveMuzzleX) && Number.isFinite(liveMuzzleY)) {
       if (this.fxScratch.vortexActive) { this.fxScratch.vortexX = liveMuzzleX; this.fxScratch.vortexY = liveMuzzleY; }
       if (this.fxScratch.railActive) { this.fxScratch.railStartX = liveMuzzleX; this.fxScratch.railStartY = liveMuzzleY; }
       if (this.fxScratch.smokeActive) { this.fxScratch.smokeX = liveMuzzleX; this.fxScratch.smokeY = liveMuzzleY; }
+    }
+    if (this.fxScratch.railActive && liveDefCenterX !== undefined && liveDefCenterY !== undefined && Number.isFinite(liveDefCenterX) && Number.isFinite(liveDefCenterY)) {
+      this.fxScratch.railTargetX = liveDefCenterX;
+      this.fxScratch.railTargetY = Math.min(ARENA_FLOOR_Y - 4, liveDefCenterY);
     }
     return this.fxScratch;
   }
@@ -285,6 +291,11 @@ export class WandHeresyRuntime {
     this.stepDartsRingsVortexRailSmoke(t, liveMuzzle.x, liveMuzzle.y, aimedMuzzle.x, aimedMuzzle.y, input, hTier);
     this.stepHeroSkidAndForwardHop(t, input, hTier, out);
     if (this.defSkidActive && this.defPlan) this.stepDefenderSkipSkid(input, hTier);
+    if (this.fxScratch.railActive) {
+      const defHb = input.defenderRig.getSockets().hurtbox;
+      this.fxScratch.railTargetX = defHb.centerX;
+      this.fxScratch.railTargetY = Math.min(ARENA_FLOOR_Y - 4, defHb.centerY);
+    }
     this.syncFxActiveFlag();
     return out;
   }

@@ -59,6 +59,7 @@ export interface TomeGrimoireVisual {
   readonly state: TomeBookState; readonly pageFrame: number; readonly flutterActive: boolean;
   readonly glowIntensity: number; readonly isCritOverdrive: boolean; readonly isBacklashFlare: boolean;
   readonly flatLayT?: number | undefined;
+  readonly closeT?: number | undefined;
 }
 export interface TomeWeaponRenderOptions {
   readonly sockets: SkeletonSockets; readonly facing: FacingDirection; readonly biomeRimHex: string;
@@ -110,7 +111,7 @@ export function rasterizeTomeState(
     plotWeaponRotRect(c, s, 1.9, 3.3, 4.4, 5.6, BRASS_DARK, scale);
     plotWeaponRotRect(c, s, -4.5, -3.0, -0.5, 0.5, BRASS_MID, scale);
     plotWeaponRotRect(c, s, -1.0, 1.2, -1.1, 1.1, BRASS_MID, scale);
-    plotWeaponRotRect(c, s, -0.3, 0.5, -0.4, 0.4, SIGIL_CORE, scale);
+    plotWeaponRotRect(c, s, -0.3, 0.5, -0.4, 0.4, isHeresyActive(heresyTier) ? resolveHeresyRimAbgr(heresyTier) : SIGIL_CORE, scale);
     return;
   }
 
@@ -162,6 +163,32 @@ export function rasterizeTomeState(
     plotWeaponRotRect(c, s, -5.4, -1.8, -4.0, -3.2, PAGE_LIT, scale);
     plotWeaponRotRect(c, s, 2.2, 5.4, -4.0, -3.2, PAGE_MID, scale);
   }
+}
+
+export function rasterizeClosingTome(
+  closeT: number, pageFrame = 0, scale = 1, heresyTier: HeresyVisualTier = 'none',
+): void {
+  const ct = clamp01(closeT);
+  if (ct <= 0.04) { rasterizeTomeState('open', pageFrame, scale, true, false, heresyTier); return; }
+  if (ct >= 0.96) { rasterizeTomeState('closed', 0, scale, true, false, heresyTier); return; }
+  const tilt = -0.12 - 0.06 * ct;
+  const c = Math.cos(tilt); const s = Math.sin(tilt);
+  const hw = 7.4 - 2.6 * ct;
+  const topY = -1.5 - 4.3 * ct;
+  const botY = 4.3 + 1.5 * ct;
+  const hOn = isHeresyActive(heresyTier);
+  const accent = hOn ? resolveHeresyRimAbgr(heresyTier) : SIGIL_CORE;
+  plotWeaponRotRect(c, s, -hw, hw, topY, botY, LEATHER_DARK, scale);
+  plotWeaponRotRect(c, s, -hw + 0.6, hw - 0.6, topY + 0.6, botY - 0.6, LEATHER_MID, scale);
+  const pageHalfW = Math.max(0.9, (6.4 - 5.2 * ct));
+  plotWeaponRotRect(c, s, -pageHalfW, pageHalfW, topY + 0.4, botY - 1.2, PAGE_DARK, scale);
+  plotWeaponRotRect(c, s, -pageHalfW + 0.4, pageHalfW - 0.4, topY + 0.6, botY - 1.6, PAGE_MID, scale);
+  plotWeaponRotRect(c, s, -0.5, 0.5, topY + 0.3, botY - 0.3, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : LEATHER_DARK, scale, false);
+  plotWeaponRotRect(c, s, -hw, -hw + 1.3, topY, topY + 1.2, BRASS_MID, scale);
+  plotWeaponRotRect(c, s, hw - 1.3, hw, topY, topY + 1.2, BRASS_LIT, scale);
+  plotWeaponRotRect(c, s, -hw, -hw + 1.3, botY - 1.2, botY, BRASS_DARK, scale);
+  plotWeaponRotRect(c, s, hw - 1.3, hw, botY - 1.2, botY, BRASS_DARK, scale);
+  if (ct >= 0.42) plotWeaponRotRect(c, s, -0.6, 0.6, (topY + botY) * 0.5 - 1.2, (topY + botY) * 0.5 + 1.2, accent, scale, false);
 }
 
 export function rasterizeFlatClosedTome(flatT = 1, scale = 1): void {
@@ -230,8 +257,11 @@ export function renderTomeWeapon(
   const hTier: HeresyVisualTier = options.heresyTier ?? 'none';
   resetWeaponBuffer();
   const flatLayT = grimoire?.flatLayT ?? 0;
+  const closeT = grimoire?.closeT ?? 0;
   if (bookState === 'closed' && flatLayT > 0.04) {
     rasterizeFlatClosedTome(flatLayT, 1.0);
+  } else if (closeT > 0.04 && closeT < 0.96) {
+    rasterizeClosingTome(closeT, pageFrame, 1.0, hTier);
   } else {
     rasterizeTomeState(bookState, pageFrame, 1.0, overdrive, backlash, hTier);
   }

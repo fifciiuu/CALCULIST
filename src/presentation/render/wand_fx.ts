@@ -2,6 +2,7 @@ import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } fr
 import { type DualBufferCompositor, INK_CONTOUR_HEX, RENDER_SCALE, hexToAbgr, snapPx, toPx, toSize } from './compositor.ts';
 import { renderControlledFinisherGlint } from './flourish_fx.ts';
 import { type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, OBSIDIAN_CRIMSON_PALETTE, drawObsidianHotTipGlow, drawObsidianRimGlowRing, drawObsidianRimGlowSegment, isHeresyActive, renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr, resolveHeresyRimHex } from './heresy_vfx.ts';
+import { renderTrackedBeamImpactStar } from './wand_heresy_fx.ts';
 import type { FacingDirection, SkeletonSockets } from './skeleton_types.ts';
 import {
   BACK_HOLSTER_BRIGHTNESS, BACK_HOLSTER_SCALE, type WeaponGripRailBounds,
@@ -449,15 +450,11 @@ export function renderRangedBeamBolt(
     if (!hOn) compositor.drawQuantizedGlow(x0, y0, toSize(6), glowHex, 0.34 * alpha, 2);
   }
 
-  if (geom.extendU >= 0.68 && beam.isDodged !== true && widthFactor > 0.16) {
-    const tx = toPx(beam.targetX) + oxPx;
-    const ty = toPx(beam.targetY) + oyPx;
-    const cross = toSize(9.5 * widthFactor, 2);
-    compositor.drawLineAlpha(tx - cross, ty - cross, tx + cross, ty + cross, rimCol, alpha);
-    compositor.drawLineAlpha(tx - cross, ty + cross, tx + cross, ty - cross, rimCol, alpha);
-    compositor.fillRectAlpha(tx - 2, ty - 2, 5, 5, hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : coreCol, alpha);
-    if (hOn) drawObsidianRimGlowRing(compositor, tx, ty, 3, toSize(15 * widthFactor), heresyTier, 0.6 * alpha);
-    else compositor.drawQuantizedGlow(tx, ty, toSize(15 * widthFactor), glowHex, 0.62 * alpha, 3);
+  if (beam.isDodged !== true) {
+    renderTrackedBeamImpactStar(compositor, {
+      x: beam.targetX, y: beam.targetY, progress: beam.progress, extendU: geom.extendU,
+      baseCrossLogicalPx: 11.5, rimCol, coreCol, glowHex, heresyTier, oxPx, oyPx,
+    });
   }
 }
 

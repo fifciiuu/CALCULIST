@@ -1,3 +1,4 @@
+import { DEFAULT_HERO_VFX_PROFILE, type HeroVfxProfile, resolveSlashPalette } from './clips/clip_contracts.ts';
 import {
   type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, RENDER_SCALE,
   hexToAbgr, snapPx, toPx, toSize,
@@ -38,6 +39,12 @@ export interface WandHeresyRailGeometry {
   readonly outerHalfPx: number; readonly voidHalfPx: number;
   readonly flareActive: boolean; readonly flareHalfHeightPx: number; readonly flareDepthPx: number;
 }
+export interface BeamImpactStarSample {
+  readonly visible: boolean; readonly alpha: number; readonly radiusScale: number;
+}
+export interface WandConductorTrailVisual {
+  readonly xy: Float32Array; readonly count: number; readonly alpha: number; readonly isCritOverdrive: boolean;
+}
 
 const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
 const SMOKE_PALETTE_ABGR = new Uint32Array([hexToAbgr('#d4d0de'), hexToAbgr('#9b93a8'), hexToAbgr('#6e687d'), hexToAbgr('#47405c')]);
@@ -77,45 +84,122 @@ export function sampleWandHeresyRailGeometry(progress: number): WandHeresyRailGe
   return { visible, widthFactor, alpha, outerHalfPx, voidHalfPx, flareActive, flareHalfHeightPx, flareDepthPx };
 }
 
-function renderConductorTipTrail(
-  compositor: DualBufferCompositor, fx: WandHeresyFxVisual,
-  oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier,
+// Smooth post-beam/rail impact star fade-out (alpha: 1 -> 0 + gentle radius taper, 0 abrupt pop-off)
+export function sampleTrackedBeamImpactStar(progress: number, extendU = 1): BeamImpactStarSample {
+  const p = clamp01(progress);
+  if (extendU < 0.68 || p >= 0.995) return { visible: false, alpha: 0, radiusScale: 0 };
+  if (p <= 0.34) return { visible: true, alpha: 1, radiusScale: 1 };
+  const u = clamp01((p - 0.34) / 0.64);
+  const alpha = Math.pow(1 - u, 1.55);
+  if (alpha <= 0.03) return { visible: false, alpha: 0, radiusScale: 0 };
+  return { visible: true, alpha, radiusScale: 1 - 0.62 * Math.pow(u, 1.15) };
+}
+
+export function renderTrackedBeamImpactStar(
+  compositor: DualBufferCompositor,
+  input: {
+    readonly x: number; readonly y: number; readonly progress: number; readonly extendU?: number | undefined;
+    readonly baseCrossLogicalPx: number; readonly rimCol: number; readonly coreCol: number; readonly glowHex: string;
+    readonly heresyTier: HeresyVisualTier; readonly oxPx: number; readonly oyPx: number;
+  },
 ): void {
-  const count = fx.conductorTrailCount ?? 0;
-  const alpha = clamp01(fx.conductorTrailAlpha ?? 0);
-  const pts = fx.conductorTrailXY;
-  if (!pts || count < 2 || alpha <= 0.04) return;
-  const rimCol = resolveHeresyRimAbgr(tier);
-  const cg = tier === 'arch_heresy' ? 0 : 23; const cb = tier === 'arch_heresy' ? 40 : 43;
+  const star = sampleTrackedBeamImpactStar(input.progress, input.extendU ?? 1);
+  if (!star.visible) return;
+  const maxY = INTERNAL_FLOOR_Y + input.oyPx;
+  const minY = compositor.bufferOriginY + (compositor.height <= 300 ? 32 : 41) + input.oyPx;
+  const tx = toPx(input.x) + input.oxPx;
+  const ty = Math.min(maxY - 2, Math.max(minY + 2, toPx(input.y) + input.oyPx));
+  const cross = Math.max(2, toSize(input.baseCrossLogicalPx * star.radiusScale, 2));
+  const ortho = Math.max(2, snapPx(cross * 0.72));
+  const hOn = isHeresyActive(input.heresyTier);
+  if (!hOn) {
+    drawClampedLine(compositor, tx - cross, ty - cross + 1, tx + cross, ty + cross + 1, INK_ABGR, star.alpha * 0.88, minY, maxY);
+    drawClampedLine(compositor, tx - cross, ty + cross + 1, tx + cross, ty - cross + 1, INK_ABGR, star.alpha * 0.88, minY, maxY);
+    drawClampedLine(compositor, tx - ortho, ty + 1, tx + ortho, ty + 1, INK_ABGR, star.alpha * 0.82, minY, maxY);
+  }
+  drawClampedLine(compositor, tx - cross, ty - cross, tx + cross, ty + cross, input.rimCol, star.alpha, minY, maxY);
+  drawClampedLine(compositor, tx - cross, ty + cross, tx + cross, ty - cross, input.rimCol, star.alpha, minY, maxY);
+  drawClampedLine(compositor, tx - ortho, ty, tx + ortho, ty, input.coreCol, star.alpha * 0.94, minY, maxY);
+  drawClampedLine(compositor, tx, ty - ortho, tx, ty + ortho, input.coreCol, star.alpha * 0.94, minY, maxY);
+  const coreHalf = star.radiusScale >= 0.65 ? 2 : star.radiusScale >= 0.4 ? 1 : 0;
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : input.coreCol;
+  if (ty - coreHalf >= minY && ty + coreHalf <= maxY) {
+    if (!hOn && coreHalf >= 1) compositor.fillRectAlpha(tx - coreHalf - 1, ty - coreHalf - 1, (coreHalf + 1) * 2 + 1, (coreHalf + 1) * 2 + 1, INK_ABGR, star.alpha * 0.72);
+    compositor.fillRectAlpha(tx - coreHalf, ty - coreHalf, coreHalf * 2 + 1, coreHalf * 2 + 1, coreCol, star.alpha);
+  }
+  if (hOn) {
+    drawObsidianRimGlowRing(compositor, tx, ty, Math.max(2, coreHalf + 1), toSize(15 * star.radiusScale, 4), input.heresyTier, 0.6 * star.alpha, maxY);
+  } else {
+    const glowR = toSize(14 * star.radiusScale, 3);
+    const maxSafeR = Math.max(2, Math.min(glowR, maxY - ty));
+    compositor.drawQuantizedGlow(tx, ty, maxSafeR, input.glowHex, 0.6 * star.alpha, 3);
+  }
+}
+
+export function renderWandConductorTipTrail(
+  compositor: DualBufferCompositor,
+  pts: Float32Array | undefined,
+  count: number,
+  alpha: number,
+  ox = 0,
+  oy = 0,
+  heresyTier: HeresyVisualTier = 'none',
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+): void {
+  const safeAlpha = clamp01(alpha);
+  if (!pts || count < 2 || safeAlpha <= 0.04) return;
+  const oxPx = toPx(ox);
+  const oyPx = toPx(oy);
+  const maxY = INTERNAL_FLOOR_Y + oyPx;
+  const minY = compositor.bufferOriginY + (compositor.height <= 300 ? 32 : 41) + oyPx;
+  const hOn = isHeresyActive(heresyTier);
+  const pal = resolveSlashPalette(profile, 'hero_overdrive');
+  const outerCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowDeep : hexToAbgr('#0284c7');
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(pal.rimHex);
+  const midCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr('#bae6fd');
+  const coreCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr('#ffffff');
+  const tipCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr('#ffffff');
+  const cg = heresyTier === 'arch_heresy' ? 0 : 23;
+  const cb = heresyTier === 'arch_heresy' ? 40 : 43;
+
   for (let i = 1; i < count; i += 1) {
     const frac = i / Math.max(1, count - 1);
-    const segAlpha = alpha * (0.28 + 0.72 * frac);
+    const segAlpha = safeAlpha * (0.28 + 0.72 * frac);
     const x0 = toPx(pts[(i - 1) * 2] ?? 0) + oxPx; const y0 = toPx(pts[(i - 1) * 2 + 1] ?? 0) + oyPx;
     const x1 = toPx(pts[i * 2] ?? 0) + oxPx; const y1 = toPx(pts[i * 2 + 1] ?? 0) + oyPx;
     const dx = x1 - x0; const dy = y1 - y0; const len = Math.max(1, Math.hypot(dx, dy));
     const nx = -dy / len; const ny = dx / len;
     const halfW = frac >= 0.72 ? 2 : frac >= 0.35 ? 1 : 0;
     if (halfW >= 1) {
-      drawClampedLine(compositor, x0 + nx * (halfW + 1), y0 + ny * (halfW + 1), x1 + nx * (halfW + 1), y1 + ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segAlpha * 0.85, minY, maxY);
-      drawClampedLine(compositor, x0 - nx * (halfW + 1), y0 - ny * (halfW + 1), x1 - nx * (halfW + 1), y1 - ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segAlpha * 0.85, minY, maxY);
+      drawClampedLine(compositor, x0 + nx * (halfW + 1), y0 + ny * (halfW + 1), x1 + nx * (halfW + 1), y1 + ny * (halfW + 1), outerCol, segAlpha * 0.85, minY, maxY);
+      drawClampedLine(compositor, x0 - nx * (halfW + 1), y0 - ny * (halfW + 1), x1 - nx * (halfW + 1), y1 - ny * (halfW + 1), outerCol, segAlpha * 0.85, minY, maxY);
     }
     for (let o = -halfW; o <= halfW; o += 1) {
-      const col = o === 0 && halfW >= 2 ? OBSIDIAN_CRIMSON_ABGR.voidCore : Math.abs(o) === halfW ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      const col = o === 0 && halfW >= 2 ? coreCol : Math.abs(o) === halfW ? rimCol : midCol;
       drawClampedLine(compositor, x0 + nx * o, y0 + ny * o, x1 + nx * o, y1 + ny * o, col, segAlpha, minY, maxY);
     }
     if (frac >= 0.55) {
       const midPx = snapPx((x0 + x1) * 0.5 + nx * (halfW + 1.5));
       const midPy = snapPx((y0 + y1) * 0.5 + ny * (halfW + 1.5));
-      if (midPy >= minY && midPy <= maxY) compositor.addLightPixel(midPx, midPy, 255, cg, cb, 0.36 * segAlpha);
+      if (midPy >= minY && midPy <= maxY) {
+        if (hOn) compositor.addLightPixel(midPx, midPy, 255, cg, cb, 0.36 * segAlpha);
+        else compositor.addLightPixel(midPx, midPy, 72, 214, 255, 0.34 * segAlpha);
+      }
     }
   }
   const tipX = toPx(pts[(count - 1) * 2] ?? 0) + oxPx;
   const tipY = Math.min(maxY, Math.max(minY, toPx(pts[(count - 1) * 2 + 1] ?? 0) + oyPx));
-  compositor.fillRectAlpha(tipX - 1, tipY - 1, 2, 2, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha);
-  drawObsidianHotTipGlow(compositor, tipX, tipY, 0.52 * alpha, 1, maxY);
+  compositor.fillRectAlpha(tipX - 1, tipY - 1, 2, 2, tipCol, safeAlpha);
+  if (hOn) drawObsidianHotTipGlow(compositor, tipX, tipY, 0.52 * safeAlpha, 1, maxY);
+  else compositor.drawQuantizedGlow(tipX, tipY, Math.max(2, Math.min(toSize(5), maxY - tipY)), pal.glowHex, 0.44 * safeAlpha, 2);
 }
 
-// Ascended-scale obsidian-crimson fireball (r = 4.65..6.1 logical void core, 0 void-core light washout, 0 sub-floor pixels)
+function renderConductorTipTrail(
+  compositor: DualBufferCompositor, fx: WandHeresyFxVisual, ox: number, oy: number, tier: HeresyVisualTier,
+): void {
+  renderWandConductorTipTrail(compositor, fx.conductorTrailXY, fx.conductorTrailCount ?? 0, fx.conductorTrailAlpha ?? 0, ox, oy, tier);
+}
+
 function renderPrimingDart(
   compositor: DualBufferCompositor, dart: WandHeresyDartVisual,
   ox: number, oy: number, oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier, simTimeMs: number,
@@ -368,13 +452,13 @@ function renderRecoilRail(
     drawObsidianRimGlowRing(compositor, x0, y0, Math.max(2, voidHalfPx + 1.5), toSize(18 * Math.max(0.4, widthFactor)), tier, 0.62 * alpha, maxY);
   }
 
+  renderTrackedBeamImpactStar(compositor, {
+    x: fx.railTargetX, y: fx.railTargetY, progress: fx.railProgress, extendU: 1,
+    baseCrossLogicalPx: 13, rimCol, coreCol: OBSIDIAN_CRIMSON_ABGR.hotTip,
+    glowHex: '#ff172b', heresyTier: tier, oxPx, oyPx,
+  });
   if (widthFactor > 0.16) {
     const rimOff = (outerHalfPx + 3.0) / RENDER_SCALE;
-    const tx = toPx(fx.railTargetX) + oxPx; const ty = Math.min(maxY - 2, Math.max(minY + 2, toPx(fx.railTargetY) + oyPx));
-    const cross = toSize(13 * widthFactor, 3);
-    drawClampedLine(compositor, tx - cross, ty - cross, tx + cross, ty + cross, rimCol, alpha, minY, maxY);
-    drawClampedLine(compositor, tx - cross, ty + cross, tx + cross, ty - cross, rimCol, alpha, minY, maxY);
-    compositor.fillRectAlpha(tx - 2, ty - 2, 5, 5, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha);
     for (let s = -1; s <= 1; s += 2) {
       renderHeresyArcCrackle(compositor, {
         mode: 'local', originX: fx.railStartX + nx * rimOff * s, originY: fx.railStartY + ny * rimOff * s,
@@ -408,7 +492,7 @@ export function renderWandHeresyFx(
   const maxY = INTERNAL_FLOOR_Y + oyPx;
   const minY = compositor.bufferOriginY + (compositor.height <= 300 ? 32 : 41) + oyPx;
   for (let i = 0; i < fx.rings.length; i += 1) { const r = fx.rings[i]; if (r) renderPrimingRing(compositor, r, oxPx, oyPx, minY, maxY, tier); }
-  renderConductorTipTrail(compositor, fx, oxPx, oyPx, minY, maxY, tier);
+  renderConductorTipTrail(compositor, fx, ox, oy, tier);
   if (fx.vortexActive) renderEclipseVortex(compositor, fx, ox, oy, oxPx, oyPx, minY, maxY, tier);
   for (let i = 0; i < fx.darts.length; i += 1) { const d = fx.darts[i]; if (d) renderPrimingDart(compositor, d, ox, oy, oxPx, oyPx, minY, maxY, tier, fx.simTimeMs); }
   if (fx.railActive) renderRecoilRail(compositor, fx, ox, oy, oxPx, oyPx, minY, maxY, tier);

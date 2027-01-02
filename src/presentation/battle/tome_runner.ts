@@ -7,8 +7,13 @@ import {
   sampleBallisticProjectile, solveBallisticProjectileParams,
 } from '../physics/ranged_contact_solver.ts';
 import {
-  type PropSpringState, createPropSpringState, resetPropSpring, stepPropSpring,
+  type PropSpringState, applyPropHitJolt, createPropSpringState, resetPropSpring, stepPropSpring,
 } from '../physics/secondary_springs.ts';
+import {
+  TOME_HERESY_HIT4_ABS_MS, TOME_HERESY_HOLD_END_MS, TOME_HERESY_HOIST_START_MS,
+  TOME_HERESY_REOPEN_END_MS, TOME_HERESY_REOPEN_START_MS, TOME_HERESY_SEAL3_LAUNCH_MS,
+  TOME_HERESY_SETTLE_CLOSED_MS, TOME_HERESY_SNAP_START_MS,
+} from '../render/clips/tome_heresy_clip.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import {
   TOME_BASE_PALETTE, TOME_FLANK_SEAL_DIAMETER_PX, TOME_FLOURISH_SNAP_MS,
@@ -69,7 +74,7 @@ interface TelekineticJoltState {
 
 export interface TomeRunnerState {
   readonly spring: PropSpringState; springInitialized: boolean; springDetached: boolean; bookState: TomeBookState;
-  hoverLiftPx: number; flatLayT: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
+  hoverLiftPx: number; flatLayT: number; closeT: number; pageFrame: number; flutterActive: boolean; glowIntensity: number;
   isCritOverdrive: boolean; isBacklashFlare: boolean; snapJoltFired: boolean;
   mandalaPullAccumMs: number; bookMoteAccumMs: number; mandalaSlamLaunched: boolean; whiffLaunched: boolean;
   backlashOverload: TomeBacklashGlyphVisual | null;
@@ -82,7 +87,7 @@ export interface TomeRunnerState {
 export function createTomeRunnerState(): TomeRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 20, maxJoltSpeedPxS: 180, maxDisplacementPx: 22 }),
-    springInitialized: false, springDetached: false, bookState: 'open', hoverLiftPx: 0, flatLayT: 0, pageFrame: 0, flutterActive: false,
+    springInitialized: false, springDetached: false, bookState: 'open', hoverLiftPx: 0, flatLayT: 0, closeT: 0, pageFrame: 0, flutterActive: false,
     glowIntensity: 0.22, isCritOverdrive: false, isBacklashFlare: false, snapJoltFired: false,
     mandalaPullAccumMs: 0, bookMoteAccumMs: 0, mandalaSlamLaunched: false, whiffLaunched: false,
     backlashOverload: null, backlashDetonate: null,
@@ -92,7 +97,7 @@ export function createTomeRunnerState(): TomeRunnerState {
 }
 
 export function clearTomeRunnerState(state: TomeRunnerState): void {
-  state.springInitialized = false; state.springDetached = false; state.bookState = 'open'; state.hoverLiftPx = 0; state.flatLayT = 0;
+  state.springInitialized = false; state.springDetached = false; state.bookState = 'open'; state.hoverLiftPx = 0; state.flatLayT = 0; state.closeT = 0;
   state.flutterActive = false; state.glowIntensity = 0.22; state.isCritOverdrive = false;
   state.isBacklashFlare = false; state.snapJoltFired = false; state.mandalaPullAccumMs = 0;
   state.bookMoteAccumMs = 0; state.mandalaSlamLaunched = false; state.whiffLaunched = false;
@@ -137,12 +142,81 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
   });
 
   const handOff = attackerRig.getSockets().hand_off;
+  const handMain = attackerRig.getSockets().hand_main;
   const facing = attackerRig.getFacing();
   const verdict = liveAction?.request.verdict ?? null;
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
+  const isTomeHeresyCrit = liveAction?.request.weaponId === 'tome' && liveAction.clipSlot === 'heresy_crit';
 
   let bookState: TomeBookState = 'open'; let flutterActive = false;
-  let glowIntensity = 0.22; let isCritOverdrive = false; let isBacklashFlare = false;
+  let glowIntensity = 0.22; let isCritOverdrive = false; let isBacklashFlare = false; let closeT = 0;
+
+  if (isTomeHeresyCrit && liveAction) {
+    const t = liveAction.elapsedMs;
+    isCritOverdrive = true;
+    if (t < TOME_HERESY_SNAP_START_MS) {
+      bookState = 'open'; closeT = 0; flutterActive = true; glowIntensity = 0.48; state.snapJoltFired = false;
+    } else if (t < TOME_HERESY_HIT4_ABS_MS) {
+      const su = Math.max(0, Math.min(1, (t - TOME_HERESY_SNAP_START_MS) / Math.max(1, TOME_HERESY_HIT4_ABS_MS - TOME_HERESY_SNAP_START_MS)));
+      closeT = su * su * (3 - 2 * su);
+      bookState = closeT >= 0.95 ? 'closed' : 'open';
+      flutterActive = closeT < 0.7; glowIntensity = 0.52 * (1 - closeT);
+    } else if (t < TOME_HERESY_REOPEN_START_MS) {
+      closeT = 1; bookState = 'closed'; flutterActive = false; glowIntensity = 0;
+    } else if (t < TOME_HERESY_REOPEN_END_MS) {
+      const ru = Math.max(0, Math.min(1, (t - TOME_HERESY_REOPEN_START_MS) / Math.max(1, TOME_HERESY_REOPEN_END_MS - TOME_HERESY_REOPEN_START_MS)));
+      const smoothRu = ru * ru * (3 - 2 * ru);
+      closeT = 1 - smoothRu;
+      bookState = closeT >= 0.95 ? 'closed' : 'open';
+      flutterActive = smoothRu > 0.15 && smoothRu < 0.85; glowIntensity = 0.22 * smoothRu;
+    } else {
+      closeT = 0; bookState = 'open'; flutterActive = false; glowIntensity = 0.22;
+    }
+    const midX = (handMain.x + handOff.x) * 0.5;
+    const midY = (handMain.y + handOff.y) * 0.5;
+    let targetX = handOff.x + TOME_FORWARD_OFFSET_CRIT_PX * facing;
+    let targetY = handOff.y - 6.8;
+    if (t >= TOME_HERESY_SEAL3_LAUNCH_MS && t < TOME_HERESY_SNAP_START_MS) {
+      const liftU = Math.max(0, Math.min(1, (t - TOME_HERESY_SEAL3_LAUNCH_MS) / Math.max(1, TOME_HERESY_HOIST_START_MS - TOME_HERESY_SEAL3_LAUNCH_MS)));
+      const sU = liftU * liftU * (3 - 2 * liftU);
+      targetX = targetX + (midX + 3.2 * facing - targetX) * sU;
+      targetY = Math.min(handMain.y, handOff.y) - (6.4 + 1.4 * sU);
+    } else if (t >= TOME_HERESY_SNAP_START_MS && t < TOME_HERESY_HOLD_END_MS) {
+      const clapU = Math.max(0, Math.min(1, (t - TOME_HERESY_SNAP_START_MS) / Math.max(1, TOME_HERESY_HIT4_ABS_MS - TOME_HERESY_SNAP_START_MS)));
+      const smoothClap = clapU * clapU * (3 - 2 * clapU);
+      targetX = midX + (2.6 - 1.2 * smoothClap) * facing;
+      targetY = midY - (3.8 - 3.3 * smoothClap);
+    } else if (t >= TOME_HERESY_HOLD_END_MS && t < TOME_HERESY_SETTLE_CLOSED_MS) {
+      const downU = Math.max(0, Math.min(1, (t - TOME_HERESY_HOLD_END_MS) / Math.max(1, TOME_HERESY_SETTLE_CLOSED_MS - TOME_HERESY_HOLD_END_MS)));
+      const sU = downU * downU * (3 - 2 * downU);
+      const fromX = midX + 1.4 * facing; const fromY = midY - 0.5;
+      const toX = handOff.x + TOME_FORWARD_OFFSET_CLOSED_PX * facing; const toY = handOff.y - 2.3;
+      targetX = fromX + (toX - fromX) * sU; targetY = fromY + (toY - fromY) * sU;
+    } else if (t >= TOME_HERESY_SETTLE_CLOSED_MS) {
+      const offPx = bookState === 'closed' ? TOME_FORWARD_OFFSET_CLOSED_PX : TOME_FORWARD_OFFSET_OPEN_PX;
+      targetX = handOff.x + offPx * facing; targetY = handOff.y - 2.3;
+    }
+    if (!state.springInitialized) {
+      resetPropSpring(state.spring, targetX, targetY); state.springInitialized = true;
+    } else if (t >= TOME_HERESY_SNAP_START_MS && t <= TOME_HERESY_HIT4_ABS_MS) {
+      // Lock grimoire tightly into clapping palms during the 100ms 2H Book-Snap slam
+      resetPropSpring(state.spring, state.spring.x + (targetX - state.spring.x) * 0.65, state.spring.y + (targetY - state.spring.y) * 0.65);
+    } else {
+      stepPropSpring(state.spring, targetX, targetY, simDtMs, false);
+    }
+    if (t >= TOME_HERESY_HIT4_ABS_MS && !state.snapJoltFired) {
+      state.snapJoltFired = true;
+      applyPropHitJolt(state.spring, -58 * facing, -18);
+    }
+    state.bookState = bookState; state.flatLayT = 0; state.closeT = closeT;
+    state.hoverLiftPx = Math.max(0, Math.min(handMain.y, handOff.y) - state.spring.y);
+    state.flutterActive = flutterActive; state.glowIntensity = glowIntensity;
+    state.isCritOverdrive = true; state.isBacklashFlare = false;
+    state.pageFrame = Math.floor(Math.max(0, simTimeMs) / (flutterActive ? 1000 / 12 : 1000 / 6)) % 4;
+    state.backlashOverload = null;
+    stepActiveTomeVfx(state, defenderRig, facing, simDtMs, pools, rng);
+    return { muzzleX: state.spring.x + 4.5 * facing, muzzleY: state.spring.y - 1.5 };
+  }
 
   if (victoryFlourishElapsedMs >= 0) {
     state.springDetached = false;
@@ -196,7 +270,7 @@ export function stepTomeRunner(ctx: TomeStepContext): { readonly muzzleX: number
       state.springDetached = false;
     }
   }
-  state.bookState = bookState; state.flatLayT = 0;
+  state.bookState = bookState; state.flatLayT = 0; state.closeT = closeT;
   state.hoverLiftPx = Math.max(0, handOff.y - 2.3 - state.spring.y);
   state.flutterActive = flutterActive; state.glowIntensity = glowIntensity;
   state.isCritOverdrive = isCritOverdrive; state.isBacklashFlare = isBacklashFlare;
@@ -502,11 +576,11 @@ export function buildTomeSceneSnapshot(state: TomeRunnerState): TomeSceneSnapsho
     : state.backlashOverload;
 
   return {
-    grimoire: state.springInitialized
+        grimoire: state.springInitialized
       ? {
           x: state.spring.x, y: state.spring.y, hoverLiftPx: state.hoverLiftPx, state: state.bookState,
           pageFrame: state.pageFrame, flutterActive: state.flutterActive, glowIntensity: state.glowIntensity,
-          isCritOverdrive: state.isCritOverdrive, isBacklashFlare: state.isBacklashFlare, flatLayT: state.flatLayT,
+          isCritOverdrive: state.isCritOverdrive, isBacklashFlare: state.isBacklashFlare, flatLayT: state.flatLayT, closeT: state.closeT,
         }
       : null,
     seals, runicMotes, mandala, impactBursts, backlashGlyph,

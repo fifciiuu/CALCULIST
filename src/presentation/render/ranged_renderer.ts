@@ -27,6 +27,7 @@ import {
   TOME_BASE_PALETTE, type TomeGrimoireVisual, type TomeSceneSnapshot,
   renderTomeBattleLayer, renderTomeMandala, renderTomeWeapon,
 } from './tome_fx.ts';
+import { type WandConductorTrailVisual, renderWandConductorTipTrail } from './wand_heresy_fx.ts';
 import {
   type RangedBeamBoltVisual, type RangedProjectileVisual, type RangedProjectileVisualKind,
   type RangedTargetRingVisual, type RangedTipSmokeVisual, type RangedVortexVisual,
@@ -96,6 +97,7 @@ export interface RangedSceneSnapshot {
   readonly targetRings: readonly RangedTargetRingVisual[];
   readonly shatterShards: readonly RangedShatterShardVisual[];
   readonly tipSmoke: RangedTipSmokeVisual | null;
+  readonly conductorTrail?: WandConductorTrailVisual | null | undefined;
   readonly tome?: TomeSceneSnapshot | null | undefined;
   readonly bow?: BowSceneSnapshot | null | undefined;
   readonly daggers?: DaggersSceneSnapshot | null | undefined;
@@ -243,6 +245,7 @@ export function renderRangedBattleLayer(
   if (!ranged) return;
   const hTier: HeresyVisualTier = heresyTierOverride ?? ranged.heresyTier ?? 'none';
   if (ranged.tipSmoke) renderRangedTipSmoke(compositor, ranged.tipSmoke, ox, oy);
+  if (ranged.conductorTrail) renderWandConductorTipTrail(compositor, ranged.conductorTrail.xy, ranged.conductorTrail.count, ranged.conductorTrail.alpha, ox, oy, hTier, profile);
   if (ranged.vortex) renderRangedVortex(compositor, ranged.vortex, ox, oy, profile, hTier);
   for (let i = 0; i < ranged.projectiles.length; i += 1) {
     const proj = ranged.projectiles[i];

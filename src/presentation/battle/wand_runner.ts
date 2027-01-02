@@ -13,6 +13,7 @@ import {
   type RangedTargetRingVisual, type RangedTipSmokeVisual, type RangedVortexVisual,
   WAND_BASE_PALETTE, type WandBacklashBlastVisual,
 } from '../render/ranged_renderer.ts';
+import type { WandConductorTrailVisual } from '../render/wand_heresy_fx.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
 import type { LanePreset, MeleeVerdict } from './battle_types.ts';
 import { type LiveActionState, isHitDodgedForAction } from './choreographer_fx.ts';
@@ -34,6 +35,12 @@ export const WAND_BACKLASH_SWELL_START_MS = 60;
 export const WAND_BACKLASH_DETONATE_MS = 250;
 export const WAND_BACKLASH_BLAST_DURATION_MS = 230;
 
+const WAND_CONDUCTOR_TRAIL_CAP = 10;
+const WAND_CRIT_SWEEP_WINDOWS: readonly (readonly [number, number, number])[] = [
+  [310, 470, 580],
+  [700, 890, 1000],
+];
+
 export interface ActiveWandProjectile {
   readonly hitIndex: number; readonly kind: RangedProjectileVisualKind;
   readonly params: BallisticProjectileParams; readonly isCritOverdrive: boolean;
@@ -41,7 +48,7 @@ export interface ActiveWandProjectile {
   elapsedMs: number; arrivedHandled: boolean; readonly sample: BallisticProjectileSample;
 }
 export interface ActiveWandBeam {
-  startX: number; startY: number; readonly targetX: number; readonly targetY: number;
+  startX: number; startY: number; targetX: number; targetY: number;
   readonly exitX: number; readonly exitY: number; readonly isCritOverdrive: boolean;
   readonly isDodged: boolean; elapsedMs: number; readonly durationMs: number;
 }
@@ -59,6 +66,8 @@ export interface WandRunnerState {
   beam: ActiveWandBeam | null; tipSmoke: ActiveWandTipSmoke | null;
   backlashSwell: WandBacklashBlastVisual | null;
   backlashDetonate: ActiveWandBacklashBlast | null;
+  readonly conductorTrailXY: Float32Array; conductorTrailCount: number; conductorTrailAlpha: number; conductorSweepIdx: number;
+  readonly conductorTrailScratch: { xy: Float32Array; count: number; alpha: number; isCritOverdrive: boolean };
   readonly projectiles: ActiveWandProjectile[]; readonly targetRings: ActiveWandTargetRing[];
 }
 export interface WandStepContext {
@@ -70,9 +79,12 @@ export interface WandStepContext {
 }
 
 export function createWandRunnerState(): WandRunnerState {
+  const conductorTrailXY = new Float32Array(WAND_CONDUCTOR_TRAIL_CAP * 2);
   return {
     launchedHits: new Set<number>(), whiffLaunched: false, beamLaunched: false, vortexPullAccumMs: 0,
     vortex: null, beam: null, tipSmoke: null, backlashSwell: null, backlashDetonate: null,
+    conductorTrailXY, conductorTrailCount: 0, conductorTrailAlpha: 0, conductorSweepIdx: -1,
+    conductorTrailScratch: { xy: conductorTrailXY, count: 0, alpha: 0, isCritOverdrive: true },
     projectiles: [], targetRings: [],
   };
 }
@@ -81,7 +93,45 @@ export function clearWandRunnerState(state: WandRunnerState): void {
   state.launchedHits.clear(); state.whiffLaunched = false; state.beamLaunched = false; state.vortexPullAccumMs = 0;
   state.vortex = null; state.beam = null; state.tipSmoke = null;
   state.backlashSwell = null; state.backlashDetonate = null;
+  state.conductorTrailCount = 0; state.conductorTrailAlpha = 0; state.conductorSweepIdx = -1;
   state.projectiles.length = 0; state.targetRings.length = 0;
+}
+
+function stepWandCritConductorTrail(state: WandRunnerState, elapsedMs: number, mx: number, my: number): void {
+  let activeWin = -1;
+  let trailAlpha = 0;
+  let recordPt = false;
+  for (let i = 0; i < WAND_CRIT_SWEEP_WINDOWS.length; i += 1) {
+    const win = WAND_CRIT_SWEEP_WINDOWS[i]!;
+    if (elapsedMs >= win[0] && elapsedMs <= win[2]) {
+      activeWin = i;
+      recordPt = elapsedMs <= win[1];
+      trailAlpha = elapsedMs <= win[1]
+        ? Math.max(0, Math.min(1, (elapsedMs - win[0]) / Math.max(1, (win[1] - win[0]) * 0.45)))
+        : Math.max(0, Math.min(1, 1 - (elapsedMs - win[1]) / Math.max(1, win[2] - win[1])));
+      break;
+    }
+  }
+  if (activeWin < 0) { state.conductorSweepIdx = -1; state.conductorTrailCount = 0; state.conductorTrailAlpha = 0; return; }
+  if (activeWin !== state.conductorSweepIdx) { state.conductorSweepIdx = activeWin; state.conductorTrailCount = 0; }
+  if (recordPt) {
+    const prev = state.conductorTrailCount;
+    const lx = prev > 0 ? state.conductorTrailXY[(prev - 1) * 2]! : -9999;
+    const ly = prev > 0 ? state.conductorTrailXY[(prev - 1) * 2 + 1]! : -9999;
+    if (prev === 0 || Math.hypot(mx - lx, my - ly) >= 1.2) {
+      if (prev < WAND_CONDUCTOR_TRAIL_CAP) {
+        state.conductorTrailXY[prev * 2] = mx; state.conductorTrailXY[prev * 2 + 1] = my; state.conductorTrailCount = prev + 1;
+      } else {
+        for (let k = 0; k < WAND_CONDUCTOR_TRAIL_CAP - 1; k += 1) {
+          state.conductorTrailXY[k * 2] = state.conductorTrailXY[(k + 1) * 2]!;
+          state.conductorTrailXY[k * 2 + 1] = state.conductorTrailXY[(k + 1) * 2 + 1]!;
+        }
+        state.conductorTrailXY[(WAND_CONDUCTOR_TRAIL_CAP - 1) * 2] = mx;
+        state.conductorTrailXY[(WAND_CONDUCTOR_TRAIL_CAP - 1) * 2 + 1] = my;
+      }
+    }
+  }
+  state.conductorTrailAlpha = trailAlpha;
 }
 
 function spawnWandSootSputter(pools: RenderPools, rng: SeededRng, x: number, y: number): void {
@@ -239,6 +289,10 @@ export function stepWandRunner(ctx: WandStepContext): void {
   if (state.beam) {
     state.beam.startX = muzzleX;
     state.beam.startY = muzzleY;
+    if (!state.beam.isDodged) {
+      state.beam.targetX = defHb.centerX;
+      state.beam.targetY = Math.min(ARENA_FLOOR_Y - 4, defHb.centerY);
+    }
     state.beam.elapsedMs += simDtMs;
     if (state.beam.elapsedMs >= state.beam.durationMs) state.beam = null;
   }
@@ -258,9 +312,12 @@ export function stepWandRunner(ctx: WandStepContext): void {
   if (!liveAction || liveAction.request.weaponId !== 'wand' || liveAction.clipSlot === 'heresy_crit') {
     state.vortex = null;
     state.backlashSwell = null;
+    state.conductorTrailCount = 0; state.conductorTrailAlpha = 0; state.conductorSweepIdx = -1;
     return;
   }
   const verdict = liveAction.request.verdict;
+  if (verdict === 'Crit') stepWandCritConductorTrail(state, liveAction.elapsedMs, muzzleX, muzzleY);
+  else { state.conductorTrailCount = 0; state.conductorTrailAlpha = 0; state.conductorSweepIdx = -1; }
   if (verdict === 'Backlash') {
     state.vortex = null;
     if (liveAction.elapsedMs >= WAND_BACKLASH_SWELL_START_MS && liveAction.elapsedMs < WAND_BACKLASH_DETONATE_MS && state.backlashDetonate === null) {
@@ -418,6 +475,7 @@ export function buildWandVisualParts(
   readonly projectiles: readonly RangedProjectileVisual[]; readonly vortex: RangedVortexVisual | null;
   readonly beamBolt: RangedBeamBoltVisual | null; readonly backlashBlast: WandBacklashBlastVisual | null;
   readonly targetRings: readonly RangedTargetRingVisual[]; readonly tipSmoke: RangedTipSmokeVisual | null;
+  readonly conductorTrail: WandConductorTrailVisual | null;
 } {
   const projectiles: RangedProjectileVisual[] = state.projectiles.map((p) => ({
     kind: p.kind, x: p.sample.x, y: p.sample.y, vx: p.sample.vx, vy: p.sample.vy,
@@ -444,5 +502,11 @@ export function buildWandVisualParts(
   const tipSmoke: RangedTipSmokeVisual | null = state.tipSmoke
     ? { x: muzzleX, y: muzzleY, progress: Math.min(1, state.tipSmoke.elapsedMs / Math.max(1, state.tipSmoke.durationMs)) }
     : null;
-  return { projectiles, vortex: state.vortex, beamBolt, backlashBlast, targetRings, tipSmoke };
+  let conductorTrail: WandConductorTrailVisual | null = null;
+  if (state.conductorTrailCount >= 2 && state.conductorTrailAlpha > 0.04) {
+    state.conductorTrailScratch.count = state.conductorTrailCount;
+    state.conductorTrailScratch.alpha = state.conductorTrailAlpha;
+    conductorTrail = state.conductorTrailScratch;
+  }
+  return { projectiles, vortex: state.vortex, beamBolt, backlashBlast, targetRings, tipSmoke, conductorTrail };
 }

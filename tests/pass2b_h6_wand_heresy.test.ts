@@ -135,7 +135,7 @@ describe('Pass 2B-H6 — 1. Registration, Snappier Conductor Cadence & Ranged 2B
     expect(DEFAULT_WEAPON_CLIP_REGISTRY.getClip('wand', 'heresy_crit')).toBe(WAND_HERESY_CRIT_CLIP);
     expect(WAND_HERESY_CRIT_CLIP.durationMs).toBe(simMs);
 
-    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
       const isBespoke = bespokeIds.has(weaponId);

@@ -3,6 +3,25 @@ import {
   createActionRegistry,
   type ActionScript,
 } from '../core/timing/action_schema.ts';
+import {
+  AXE_HERESY_CRIT,
+  GAUNTLETS_HERESY_CRIT,
+  GREATSWORD_HERESY_CRIT,
+  SPEAR_HERESY_CRIT,
+  SWORD_HERESY_CRIT,
+  TOME_HERESY_CRIT,
+  WAND_HERESY_CRIT,
+} from './weapon_heresy_scripts.ts';
+
+export {
+  AXE_HERESY_CRIT,
+  GAUNTLETS_HERESY_CRIT,
+  GREATSWORD_HERESY_CRIT,
+  SPEAR_HERESY_CRIT,
+  SWORD_HERESY_CRIT,
+  TOME_HERESY_CRIT,
+  WAND_HERESY_CRIT,
+};
 
 export type WeaponCategory = 'MELEE' | 'RANGED';
 export type WeaponHandedness = 'ONE_HAND' | 'TWO_HAND' | 'PAIRED' | 'FLOATING';
@@ -76,53 +95,6 @@ const SWORD_CRIT: ActionScript = {
       impactFlash: true,
       dmgWeight: 0.45,
       vfxId: 'slash_chain',
-      sfxId: 'sword_crit',
-    },
-  ],
-};
-
-export const SWORD_HERESY_CRIT: ActionScript = {
-  id: 'sword_heresy_crit',
-  windupMs: 240,
-  dashMs: 240,
-  activeMs: 2390,
-  recoveryMs: 310,
-  isContinuousRanged: false,
-  hits: [
-    {
-      t: 110,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.15,
-      vfxId: 'slash_horizontal',
-      sfxId: 'sword_slash',
-    },
-    {
-      t: 820,
-      freezeMs: 90,
-      shakePx: 4,
-      impactFlash: false,
-      dmgWeight: 0.15,
-      vfxId: 'slash_chain',
-      sfxId: 'sword_slash',
-    },
-    {
-      t: 1350,
-      freezeMs: 150,
-      shakePx: 5,
-      impactFlash: false,
-      dmgWeight: 0.25,
-      vfxId: 'slash_chain',
-      sfxId: 'sword_slash',
-    },
-    {
-      t: 2190,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.45,
-      vfxId: 'impact_crit',
       sfxId: 'sword_crit',
     },
   ],
@@ -216,53 +188,6 @@ const AXE_CRIT: ActionScript = {
   ],
 };
 
-export const AXE_HERESY_CRIT: ActionScript = {
-  id: 'axe_heresy_crit',
-  windupMs: 260,
-  dashMs: 240,
-  activeMs: 3360,
-  recoveryMs: 760,
-  isContinuousRanged: false,
-  hits: [
-    {
-      t: 140,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.14,
-      vfxId: 'axe_chop',
-      sfxId: 'axe_chop',
-    },
-    {
-      t: 490,
-      freezeMs: 110,
-      shakePx: 4,
-      impactFlash: false,
-      dmgWeight: 0.16,
-      vfxId: 'axe_chop',
-      sfxId: 'axe_chop',
-    },
-    {
-      t: 1140,
-      freezeMs: 140,
-      shakePx: 5,
-      impactFlash: false,
-      dmgWeight: 0.18,
-      vfxId: 'axe_chop',
-      sfxId: 'axe_chop',
-    },
-    {
-      t: 2970,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.52,
-      vfxId: 'axe_cleave',
-      sfxId: 'axe_cleave',
-    },
-  ],
-};
-
 const AXE_GRAZE: ActionScript = {
   id: 'axe_graze',
   windupMs: 280,
@@ -338,44 +263,6 @@ const GREATSWORD_CRIT: ActionScript = {
       dmgWeight: 0.7,
       vfxId: 'greatsword_overhead',
       sfxId: 'greatsword_slam',
-    },
-  ],
-};
-
-export const GREATSWORD_HERESY_CRIT: ActionScript = {
-  id: 'greatsword_heresy_crit',
-  windupMs: 400,
-  dashMs: 280,
-  activeMs: 2960,
-  recoveryMs: 980,
-  isContinuousRanged: false,
-  hits: [
-    {
-      t: 160,
-      freezeMs: 90,
-      shakePx: 4,
-      impactFlash: false,
-      dmgWeight: 0.2,
-      vfxId: 'greatsword_sweep',
-      sfxId: 'greatsword_sweep',
-    },
-    {
-      t: 820,
-      freezeMs: 220,
-      shakePx: 6,
-      impactFlash: false,
-      dmgWeight: 0.35,
-      vfxId: 'greatsword_overhead',
-      sfxId: 'greatsword_slam',
-    },
-    {
-      t: 2285,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.45,
-      vfxId: 'greatsword_sweep',
-      sfxId: 'greatsword_sweep',
     },
   ],
 };
@@ -462,53 +349,6 @@ const SPEAR_CRIT: ActionScript = {
       shakePx: 5,
       impactFlash: true,
       dmgWeight: 0.6,
-      vfxId: 'spear_triple',
-      sfxId: 'impact_crit',
-    },
-  ],
-};
-
-export const SPEAR_HERESY_CRIT: ActionScript = {
-  id: 'spear_heresy_crit',
-  windupMs: 140,
-  dashMs: 240,
-  activeMs: 4200,
-  recoveryMs: 620,
-  isContinuousRanged: false,
-  hits: [
-    {
-      t: 110,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.14,
-      vfxId: 'spear_lunge',
-      sfxId: 'spear_thrust',
-    },
-    {
-      t: 270,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.14,
-      vfxId: 'spear_lunge',
-      sfxId: 'spear_thrust',
-    },
-    {
-      t: 760,
-      freezeMs: 140,
-      shakePx: 5,
-      impactFlash: false,
-      dmgWeight: 0.22,
-      vfxId: 'spear_lunge',
-      sfxId: 'spear_thrust',
-    },
-    {
-      t: 2810,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.5,
       vfxId: 'spear_triple',
       sfxId: 'impact_crit',
     },
@@ -612,62 +452,6 @@ const GAUNTLETS_CRIT: ActionScript = {
   ],
 };
 
-export const GAUNTLETS_HERESY_CRIT: ActionScript = {
-  id: 'gauntlets_heresy_crit',
-  windupMs: 160,
-  dashMs: 200,
-  activeMs: 2500,
-  recoveryMs: 790,
-  isContinuousRanged: false,
-  hits: [
-    {
-      t: 90,
-      freezeMs: 90,
-      shakePx: 2,
-      impactFlash: false,
-      dmgWeight: 0.1,
-      vfxId: 'gauntlet_punch',
-      sfxId: 'gauntlet_punch',
-    },
-    {
-      t: 310,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.12,
-      vfxId: 'gauntlet_punch',
-      sfxId: 'gauntlet_punch',
-    },
-    {
-      t: 530,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.12,
-      vfxId: 'gauntlet_punch',
-      sfxId: 'gauntlet_punch',
-    },
-    {
-      t: 980,
-      freezeMs: 220,
-      shakePx: 5,
-      impactFlash: false,
-      dmgWeight: 0.22,
-      vfxId: 'gauntlet_uppercut',
-      sfxId: 'gauntlet_punch',
-    },
-    {
-      t: 1810,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.44,
-      vfxId: 'gauntlet_uppercut',
-      sfxId: 'impact_crit',
-    },
-  ],
-};
-
 const GAUNTLETS_GRAZE: ActionScript = {
   id: 'gauntlets_graze',
   windupMs: 170,
@@ -750,53 +534,6 @@ const WAND_CRIT: ActionScript = {
       shakePx: 5,
       impactFlash: true,
       dmgWeight: 0.7,
-      vfxId: 'wand_beam',
-      sfxId: 'wand_beam',
-    },
-  ],
-};
-
-export const WAND_HERESY_CRIT: ActionScript = {
-  id: 'wand_heresy_crit',
-  windupMs: 280,
-  dashMs: 0,
-  activeMs: 3190,
-  recoveryMs: 1790,
-  isContinuousRanged: true,
-  hits: [
-    {
-      t: 280,
-      freezeMs: 70,
-      shakePx: 2,
-      impactFlash: false,
-      dmgWeight: 0.1,
-      vfxId: 'wand_bolt',
-      sfxId: 'wand_cast',
-    },
-    {
-      t: 580,
-      freezeMs: 70,
-      shakePx: 2,
-      impactFlash: false,
-      dmgWeight: 0.1,
-      vfxId: 'wand_bolt',
-      sfxId: 'wand_cast',
-    },
-    {
-      t: 880,
-      freezeMs: 90,
-      shakePx: 3,
-      impactFlash: false,
-      dmgWeight: 0.15,
-      vfxId: 'wand_bolt',
-      sfxId: 'wand_cast',
-    },
-    {
-      t: 2030,
-      freezeMs: 260,
-      shakePx: 7,
-      impactFlash: true,
-      dmgWeight: 0.65,
       vfxId: 'wand_beam',
       sfxId: 'wand_beam',
     },
@@ -1346,6 +1083,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: TOME_NORMAL,
     critScript: TOME_CRIT,
+    heresyCritScript: TOME_HERESY_CRIT,
     grazeScript: TOME_GRAZE,
     whiffScript: TOME_WHIFF,
     backlashScript: SHARED_BACKLASH,

@@ -16,6 +16,7 @@ import type { RenderPools } from '../render/pools.ts';
 import { isRangedWeaponId } from '../render/ranged_renderer.ts';
 import { ARCHETYPE_SPECS, type CollapseOrientation, type SkeletonRig } from '../render/skeletons.ts';
 import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
+import type { TomeHeresyFxVisual } from '../render/tome_heresy_fx.ts';
 import type { WandHeresyFxVisual } from '../render/wand_heresy_fx.ts';
 import { computeMeleeAimAngle } from '../render/weapon_renderer.ts';
 import { AxeHeresyRuntime } from './axe_heresy_runtime.ts';
@@ -48,6 +49,7 @@ import {
   SwordWarpRuntime,
   triggerClipShoveIfPresent,
 } from './sword_heresy_runtime.ts';
+import { TomeHeresyRuntime } from './tome_heresy_runtime.ts';
 import { WandHeresyRuntime } from './wand_heresy_runtime.ts';
 
 export * from './axe_heresy_runtime.ts';
@@ -55,6 +57,15 @@ export * from './gauntlets_heresy_runtime.ts';
 export * from './greatsword_heresy_runtime.ts';
 export * from './spear_heresy_runtime.ts';
 export * from './sword_heresy_runtime.ts';
+export {
+  TOME_HERESY_BOUNCE_TRAVEL_FRAC, TOME_HERESY_CATCH_FOOTING_MS, TOME_HERESY_HOIST_DESKTOP_PX,
+  TOME_HERESY_HOIST_PORTRAIT_PX, TOME_HERESY_SKID_TARGET_DESKTOP_PX, TOME_HERESY_SKID_TARGET_PORTRAIT_PX,
+  TOME_HERESY_SKIP_PEAK_DESKTOP_PX, TOME_HERESY_SKIP_PEAK_PORTRAIT_PX,
+  TomeHeresyRuntime, computeTomeHeresyDefenderSkidPlan, computeTomeHeresyTriangleCage,
+  sampleTomeHeresySkipSkid,
+  type TomeHeresyCagePlan, type TomeHeresyDefenderSkidPlan, type TomeHeresyHitGateInput,
+  type TomeHeresyStepInput, type TomeHeresyStepResult,
+} from './tome_heresy_runtime.ts';
 export {
   WAND_HERESY_BOUNCE_TRAVEL_FRAC, WAND_HERESY_CATCH_FOOTING_MS, WAND_HERESY_HERO_RECOIL_DESKTOP_PX,
   WAND_HERESY_HERO_RECOIL_PORTRAIT_PX, WAND_HERESY_HOP_PEAK_DESKTOP_PX, WAND_HERESY_HOP_PEAK_PORTRAIT_PX,
@@ -278,6 +289,7 @@ export class HeresyCritRuntime {
   private readonly spearHeresy = new SpearHeresyRuntime();
   private readonly gauntletsHeresy = new GauntletsHeresyRuntime();
   private readonly wandHeresy = new WandHeresyRuntime();
+  private readonly tomeHeresy = new TomeHeresyRuntime();
   private stepInputScratch: {
     clipId: string | null; elapsedMs: number; simDtMs: number;
     attackerHomeX: number; dashX: number; defenderHomeX: number;
@@ -296,6 +308,7 @@ export class HeresyCritRuntime {
     this.spearHeresy.reset();
     this.gauntletsHeresy.reset();
     this.wandHeresy.reset();
+    this.tomeHeresy.reset();
   }
 
   getAttackerAlpha(): number { return Math.min(this.swordWarp.getAttackerAlpha(), this.gauntletsHeresy.getAttackerAlpha()); }
@@ -304,7 +317,7 @@ export class HeresyCritRuntime {
   isAttackerWeaponHidden(): boolean { return this.spearHeresy.isAttackerWeaponHidden(); }
   getActiveCatchDipPx(): number { return this.spearHeresy.getActiveCatchDipPx(); }
   getActiveDefenderCueVisual(): DefenderCueVisualState | null {
-    return this.spearHeresy.getActiveDefenderCueVisual() ?? this.gauntletsHeresy.getActiveDefenderCueVisual();
+    return this.spearHeresy.getActiveDefenderCueVisual() ?? this.gauntletsHeresy.getActiveDefenderCueVisual() ?? this.tomeHeresy.getActiveDefenderCueVisual();
   }
   getActiveWarpVisual(): EclipseWarpVisualState | null {
     return this.swordWarp.getActiveWarpVisual() ?? this.spearHeresy.getActiveWarpVisual() ?? this.gauntletsHeresy.getActiveWarpVisual();
@@ -312,12 +325,17 @@ export class HeresyCritRuntime {
   getActiveCrescentWave(): GreatswordCrescentWaveVisual | null { return this.greatswordHeresy.getActiveCrescentWave(); }
   getActiveSpearHeresyFx(): SpearHeresyFxVisual | null { return this.spearHeresy.getActiveSpearHeresyFx(); }
   getActiveGauntletsHeresyFx(): GauntletsHeresyFxVisual | null { return this.gauntletsHeresy.getActiveGauntletsHeresyFx(); }
-  getActiveWandHeresyFx(liveMuzzleX?: number, liveMuzzleY?: number): WandHeresyFxVisual | null {
-    return this.wandHeresy.getActiveWandHeresyFx(liveMuzzleX, liveMuzzleY);
+  getActiveWandHeresyFx(
+    liveMuzzleX?: number, liveMuzzleY?: number, liveDefCenterX?: number, liveDefCenterY?: number,
+  ): WandHeresyFxVisual | null {
+    return this.wandHeresy.getActiveWandHeresyFx(liveMuzzleX, liveMuzzleY, liveDefCenterX, liveDefCenterY);
+  }
+  getActiveTomeHeresyFx(liveBookX?: number, liveBookY?: number): TomeHeresyFxVisual | null {
+    return this.tomeHeresy.getActiveTomeHeresyFx(liveBookX, liveBookY);
   }
   hasReturnWarp(clip: WeaponAnimClip | null): boolean { return this.swordWarp.hasReturnWarp(clip); }
   hasGroundedRetreat(clip: WeaponAnimClip | null): boolean {
-    return clip?.id === 'greatsword_heresy_crit' || clip?.id === 'spear_heresy_crit' || clip?.id === 'wand_heresy_crit';
+    return clip?.id === 'greatsword_heresy_crit' || clip?.id === 'spear_heresy_crit' || clip?.id === 'wand_heresy_crit' || clip?.id === 'tome_heresy_crit';
   }
 
   startPreview(input: Parameters<typeof startEclipseWarpPreview>[1], bodyW: number, bodyH: number): void {
@@ -332,6 +350,7 @@ export class HeresyCritRuntime {
 
   onHitGate(input: HeresyHitGateInput): boolean {
     const clipId = input.clip?.id;
+    if (clipId === 'tome_heresy_crit') return this.tomeHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'wand_heresy_crit') return this.wandHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'gauntlets_heresy_crit') return this.gauntletsHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'spear_heresy_crit') return this.spearHeresy.onHitGate({ ...input, clipId });
@@ -366,6 +385,7 @@ export class HeresyCritRuntime {
     }
 
     if (
+      clipId !== 'tome_heresy_crit' &&
       clipId !== 'wand_heresy_crit' &&
       clipId !== 'gauntlets_heresy_crit' &&
       clipId !== 'spear_heresy_crit' &&
@@ -395,6 +415,11 @@ export class HeresyCritRuntime {
       common.onCameraShake = input.onCameraShake; common.onStartCollapse = input.onStartCollapse;
     }
 
+    if (clipId === 'tome_heresy_crit') {
+      const tRes = this.tomeHeresy.stepLiveAction(common);
+      res.overrideX = tRes.overrideHeroX; res.recoveryStartX = tRes.recoveryStartX; res.returnedHome = tRes.returnedHome;
+      return res;
+    }
     if (clipId === 'wand_heresy_crit') {
       const wRes = this.wandHeresy.stepLiveAction(common);
       res.overrideX = wRes.overrideHeroX; res.recoveryStartX = wRes.recoveryStartX; res.returnedHome = wRes.returnedHome;
