@@ -436,12 +436,12 @@ export const ASTRAL_ORB_HERESY_CRIT: ActionScript = {
   id: 'astral_orb_heresy_crit',
   windupMs: 560,
   dashMs: 0,
-  activeMs: 4840,
+  activeMs: 5930,
   recoveryMs: 1460,
   isContinuousRanged: true,
   hits: [
     {
-      t: 480,
+      t: 500,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -450,7 +450,7 @@ export const ASTRAL_ORB_HERESY_CRIT: ActionScript = {
       sfxId: 'orb_pulse',
     },
     {
-      t: 980,
+      t: 1020,
       freezeMs: 70,
       shakePx: 3,
       impactFlash: false,
@@ -459,7 +459,7 @@ export const ASTRAL_ORB_HERESY_CRIT: ActionScript = {
       sfxId: 'orb_pulse',
     },
     {
-      t: 1500,
+      t: 1540,
       freezeMs: 90,
       shakePx: 4,
       impactFlash: false,
@@ -468,7 +468,7 @@ export const ASTRAL_ORB_HERESY_CRIT: ActionScript = {
       sfxId: 'orb_pulse',
     },
     {
-      t: 2560,
+      t: 3420,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

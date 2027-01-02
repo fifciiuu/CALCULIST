@@ -131,7 +131,6 @@ function renderGravityWellInhale(
   const oxPx = toPx(ox); const oyPx = toPx(oy);
   const maxFloorY = INTERNAL_FLOOR_Y + oyPx;
   const cx = toPx(star.x) + oxPx;
-  const liveCy = Math.min(maxFloorY - 1, toPx(star.y) + oyPx);
   const ringCy = Math.min(maxFloorY, toPx(ARENA_FLOOR_Y) + oyPx) - 2;
   const beamHalfLog = star.beamHalfWidthPx ?? ASTRAL_ORB_RAY_BASE_HALF_WIDTH_PX;
   const pal = resolveSlashPalette(profile, 'hero_overdrive');
@@ -139,17 +138,22 @@ function renderGravityWellInhale(
   const bandCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : CHARTREUSE_BAND;
   const hotCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : WHITE_CORE;
 
-  if (p < 0.18) {
-    const tailLen = (14 * (1 - clamp01(p / 0.18)) + 4) * RENDER_SCALE;
-    drawClippedLine(compositor, cx - tailLen * 0.75, liveCy - tailLen, cx, liveCy, INK_ABGR, 0.9, maxFloorY);
-    drawClippedLine(compositor, cx - tailLen * 0.6, liveCy - tailLen * 0.85, cx, liveCy, rimCol, 1, maxFloorY);
-    compositor.fillRectAlpha(snapPx(cx) - 2, Math.min(maxFloorY - 2, snapPx(liveCy) - 2), 4, 4, hotCol, 1);
+  const impactP = 260 / 960;
+  if (p < impactP - 0.025) return;
+  // Seamless impact-flatten morph as spinning Shard 3 kisses stone -> expands into Gravity-Well Ring over ~180ms
+  if (p < impactP + 0.09) {
+    const fU = clamp01((p - (impactP - 0.025)) / 0.115);
+    const fAlpha = Math.sin(fU * Math.PI);
+    const flashRx = (3.5 + 11.5 * fU) * RENDER_SCALE;
+    const flashRy = Math.max(1.4, (3.2 * (1 - fU * 0.55)) * RENDER_SCALE);
+    drawFloorClippedRing(compositor, cx, ringCy, flashRx, flashRy, hotCol, rimCol, fAlpha, maxFloorY, star.spinRad * 1.8);
+    if (!hOn) addFloorClippedGlow(compositor, cx, ringCy, flashRx + toSize(4), toSize(5), 140, 232, 255, 0.5 * fAlpha, maxFloorY);
   }
-  const openU = clamp01((p - 0.05) / 0.34);
+  const openU = clamp01((p - impactP) / (180 / 960));
   if (openU <= 0.02) return;
-  const easeOpen = 1 - (1 - openU) * (1 - openU);
+  const easeOpen = 1 - Math.pow(1 - openU, 3);
   const rx = (beamHalfLog + 9.5) * easeOpen * (1 + Math.sin(p * Math.PI * 6) * 0.06) * RENDER_SCALE;
-  const ry = Math.max(2.5, 4.2 * easeOpen * RENDER_SCALE);
+  const ry = Math.max(2.0, 4.2 * easeOpen * RENDER_SCALE);
 
   drawFloorClippedScrim(compositor, cx, ringCy, rx * 0.96, ry * 0.96, 0.92, maxFloorY);
   drawFloorClippedRing(compositor, cx, ringCy, rx, ry, hotCol, bandCol, 0.98, maxFloorY, star.spinRad);

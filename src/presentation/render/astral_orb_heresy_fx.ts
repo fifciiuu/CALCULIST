@@ -1,32 +1,41 @@
 import {
+  ASTRAL_ORB_HERESY_SUPERNOVA_NEEDLE_COUNT,
+  type AstralOrbHeresySingularityVisual,
+  type AstralOrbHeresySupernovaVisual,
+  renderSmoothConcaveSupernova,
+  renderSpinningEventHorizon,
+} from './astral_orb_blackhole_fx.ts';
+import {
   type DualBufferCompositor, INK_CONTOUR_HEX, INTERNAL_FLOOR_Y, MAX_LIGHT_CHANNEL_VALUE,
   RENDER_SCALE, hexToAbgr, packAbgr, snapPx, toPx, toSize,
 } from './compositor.ts';
 import {
-  type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianRimGlowRing,
-  isHeresyActive, renderHeresyArcCrackle, resolveHeresyRimAbgr,
+  type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianHotTipGlow, drawObsidianRimGlowRing,
+  isHeresyActive, resolveHeresyRimAbgr,
 } from './heresy_vfx.ts';
 
+export {
+  ASTRAL_ORB_HERESY_SUPERNOVA_NEEDLE_COUNT,
+  type AstralOrbHeresySingularityVisual,
+  type AstralOrbHeresySupernovaVisual,
+};
+
 export const ASTRAL_ORB_HERESY_ORB_COUNT = 3;
-export const ASTRAL_ORB_HERESY_TRAIL_CAP = 10;
-export const ASTRAL_ORB_HERESY_SUPERNOVA_NEEDLE_COUNT = 16;
+export const ASTRAL_ORB_HERESY_TRAIL_CAP = 12;
+export const ASTRAL_ORB_HERESY_HAND_TRAIL_CAP = 9;
 
 export interface AstralOrbHeresyEclipseOrbVisual {
   readonly active: boolean; readonly index: 0 | 1 | 2; readonly x: number; readonly y: number;
   readonly radiusPx: number; readonly spinRad: number; readonly alpha: number;
   readonly trailX: Float32Array; readonly trailY: Float32Array; readonly trailCount: number;
 }
-export interface AstralOrbHeresySingularityVisual {
-  readonly active: boolean; readonly x: number; readonly y: number; readonly radiusPx: number;
-  readonly spinRad: number; readonly inhaleProgress: number; readonly pinpointProgress: number;
-  readonly glintProgress: number; readonly safeCeilingY: number;
-}
-export interface AstralOrbHeresySupernovaVisual {
-  readonly active: boolean; readonly x: number; readonly y: number; readonly progress: number;
-  readonly radiusScale: number; readonly safeCeilingY: number;
-}
 export interface AstralOrbHeresyFxVisual {
   readonly active: boolean; readonly heroWakeX: number; readonly heroWakeIntensity: number;
+  readonly mainHandTrailXY?: Float32Array | undefined; readonly mainHandTrailCount?: number | undefined;
+  readonly offHandTrailXY?: Float32Array | undefined; readonly offHandTrailCount?: number | undefined;
+  readonly handTrailAlpha?: number | undefined;
+  readonly claspStrainX?: number | undefined; readonly claspStrainY?: number | undefined;
+  readonly claspStrainIntensity?: number | undefined;
   readonly orbs: readonly AstralOrbHeresyEclipseOrbVisual[];
   readonly singularity: AstralOrbHeresySingularityVisual;
   readonly supernova: AstralOrbHeresySupernovaVisual;
@@ -34,14 +43,6 @@ export interface AstralOrbHeresyFxVisual {
 }
 
 const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
-const STONE_FLECK_ABGR = hexToAbgr('#9da7bd');
-const NEEDLE_ANGLES: readonly number[] = [
-  0.22, 0.56, 0.94, 1.32, 1.84, 2.22, 2.58, 2.94, -0.24, -0.58, -0.96, -1.34, -1.82, -2.2, -2.56, -2.92,
-];
-const NEEDLE_SCALES: readonly number[] = [
-  1.0, 0.72, 0.88, 0.64, 0.92, 0.74, 0.86, 0.68, 0.96, 0.7, 0.84, 0.62, 0.9, 0.76, 0.82, 0.66,
-];
-
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
 // Smooth zero-alloc backdrop atmosphere pass for envLightSnuff (0..1) and explosive 1.35x re-ignition
@@ -109,13 +110,6 @@ export function renderEnvLightSnuffBackdropPass(
   }
 }
 
-function plotClamped(
-  compositor: DualBufferCompositor, px: number, py: number, abgr: number, alpha: number, minCeilY: number, maxFloorY: number,
-): void {
-  const sy = snapPx(py);
-  if (sy >= minCeilY && sy <= maxFloorY) compositor.blendPixel(snapPx(px), sy, abgr, alpha);
-}
-
 function drawClampedLine(
   compositor: DualBufferCompositor, x0: number, y0: number, x1: number, y1: number,
   abgr: number, alpha: number, minCeilY: number, maxFloorY: number,
@@ -154,6 +148,33 @@ function renderHeroHoverWake(
   drawObsidianRimGlowRing(compositor, cx, cy, 3, rx + toSize(3), tier, 0.26 * w, maxFloorY);
 }
 
+function renderClaspStrainSparks(
+  compositor: DualBufferCompositor, sxLog: number, syLog: number, intensity: number,
+  tier: HeresyVisualTier, simTimeMs: number, oxPx: number, oyPx: number, minCeilY: number, maxFloorY: number,
+): void {
+  const s = clamp01(intensity);
+  if (s <= 0.04) return;
+  const cx = toPx(sxLog) + oxPx;
+  const cy = Math.max(minCeilY + 2, Math.min(maxFloorY - 2, toPx(syLog) + oyPx));
+  const rimCol = resolveHeresyRimAbgr(tier);
+  const bucket = Math.floor(simTimeMs / 34);
+
+  for (let i = 0; i < 5; i += 1) {
+    const h = Math.sin((bucket * 17.3 + i * 41.7)) * 43758.5453;
+    const f = h - Math.floor(h);
+    const ang = f * Math.PI * 2;
+    const len = (2.8 + 4.8 * s * (0.4 + 0.6 * ((i * 37) % 10) / 10)) * RENDER_SCALE;
+    const mx = cx + Math.cos(ang + 0.35) * (len * 0.55);
+    const my = cy + Math.sin(ang + 0.35) * (len * 0.55);
+    const ex = cx + Math.cos(ang) * len;
+    const ey = cy + Math.sin(ang) * len;
+    drawClampedLine(compositor, cx, cy + 1, mx, my + 1, INK_ABGR, s * 0.8, minCeilY, maxFloorY);
+    drawClampedLine(compositor, cx, cy, mx, my, i % 2 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, s, minCeilY, maxFloorY);
+    drawClampedLine(compositor, mx, my, ex, ey, rimCol, s * 0.85, minCeilY, maxFloorY);
+  }
+  drawObsidianRimGlowRing(compositor, cx, cy, 1.5, toSize(4.5 + s * 3.5), tier, 0.34 * s, maxFloorY);
+}
+
 function renderEclipseOrbs(
   compositor: DualBufferCompositor, orbs: readonly AstralOrbHeresyEclipseOrbVisual[],
   tier: HeresyVisualTier, oxPx: number, oyPx: number, minCeilY: number, maxFloorY: number,
@@ -167,16 +188,26 @@ function renderEclipseOrbs(
       for (let i = 0; i < orb.trailCount - 1; i += 1) {
         const ax = toPx(orb.trailX[i] ?? orb.x) + oxPx; const ay = toPx(orb.trailY[i] ?? orb.y) + oyPx;
         const bx = toPx(orb.trailX[i + 1] ?? orb.x) + oxPx; const by = toPx(orb.trailY[i + 1] ?? orb.y) + oyPx;
-        const f = ((i + 1) / orb.trailCount) * a;
-        drawClampedLine(compositor, ax, ay + 1, bx, by + 1, INK_ABGR, f * 0.92, minCeilY, maxFloorY);
-        drawClampedLine(compositor, ax, ay - 1, bx, by - 1, INK_ABGR, f * 0.72, minCeilY, maxFloorY);
-        drawClampedLine(compositor, ax, ay, bx, by, f > 0.62 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowMid, f, minCeilY, maxFloorY);
+        const frac = (i + 1) / (orb.trailCount - 1);
+        const f = frac * a;
+        const dx = bx - ax; const dy = by - ay;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len; const ny = dx / len;
+        const halfW = frac > 0.72 ? 2 : frac > 0.36 ? 1 : 0;
+        drawClampedLine(compositor, ax + nx * (halfW + 1), ay + ny * (halfW + 1), bx + nx * (halfW + 1), by + ny * (halfW + 1), INK_ABGR, f * 0.88, minCeilY, maxFloorY);
+        drawClampedLine(compositor, ax - nx * (halfW + 1), ay - ny * (halfW + 1), bx - nx * (halfW + 1), by - ny * (halfW + 1), INK_ABGR, f * 0.82, minCeilY, maxFloorY);
+        for (let o = -halfW; o <= halfW; o += 1) {
+          const col = o === 0 && halfW >= 2 ? OBSIDIAN_CRIMSON_ABGR.voidCore
+            : Math.abs(o) === halfW ? (frac > 0.78 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol)
+              : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+          drawClampedLine(compositor, ax + nx * o, ay + ny * o, bx + nx * o, by + ny * o, col, f, minCeilY, maxFloorY);
+        }
       }
     }
     const cx = toPx(orb.x) + oxPx;
     const cy = Math.max(minCeilY + 4, Math.min(maxFloorY - 4, toPx(orb.y) + oyPx));
-    const rOut = Math.max(4, snapPx(orb.radiusPx * RENDER_SCALE));
-    const rRim = Math.max(3, rOut - 1); const rVoid = Math.max(2, snapPx(rOut * 0.62));
+    const rOut = Math.max(3, snapPx(orb.radiusPx * RENDER_SCALE));
+    const rRim = Math.max(2, rOut - 1); const rVoid = Math.max(1, snapPx(rOut * 0.62));
     const rOut2 = (rOut + 1) * (rOut + 1); const rRim2 = rRim * rRim; const rVoid2 = rVoid * rVoid;
     for (let dy = -(rOut + 1); dy <= rOut + 1; dy += 1) {
       const py = cy + dy;
@@ -195,223 +226,38 @@ function renderEclipseOrbs(
   }
 }
 
-function drawTiltedAccretionHalf(
-  compositor: DualBufferCompositor, cx: number, cy: number, rx: number, ry: number,
-  tiltRad: number, spinRad: number, drawBackHalf: boolean, rimCol: number,
-  alpha: number, minCeilY: number, maxFloorY: number,
+// Sleek tapered obsidian-crimson conductor ribbon trailing Hero's open palms across Hits 1-3
+function renderHandConductorRibbon(
+  compositor: DualBufferCompositor, pts: Float32Array | undefined, count: number, alpha: number,
+  tier: HeresyVisualTier, oxPx: number, oyPx: number, minCeilY: number, maxFloorY: number,
 ): void {
-  const ct = Math.cos(tiltRad); const st = Math.sin(tiltRad);
-  const steps = Math.max(56, snapPx((rx + ry) * 4.4));
-  for (let i = 0; i < steps; i += 1) {
-    const a = spinRad + (i / steps) * Math.PI * 2; const sa = Math.sin(a);
-    if (drawBackHalf ? sa >= 0 : sa < 0) continue;
-    const lx = Math.cos(a) * rx; const ly = sa * ry;
-    const px = cx + lx * ct - ly * st; const py = cy + lx * st + ly * ct;
-    plotClamped(compositor, px, py + 1.2, INK_ABGR, alpha * 0.92, minCeilY, maxFloorY);
-    plotClamped(compositor, px, py - 1.2, INK_ABGR, alpha * 0.85, minCeilY, maxFloorY);
-    plotClamped(compositor, px, py, i % 9 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : i % 3 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowMid, alpha, minCeilY, maxFloorY);
-  }
-}
-
-function renderPinpointGlint(
-  compositor: DualBufferCompositor, cx: number, cy: number, progress: number,
-  tier: HeresyVisualTier, minCeilY: number, maxFloorY: number,
-): void {
-  const p = clamp01(progress);
-  const env = p < 0.22 ? Math.sin((p / 0.22) * Math.PI * 0.5) : p <= 0.85 ? 1 : Math.sin(((1 - p) / 0.15) * Math.PI * 0.5);
-  if (env <= 0.04) return;
+  const safeA = clamp01(alpha);
+  if (!pts || count < 2 || safeA <= 0.04) return;
   const rimCol = resolveHeresyRimAbgr(tier);
-  const armH = (12 + 24 * env) * RENDER_SCALE; const armV = (9 + 18 * env) * RENDER_SCALE;
-  const diag = (3 + 6 * env) * RENDER_SCALE;
-  drawClampedLine(compositor, cx - armH - 1, cy + 1, cx + armH + 1, cy + 1, INK_ABGR, env * 0.9, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx + 1, cy - armV - 1, cx + 1, cy + armV + 1, INK_ABGR, env * 0.9, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx - armH, cy, cx + armH, cy, rimCol, env, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx, cy - armV, cx, cy + armV, rimCol, env, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx - armH * 0.65, cy, cx + armH * 0.65, cy, OBSIDIAN_CRIMSON_ABGR.hotTip, env, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx, cy - armV * 0.65, cx, cy + armV * 0.65, OBSIDIAN_CRIMSON_ABGR.hotTip, env, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx - diag, cy - diag, cx + diag, cy + diag, rimCol, env * 0.85, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx - diag, cy + diag, cx + diag, cy - diag, rimCol, env * 0.85, minCeilY, maxFloorY);
-  compositor.fillRectAlpha(snapPx(cx) - 2, Math.max(minCeilY, Math.min(maxFloorY - 3, snapPx(cy) - 2)), 5, 5, INK_ABGR, env);
-  compositor.fillRectAlpha(snapPx(cx) - 1, Math.max(minCeilY, Math.min(maxFloorY - 2, snapPx(cy) - 1)), 3, 3, OBSIDIAN_CRIMSON_ABGR.hotTip, env);
-  drawObsidianRimGlowRing(compositor, cx, cy, 2, armV * 0.55, tier, 0.48 * env, maxFloorY);
-}
-
-function renderSingularity(
-  compositor: DualBufferCompositor, sing: AstralOrbHeresySingularityVisual,
-  tier: HeresyVisualTier, simTimeMs: number, ox: number, oy: number, oxPx: number, oyPx: number, maxFloorY: number,
-): void {
-  if (!sing.active) return;
-  const minCeilY = Math.max(0, toPx(sing.safeCeilingY) + oyPx);
-  const cx = toPx(sing.x) + oxPx; const cy = Math.max(minCeilY + 4, Math.min(maxFloorY - 4, toPx(sing.y) + oyPx));
-  const rimCol = resolveHeresyRimAbgr(tier); const pin = clamp01(sing.pinpointProgress);
-
-  if (pin < 0.56) {
-    const collapseU = clamp01(pin / 0.56);
-    const rPx = Math.max(2.5, sing.radiusPx * (1 - collapseU * collapseU * 0.92) * RENDER_SCALE);
-    const rVoid = Math.max(2, snapPx(rPx * 0.84));
-    const accRx = rPx * 1.68; const accRy = Math.max(3.5, rPx * 0.44); const tilt = -0.26;
-    const ringAlpha = clamp01((1 - collapseU * 0.85) * (0.55 + sing.inhaleProgress * 0.45));
-
-    drawTiltedAccretionHalf(compositor, cx, cy, accRx * 1.16, accRy * 1.14, tilt, sing.spinRad * 0.75, true, OBSIDIAN_CRIMSON_ABGR.backGlowBright, ringAlpha * 0.85, minCeilY, maxFloorY);
-    drawTiltedAccretionHalf(compositor, cx, cy, accRx, accRy, tilt, sing.spinRad, true, rimCol, ringAlpha, minCeilY, maxFloorY);
-
-    for (let i = 0; i < 12; i += 1) {
-      const cycle = (simTimeMs * 0.0017 + i * 0.0833) % 1;
-      const dist = rPx * (0.95 + (1 - cycle) * 1.75);
-      const ang = sing.spinRad * 1.35 + (i / 12) * Math.PI * 2 + cycle * 2.4;
-      const fx = cx + Math.cos(ang) * dist * 1.25; const fy = cy + Math.sin(ang) * dist * 0.78;
-      const fx2 = cx + Math.cos(ang - 0.16) * (dist + 4.5) * 1.25; const fy2 = cy + Math.sin(ang - 0.16) * (dist + 4.5) * 0.78;
-      const fa = Math.sin(cycle * Math.PI) * ringAlpha;
-      if (fa <= 0.08) continue;
-      drawClampedLine(compositor, fx, fy + 1, fx2, fy2 + 1, INK_ABGR, fa * 0.85, minCeilY, maxFloorY);
-      drawClampedLine(compositor, fx, fy, fx2, fy2, i % 3 === 0 ? STONE_FLECK_ABGR : i % 2 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.hotTip, fa, minCeilY, maxFloorY);
-    }
-
-    const rOuter = snapPx(rPx + 2.2); const rOut2 = rOuter * rOuter; const rMid2 = rPx * rPx; const rVoid2 = rVoid * rVoid;
-    for (let dy = -rOuter; dy <= rOuter; dy += 1) {
-      const py = cy + dy;
-      if (py < minCeilY || py > maxFloorY) continue;
-      const dy2 = dy * dy;
-      for (let dx = -rOuter; dx <= rOuter; dx += 1) {
-        const d2 = dx * dx + dy2;
-        if (d2 > rOut2) continue;
-        if (d2 <= rVoid2) compositor.putPixel(cx + dx, py, OBSIDIAN_CRIMSON_ABGR.voidCore);
-        else if (d2 <= rMid2) compositor.blendPixel(cx + dx, py, Math.abs(dy) >= rVoid * 0.62 && Math.abs(dx) <= rVoid * 0.75 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, 1);
-        else compositor.blendPixel(cx + dx, py, OBSIDIAN_CRIMSON_ABGR.backGlowMid, 0.92);
-      }
-    }
-
-    drawTiltedAccretionHalf(compositor, cx, cy, accRx, accRy, tilt, sing.spinRad, false, rimCol, ringAlpha, minCeilY, maxFloorY);
-    drawTiltedAccretionHalf(compositor, cx, cy, accRx * 1.16, accRy * 1.14, tilt, sing.spinRad * 0.75, false, OBSIDIAN_CRIMSON_ABGR.backGlowBright, ringAlpha * 0.85, minCeilY, maxFloorY);
-    drawObsidianRimGlowRing(compositor, cx, cy, rVoid + 1.5, rPx + toSize(7.5), tier, (tier === 'arch_heresy' ? 0.6 : 0.48) * ringAlpha, maxFloorY);
-
-    if (pin < 0.4) {
-      renderHeresyArcCrackle(compositor, {
-        mode: 'radial', originX: sing.x, originY: sing.y, radiusPx: sing.radiusPx * 1.35, tier, seed: 0xe701,
-        simTimeMs, lifeProgress: 0.15 + sing.inhaleProgress * 0.7, forkCount: tier === 'arch_heresy' ? 3 : 2, offsetX: ox, offsetY: oy,
-      });
-    }
-  }
-
-  if (pin > 0.15) {
-    const pullAlpha = clamp01((pin - 0.15) / 0.85); const reach = (30 * (1 - pin) + 4) * RENDER_SCALE;
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i / 8) * Math.PI * 2 + pin * 1.2;
-      drawClampedLine(compositor, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.72, cx + Math.cos(a) * (reach * 0.25), cy + Math.sin(a) * (reach * 0.18), i % 2 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, pullAlpha * 0.88, minCeilY, maxFloorY);
-    }
-    if (sing.glintProgress > 0.01) renderPinpointGlint(compositor, cx, cy, sing.glintProgress, tier, minCeilY, maxFloorY);
-  }
-}
-
-function addSupernovaOuterLight(
-  compositor: DualBufferCompositor, px: number, py: number, cx: number, cy: number,
-  voidGuard2: number, cg: number, cb: number, weight: number, minCeilY: number, maxFloorY: number,
-): void {
-  const sx = snapPx(px); const sy = snapPx(py);
-  if (sy < minCeilY || sy > maxFloorY) return;
-  const dx = sx - cx; const dy = sy - cy;
-  if (dx * dx + dy * dy > voidGuard2) compositor.addLightPixel(sx, sy, 255, cg, cb, weight);
-}
-
-function renderSupernova(
-  compositor: DualBufferCompositor, sup: AstralOrbHeresySupernovaVisual,
-  tier: HeresyVisualTier, simTimeMs: number, ox: number, oy: number, oxPx: number, oyPx: number, maxFloorY: number,
-): void {
-  if (!sup.active) return;
-  const p = clamp01(sup.progress); const fade = p < 0.25 ? 1 : clamp01(1 - (p - 0.25) / 0.75);
-  if (fade <= 0.03) return;
-  const minCeilY = Math.max(0, toPx(sup.safeCeilingY) + oyPx);
-  const cx = toPx(sup.x) + oxPx; const cy = Math.max(minCeilY + 6, Math.min(maxFloorY - 6, toPx(sup.y) + oyPx));
-  const rimCol = resolveHeresyRimAbgr(tier); const scale = sup.radiusScale;
-  const burst = 0.36 + 0.64 * (1 - Math.pow(1 - Math.min(1, p * 2.15), 4));
   const cg = tier === 'arch_heresy' ? 0 : 23; const cb = tier === 'arch_heresy' ? 40 : 43;
-  const rCore = Math.max(3, snapPx((10.5 * (1 - p * 0.52) + 2.5) * scale * RENDER_SCALE));
-  const voidGuard2 = (rCore + 1.5) * (rCore + 1.5);
-
-  const shockRx = (22 + 94 * burst) * scale * RENDER_SCALE; const shockRy = (12 + 46 * burst) * scale * RENDER_SCALE;
-  const ringSegs = 48;
-  for (let i = 0; i < ringSegs; i += 1) {
-    const a0 = (i / ringSegs) * Math.PI * 2; const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
-    const x0 = cx + Math.cos(a0) * shockRx; const y0 = cy + Math.sin(a0) * shockRy;
-    const x1 = cx + Math.cos(a1) * shockRx; const y1 = cy + Math.sin(a1) * shockRy;
-    drawClampedLine(compositor, x0, y0 + 1, x1, y1 + 1, INK_ABGR, fade * 0.85, minCeilY, maxFloorY);
-    drawClampedLine(compositor, x0, y0 - 1, x1, y1 - 1, INK_ABGR, fade * 0.75, minCeilY, maxFloorY);
-    const col = i % 6 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : i % 2 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
-    drawClampedLine(compositor, x0, y0, x1, y1, col, fade, minCeilY, maxFloorY);
-    if ((i & 1) === 0) addSupernovaOuterLight(compositor, x0, y0, cx, cy, voidGuard2, cg, cb, 0.42 * fade, minCeilY, maxFloorY);
-  }
-
-  for (let i = 0; i < ASTRAL_ORB_HERESY_SUPERNOVA_NEEDLE_COUNT; i += 1) {
-    const ang = NEEDLE_ANGLES[i] ?? 0; const nScale = NEEDLE_SCALES[i] ?? 0.8;
-    const r0 = rCore + (8 + 38 * burst) * nScale * RENDER_SCALE; const r1 = r0 + (16 + 44 * burst) * nScale * RENDER_SCALE;
-    const x0 = cx + Math.cos(ang) * r0; const y0 = cy + Math.sin(ang) * r0 * 0.68;
-    const x1 = cx + Math.cos(ang) * r1; const y1 = cy + Math.sin(ang) * r1 * 0.68;
-    drawClampedLine(compositor, x0, y0 + 1, x1, y1 + 1, INK_ABGR, fade * 0.9, minCeilY, maxFloorY);
-    drawClampedLine(compositor, x0, y0, x1, y1, i % 2 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, fade, minCeilY, maxFloorY);
-  }
-
-  const leftLenX = snapPx((72 + 106 * burst) * scale * RENDER_SCALE);
-  const rightLenX = snapPx((96 + 150 * burst) * scale * RENDER_SCALE);
-  const maxHalfH = Math.max(2, (7.4 * fade + 1.2) * scale * RENDER_SCALE);
-  for (let dx = -leftLenX; dx <= rightLenX; dx += 1) {
-    const span = dx < 0 ? leftLenX : rightLenX;
-    const taper = Math.pow(1 - Math.abs(dx) / Math.max(1, span), 1.55);
-    const hh = Math.max(0, snapPx(maxHalfH * taper)); const px = cx + dx;
-    plotClamped(compositor, px, cy - hh - 1, INK_ABGR, fade, minCeilY, maxFloorY);
-    plotClamped(compositor, px, cy + hh + 1, INK_ABGR, fade, minCeilY, maxFloorY);
-    for (let dy = -hh; dy <= hh; dy += 1) {
-      const ad = hh > 0 ? Math.abs(dy) / hh : 0;
-      plotClamped(compositor, px, cy + dy, ad <= 0.34 ? OBSIDIAN_CRIMSON_ABGR.hotTip : ad <= 0.72 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright, fade, minCeilY, maxFloorY);
+  for (let i = 1; i < count; i += 1) {
+    const frac = i / Math.max(1, count - 1);
+    const segA = safeA * (0.22 + 0.78 * frac);
+    const x0 = toPx(pts[(i - 1) * 2] ?? 0) + oxPx; const y0 = toPx(pts[(i - 1) * 2 + 1] ?? 0) + oyPx;
+    const x1 = toPx(pts[i * 2] ?? 0) + oxPx; const y1 = toPx(pts[i * 2 + 1] ?? 0) + oyPx;
+    const dx = x1 - x0; const dy = y1 - y0; const len = Math.max(1, Math.hypot(dx, dy));
+    const nx = -dy / len; const ny = dx / len;
+    const halfW = frac >= 0.65 ? 1 : 0;
+    drawClampedLine(compositor, x0 + nx * (halfW + 1), y0 + ny * (halfW + 1), x1 + nx * (halfW + 1), y1 + ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segA * 0.85, minCeilY, maxFloorY);
+    drawClampedLine(compositor, x0 - nx * (halfW + 1), y0 - ny * (halfW + 1), x1 - nx * (halfW + 1), y1 - ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segA * 0.85, minCeilY, maxFloorY);
+    for (let o = -halfW; o <= halfW; o += 1) {
+      const col = o === 0 && frac > 0.75 ? OBSIDIAN_CRIMSON_ABGR.hotTip : o === 0 && halfW >= 1 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol;
+      drawClampedLine(compositor, x0 + nx * o, y0 + ny * o, x1 + nx * o, y1 + ny * o, col, segA, minCeilY, maxFloorY);
     }
-    if ((dx & 1) === 0 && hh >= 1) {
-      addSupernovaOuterLight(compositor, px, cy - hh - 2, cx, cy, voidGuard2, cg, cb, 0.44 * fade * taper, minCeilY, maxFloorY);
-      addSupernovaOuterLight(compositor, px, cy + hh + 2, cx, cy, voidGuard2, cg, cb, 0.44 * fade * taper, minCeilY, maxFloorY);
+    if (frac >= 0.5) {
+      const py = snapPx((y0 + y1) * 0.5 + ny * 1.5);
+      if (py >= minCeilY && py <= maxFloorY) compositor.addLightPixel(snapPx((x0 + x1) * 0.5 + nx * 1.5), py, 255, cg, cb, 0.34 * segA);
     }
   }
-
-  const halfLenV = snapPx((58 + 76 * burst) * scale * RENDER_SCALE);
-  const upSpan = Math.min(Math.max(12, cy - minCeilY - 3), halfLenV);
-  const downSpan = Math.min(Math.max(12, maxFloorY - cy - 2), halfLenV);
-  const maxHalfW = Math.max(2, (6.8 * fade + 1.1) * scale * RENDER_SCALE);
-  for (let dy = -upSpan; dy <= downSpan; dy += 1) {
-    const py = cy + dy;
-    if (py < minCeilY || py > maxFloorY) continue;
-    const spanV = dy < 0 ? upSpan : downSpan;
-    const taper = Math.pow(1 - Math.min(1, Math.abs(dy) / Math.max(1, spanV)), 1.55);
-    const hw = Math.max(0, snapPx(maxHalfW * taper));
-    compositor.blendPixel(cx - hw - 1, py, INK_ABGR, fade);
-    compositor.blendPixel(cx + hw + 1, py, INK_ABGR, fade);
-    for (let dx = -hw; dx <= hw; dx += 1) {
-      const ad = hw > 0 ? Math.abs(dx) / hw : 0;
-      compositor.blendPixel(cx + dx, py, ad <= 0.34 ? OBSIDIAN_CRIMSON_ABGR.hotTip : ad <= 0.72 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright, fade);
-    }
-    if ((dy & 1) === 0 && hw >= 1) {
-      addSupernovaOuterLight(compositor, cx - hw - 2, py, cx, cy, voidGuard2, cg, cb, 0.42 * fade * taper, minCeilY, maxFloorY);
-      addSupernovaOuterLight(compositor, cx + hw + 2, py, cx, cy, voidGuard2, cg, cb, 0.42 * fade * taper, minCeilY, maxFloorY);
-    }
-  }
-
-  const diagSpan = snapPx((26 + 38 * burst) * scale * RENDER_SCALE);
-  drawClampedLine(compositor, cx - diagSpan, cy - diagSpan, cx + diagSpan, cy + diagSpan, rimCol, fade * 0.85, minCeilY, maxFloorY);
-  drawClampedLine(compositor, cx - diagSpan, cy + diagSpan, cx + diagSpan, cy - diagSpan, rimCol, fade * 0.85, minCeilY, maxFloorY);
-
-  const rRim = rCore + 2; const rRim2 = rRim * rRim; const rCore2 = rCore * rCore;
-  for (let dy = -rRim; dy <= rRim; dy += 1) {
-    const py = cy + dy;
-    if (py < minCeilY || py > maxFloorY) continue;
-    const dy2 = dy * dy;
-    for (let dx = -rRim; dx <= rRim; dx += 1) {
-      const d2 = dx * dx + dy2;
-      if (d2 > rRim2) continue;
-      if (d2 <= rCore2) compositor.putPixel(cx + dx, py, OBSIDIAN_CRIMSON_ABGR.voidCore);
-      else compositor.blendPixel(cx + dx, py, d2 <= (rCore + 1) * (rCore + 1) ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, fade);
-    }
-  }
-  drawObsidianRimGlowRing(compositor, cx, cy, rCore + 1.5, rCore + toSize(9), tier, (tier === 'arch_heresy' ? 0.62 : 0.52) * fade, maxFloorY);
-  renderHeresyArcCrackle(compositor, {
-    mode: 'radial', originX: sup.x, originY: sup.y, radiusPx: (24 + 44 * burst) * scale,
-    tier, seed: 0xe750, simTimeMs, lifeProgress: p, forkCount: tier === 'arch_heresy' ? 3 : 2, offsetX: ox, offsetY: oy,
-  });
+  const tx = toPx(pts[(count - 1) * 2] ?? 0) + oxPx;
+  const ty = Math.min(maxFloorY, Math.max(minCeilY, toPx(pts[(count - 1) * 2 + 1] ?? 0) + oyPx));
+  compositor.fillRectAlpha(tx - 1, ty - 1, 2, 2, OBSIDIAN_CRIMSON_ABGR.hotTip, safeA);
+  drawObsidianHotTipGlow(compositor, tx, ty, 0.45 * safeA, 1, maxFloorY);
 }
 
 export function renderAstralOrbHeresyFx(compositor: DualBufferCompositor, fx: AstralOrbHeresyFxVisual, ox = 0, oy = 0): void {
@@ -420,7 +266,15 @@ export function renderAstralOrbHeresyFx(compositor: DualBufferCompositor, fx: As
   const maxFloorY = INTERNAL_FLOOR_Y + oyPx;
   const minCeilY = Math.max(0, toPx(fx.singularity.safeCeilingY) + oyPx);
   if (fx.heroWakeIntensity > 0.04) renderHeroHoverWake(compositor, fx.heroWakeX, fx.heroWakeIntensity, fx.tier, fx.simTimeMs, oxPx, maxFloorY);
+  const trailA = fx.handTrailAlpha ?? 0;
+  if (trailA > 0.04) {
+    renderHandConductorRibbon(compositor, fx.offHandTrailXY, fx.offHandTrailCount ?? 0, trailA, fx.tier, oxPx, oyPx, minCeilY, maxFloorY);
+    renderHandConductorRibbon(compositor, fx.mainHandTrailXY, fx.mainHandTrailCount ?? 0, trailA, fx.tier, oxPx, oyPx, minCeilY, maxFloorY);
+  }
+  if ((fx.claspStrainIntensity ?? 0) > 0.04) {
+    renderClaspStrainSparks(compositor, fx.claspStrainX ?? 0, fx.claspStrainY ?? 0, fx.claspStrainIntensity ?? 0, fx.tier, fx.simTimeMs, oxPx, oyPx, minCeilY, maxFloorY);
+  }
   renderEclipseOrbs(compositor, fx.orbs, fx.tier, oxPx, oyPx, minCeilY, maxFloorY);
-  if (fx.singularity.active) renderSingularity(compositor, fx.singularity, fx.tier, fx.simTimeMs, ox, oy, oxPx, oyPx, maxFloorY);
-  if (fx.supernova.active) renderSupernova(compositor, fx.supernova, fx.tier, fx.simTimeMs, ox, oy, oxPx, oyPx, maxFloorY);
+  if (fx.singularity.active) renderSpinningEventHorizon(compositor, fx.singularity, fx.tier, fx.simTimeMs, ox, oy, oxPx, oyPx, maxFloorY);
+  if (fx.supernova.active) renderSmoothConcaveSupernova(compositor, fx.supernova, fx.tier, fx.simTimeMs, ox, oy, oxPx, oyPx, maxFloorY, fx.heroWakeX);
 }

@@ -46,6 +46,8 @@ export {
 
 export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS = 980;
 export const ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS = 1940;
+export const ASTRAL_ORB_CRIT_SHARD3_DIVE_MS = 260;
+export const ASTRAL_ORB_CRIT_RING_BLOOM_MS = 180;
 export const ASTRAL_ORB_CRIT_COLLAPSE_DURATION_MS = 440;
 export const ASTRAL_ORB_NORMAL_RECOIL_IMPULSE_PX_S = 52;
 export const ASTRAL_ORB_CRIT_RECOIL_IMPULSE_PX_S = 64;
@@ -69,17 +71,16 @@ interface ActiveCollapsingStar {
 }
 
 export interface AstralOrbRunnerState {
-  readonly spring: PropSpringState; springInitialized: boolean; phaseRad: number; bobFrame: number;
-  glowIntensity: number; surrenderDimT: number; isCritOverdrive: boolean; isBacklashFlare: boolean; orbHidden: boolean;
-  handheldReleased: boolean; reformStartedForAction: boolean; lastActionRef: LiveActionState | null;
-  reform: ActiveOrbReform | null;
-  snapJoltFired: boolean; whiffLaunched: boolean; starCollapseLaunched: boolean; starPullAccumMs: number;
-  orbMoteAccumMs: number; backlashPinch: AstralOrbBacklashPulseVisual | null;
-  backlashImplode: ActiveOrbBacklashImplode | null;
+  readonly spring: PropSpringState; springInitialized: boolean; lastPostStepSpringX: number; lastEntryRootX: number;
+  phaseRad: number; bobFrame: number; glowIntensity: number; surrenderDimT: number; isCritOverdrive: boolean;
+  isBacklashFlare: boolean; orbHidden: boolean; handheldReleased: boolean; reformStartedForAction: boolean;
+  lastActionRef: LiveActionState | null; reform: ActiveOrbReform | null; snapJoltFired: boolean;
+  whiffLaunched: boolean; starCollapseLaunched: boolean; starPullAccumMs: number; orbMoteAccumMs: number;
+  backlashPinch: AstralOrbBacklashPulseVisual | null; backlashImplode: ActiveOrbBacklashImplode | null;
   readonly launchedHits: Set<number>; readonly spheres: ActiveGravitySphere[];
   readonly stagingShards: AstralOrbCritShardVisual[]; readonly cometShards: ActiveCometShard[];
-  collapsingStar: ActiveCollapsingStar | null; readonly bursts: ActiveOrbBurst[];
-  readonly cosmicMotes: ActiveOrbCosmicMote[]; smokeCurl: ActiveOrbSmoke | null;
+  readonly shard3Trail: AstralOrbTrailPoint[]; collapsingStar: ActiveCollapsingStar | null;
+  readonly bursts: ActiveOrbBurst[]; readonly cosmicMotes: ActiveOrbCosmicMote[]; smokeCurl: ActiveOrbSmoke | null;
 }
 
 export interface AstralOrbStepContext {
@@ -97,24 +98,23 @@ const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 export function createAstralOrbRunnerState(): AstralOrbRunnerState {
   return {
     spring: createPropSpringState({ omegaRadS: 18, maxJoltSpeedPxS: 180, maxDisplacementPx: 26 }),
-    springInitialized: false, phaseRad: 0, bobFrame: 0, glowIntensity: 0.36, surrenderDimT: 0,
-    isCritOverdrive: false, isBacklashFlare: false, orbHidden: false,
-    handheldReleased: false, reformStartedForAction: false, lastActionRef: null, reform: null,
-    snapJoltFired: false, whiffLaunched: false, starCollapseLaunched: false, starPullAccumMs: 0,
-    orbMoteAccumMs: 0, backlashPinch: null, backlashImplode: null,
-    launchedHits: new Set<number>(), spheres: [], stagingShards: [], cometShards: [],
+    springInitialized: false, lastPostStepSpringX: 0, lastEntryRootX: 0, phaseRad: 0, bobFrame: 0, glowIntensity: 0.36,
+    surrenderDimT: 0, isCritOverdrive: false, isBacklashFlare: false, orbHidden: false, handheldReleased: false,
+    reformStartedForAction: false, lastActionRef: null, reform: null, snapJoltFired: false, whiffLaunched: false,
+    starCollapseLaunched: false, starPullAccumMs: 0, orbMoteAccumMs: 0, backlashPinch: null, backlashImplode: null,
+    launchedHits: new Set<number>(), spheres: [], stagingShards: [], cometShards: [], shard3Trail: [],
     collapsingStar: null, bursts: [], cosmicMotes: [], smokeCurl: null,
   };
 }
 
 export function clearAstralOrbRunnerState(state: AstralOrbRunnerState): void {
-  state.springInitialized = false; state.glowIntensity = 0.36; state.surrenderDimT = 0; state.isCritOverdrive = false;
-  state.isBacklashFlare = false; state.orbHidden = false;
+  state.springInitialized = false; state.lastPostStepSpringX = 0; state.lastEntryRootX = 0; state.glowIntensity = 0.36;
+  state.surrenderDimT = 0; state.isCritOverdrive = false; state.isBacklashFlare = false; state.orbHidden = false;
   state.handheldReleased = false; state.reformStartedForAction = false; state.lastActionRef = null; state.reform = null;
   state.snapJoltFired = false; state.whiffLaunched = false; state.starCollapseLaunched = false; state.starPullAccumMs = 0;
   state.orbMoteAccumMs = 0; state.backlashPinch = null; state.backlashImplode = null;
   state.launchedHits.clear(); state.spheres.length = 0; state.stagingShards.length = 0;
-  state.cometShards.length = 0; state.collapsingStar = null; state.bursts.length = 0;
+  state.cometShards.length = 0; state.shard3Trail.length = 0; state.collapsingStar = null; state.bursts.length = 0;
   state.cosmicMotes.length = 0; state.smokeCurl = null;
 }
 
@@ -124,39 +124,31 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
     if (hitstopActive) stepAstralOrbHitstopParticles(state, dtMs, true);
   });
   const sockets = attackerRig.getSockets();
-  const handMain = sockets.hand_main;
-  const handOff = sockets.hand_off;
-  const head = sockets.head;
-  const facing = attackerRig.getFacing();
-  const verdict = liveAction?.request.verdict ?? null;
+  const handMain = sockets.hand_main; const handOff = sockets.hand_off; const head = sockets.head;
+  const facing = attackerRig.getFacing(); const verdict = liveAction?.request.verdict ?? null;
   const isOrbAction = liveAction !== null && liveAction.request.weaponId === 'astral_orb';
   const isOrbHeresy = isOrbAction && liveAction.clipSlot === 'heresy_crit';
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
-  const rootX = attackerRig.getRootX();
-  const isEquipped = ctx.isEquipped !== false;
+  const rootX = attackerRig.getRootX(); const isEquipped = ctx.isEquipped !== false;
+  // Unwind prior-tick post-step recoil shift so spring & reform stay 1:1 locked to live palm coords
+  const unwoundShiftX = state.springInitialized ? (state.spring.x - state.lastPostStepSpringX) - (rootX - state.lastEntryRootX) : 0;
+  if (state.springInitialized && Math.abs(unwoundShiftX) > 1e-6) { state.spring.x -= unwoundShiftX; state.spring.targetX -= unwoundShiftX; }
 
   if (isOrbAction && state.lastActionRef !== liveAction) {
-    state.lastActionRef = liveAction;
-    state.handheldReleased = false;
-    state.reformStartedForAction = false;
-    state.reform = null;
+    state.lastActionRef = liveAction; state.handheldReleased = false; state.reformStartedForAction = false; state.reform = null; state.shard3Trail.length = 0;
   } else if (!isOrbAction && state.lastActionRef !== null) {
-    state.lastActionRef = null;
+    state.lastActionRef = null; state.shard3Trail.length = 0;
   }
 
   state.phaseRad = (state.phaseRad + (simDtMs / 1000) * 2.8) % (Math.PI * 2);
   state.bobFrame = Math.floor(Math.max(0, simTimeMs) / (1000 / 12)) % 12;
   state.stagingShards.length = 0;
 
-  // Phase-shifted 12 FPS float bob hovering cleanly in front of open palm
   const phaseBob = Math.sin((state.bobFrame / 12) * Math.PI * 2 + 0.9) * 1.1;
   const rawPalmX = handMain.x + 2.8 * facing;
-  const palmTargetX = (rawPalmX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX
-    ? rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing
-    : rawPalmX;
+  const palmTargetX = (rawPalmX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX ? rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing : rawPalmX;
   const palmTargetY = computeOrbSafeOverheadY(lanePreset, handMain.y - 4.2 + phaseBob, 6);
-  let targetX = palmTargetX;
-  let targetY = palmTargetY;
+  let targetX = palmTargetX; let targetY = palmTargetY;
   let glowIntensity = 0.36; let isCritOverdrive = false; let isBacklashFlare = false; let orbHidden = false;
   const isBacklash = isOrbAction && verdict === 'Backlash';
 
@@ -166,8 +158,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       orbHidden = true; state.snapJoltFired = false;
       targetX = palmTargetX; targetY = computeOrbSafeOverheadY(lanePreset, handMain.y - 7.0, 6);
     } else {
-      orbHidden = false;
-      glowIntensity = victoryFlourishElapsedMs < ASTRAL_ORB_FLOURISH_SNAP_MS + 320 ? 0.62 : 0.38;
+      orbHidden = false; glowIntensity = victoryFlourishElapsedMs < ASTRAL_ORB_FLOURISH_SNAP_MS + 320 ? 0.62 : 0.38;
       if (!state.snapJoltFired) { state.snapJoltFired = true; applyPropHitJolt(state.spring, 0, -52); }
     }
   } else if (isOrbAction && liveAction) {
@@ -175,11 +166,8 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       isCritOverdrive = true;
       if (liveAction.elapsedMs < ASTRAL_ORB_HERESY_ORB_RELEASE_MS) {
         const u = clamp01(liveAction.elapsedMs / ASTRAL_ORB_HERESY_ORB_RELEASE_MS);
-        targetX = palmTargetX + 3 * u * facing;
-        targetY = computeOrbSafeOverheadY(lanePreset, palmTargetY - 9 * u, 8);
-      } else if (!state.reformStartedForAction) {
-        state.handheldReleased = true;
-      }
+        targetX = palmTargetX + 3 * u * facing; targetY = computeOrbSafeOverheadY(lanePreset, palmTargetY - 9 * u, 8);
+      } else if (!state.reformStartedForAction) state.handheldReleased = true;
       glowIntensity = state.handheldReleased ? 0.64 : 0.48;
     } else if (verdict === 'Crit') {
       isCritOverdrive = true;
@@ -187,11 +175,8 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       const overheadY = computeOrbSafeOverheadY(lanePreset, head.y - 14, 8);
       if (liveAction.elapsedMs < 220) {
         const u = clamp01(liveAction.elapsedMs / 220);
-        targetX = palmTargetX + (overheadX - palmTargetX) * u;
-        targetY = palmTargetY + (overheadY - palmTargetY) * u;
-      } else if (!state.reformStartedForAction) {
-        state.handheldReleased = true;
-      }
+        targetX = palmTargetX + (overheadX - palmTargetX) * u; targetY = palmTargetY + (overheadY - palmTargetY) * u;
+      } else if (!state.reformStartedForAction) state.handheldReleased = true;
       glowIntensity = state.handheldReleased ? 0.64 : 0.42;
     } else if (verdict === 'Backlash') {
       isBacklashFlare = liveAction.elapsedMs >= ASTRAL_ORB_BACKLASH_PINCH_START_MS && liveAction.elapsedMs <= 390;
@@ -201,17 +186,11 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
         targetX = (handMain.x + handOff.x) * 0.5 + 0.8 * facing + Math.sin(p * 42) * 1.1;
         targetY = computeOrbSafeOverheadY(lanePreset, Math.min(handMain.y, handOff.y) - 2.6 + Math.cos(p * 37) * 0.9, 6);
       }
-    } else {
-      glowIntensity = activeElapsed >= 0 ? 0.5 : 0.36;
-    }
-  } else {
-    state.snapJoltFired = false;
-  }
+    } else { glowIntensity = activeElapsed >= 0 ? 0.5 : 0.36; }
+  } else { state.snapJoltFired = false; }
 
   targetY = computeOrbSafeOverheadY(lanePreset, targetY, 6);
-  if (!isBacklash && (targetX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX) {
-    targetX = rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing;
-  }
+  if (!isBacklash && (targetX - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX) targetX = rootX + ASTRAL_ORB_TORSO_CLEARANCE_PX * facing;
 
   const muzzleX = (state.springInitialized ? state.spring.x : targetX) + 2 * facing;
   const muzzleY = state.springInitialized ? state.spring.y : targetY;
@@ -280,7 +259,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
     if (critResolved) {
       state.reformStartedForAction = true;
       state.reform = {
-        x: palmTargetX, y: palmTargetY, elapsedMs: 0,
+        x: palmTargetX + unwoundShiftX, y: palmTargetY, elapsedMs: 0,
         durationMs: ASTRAL_ORB_REFORM_DURATION_MS,
         isCritOverdrive: isOrbAction && verdict === 'Crit', snappedIn: false,
       };
@@ -288,31 +267,24 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   }
 
   if (state.reform) {
-    state.reform.x = palmTargetX;
-    state.reform.y = palmTargetY;
+    state.reform.x = palmTargetX + unwoundShiftX; state.reform.y = palmTargetY;
     state.reform.elapsedMs += simDtMs;
     const rp = clamp01(state.reform.elapsedMs / Math.max(1, state.reform.durationMs));
     if (rp < ASTRAL_ORB_REFORM_SNAP_FRAC) {
       orbHidden = true;
     } else {
       if (!state.reform.snappedIn) {
-        state.reform.snappedIn = true;
-        state.handheldReleased = false;
-        resetPropSpring(state.spring, palmTargetX, palmTargetY);
-        state.springInitialized = true;
+        state.reform.snappedIn = true; state.handheldReleased = false;
+        resetPropSpring(state.spring, palmTargetX, palmTargetY); state.springInitialized = true;
       }
       orbHidden = false;
-      const snapFade = 1 - clamp01((rp - ASTRAL_ORB_REFORM_SNAP_FRAC) / (1 - ASTRAL_ORB_REFORM_SNAP_FRAC));
-      glowIntensity = Math.max(glowIntensity, 0.36 + 0.28 * snapFade);
+      glowIntensity = Math.max(glowIntensity, 0.36 + 0.28 * (1 - clamp01((rp - ASTRAL_ORB_REFORM_SNAP_FRAC) / (1 - ASTRAL_ORB_REFORM_SNAP_FRAC))));
     }
     if (state.reform.elapsedMs >= state.reform.durationMs) state.reform = null;
-  } else if (state.handheldReleased) {
-    orbHidden = true;
-  }
+  } else if (state.handheldReleased) orbHidden = true;
 
   if (!state.springInitialized || (orbHidden && !isBacklash)) {
-    resetPropSpring(state.spring, targetX, targetY);
-    state.springInitialized = true;
+    resetPropSpring(state.spring, targetX, targetY); state.springInitialized = true;
   } else {
     stepPropSpring(state.spring, targetX, targetY, simDtMs, false);
     if (!isBacklash && (state.spring.x - rootX) * facing < ASTRAL_ORB_TORSO_CLEARANCE_PX) {
@@ -320,20 +292,15 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       if (state.spring.vx * facing < 0) state.spring.vx = 0;
     }
   }
+  state.lastPostStepSpringX = state.spring.x; state.lastEntryRootX = rootX;
+  if (state.reform?.snappedIn) { state.reform.x = state.spring.x + unwoundShiftX; state.reform.y = state.spring.y; }
   state.glowIntensity = glowIntensity; state.surrenderDimT = 0; state.isCritOverdrive = isCritOverdrive;
   state.isBacklashFlare = isBacklashFlare; state.orbHidden = orbHidden;
 
-  if (
-    isOrbAction && liveAction && verdict === 'Backlash' &&
-    liveAction.elapsedMs >= ASTRAL_ORB_BACKLASH_PINCH_START_MS &&
-    liveAction.elapsedMs < ASTRAL_ORB_BACKLASH_IMPLODE_MS &&
-    state.backlashImplode === null
-  ) {
+  if (isOrbAction && liveAction && verdict === 'Backlash' && liveAction.elapsedMs >= ASTRAL_ORB_BACKLASH_PINCH_START_MS && liveAction.elapsedMs < ASTRAL_ORB_BACKLASH_IMPLODE_MS && state.backlashImplode === null) {
     const p = clamp01((liveAction.elapsedMs - ASTRAL_ORB_BACKLASH_PINCH_START_MS) / (ASTRAL_ORB_BACKLASH_IMPLODE_MS - ASTRAL_ORB_BACKLASH_PINCH_START_MS));
     state.backlashPinch = { phase: 'pinch', x: state.spring.x, y: state.spring.y, progress: p };
-  } else {
-    state.backlashPinch = null;
-  }
+  } else state.backlashPinch = null;
 
   if (isEquipped && !ctx.suppressAmbientMotes && !orbHidden && simDtMs > 0) {
     state.orbMoteAccumMs += simDtMs;
@@ -408,21 +375,42 @@ function stepAstralOrbCritChoreography(
   const beamHalfW = computeAstralOrbRayHalfWidthPx(defHb.width * 0.5);
   if (activeElapsed >= ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS && activeElapsed < ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS) {
     const inhaleElapsed = activeElapsed - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS;
-    const streakU = clamp01(inhaleElapsed / 145);
-    const easeStreak = 1 - (1 - streakU) * (1 - streakU);
     const diveStartX = splitCenterX + 8 * facing;
     const diveStartY = Math.max(safeCeil + 8, splitCenterY - 2);
-    const curX = diveStartX + (starX - diveStartX) * easeStreak;
-    const curY = Math.min(ARENA_FLOOR_Y, diveStartY + (ARENA_FLOOR_Y - diveStartY) * easeStreak);
+    const ctrlX = diveStartX + (starX - diveStartX) * 0.56;
+    const ctrlY = Math.max(safeCeil + 8, diveStartY - 22);
+    const endY = ARENA_FLOOR_Y - 2;
+    let curX = starX; let curY = ARENA_FLOOR_Y;
+    if (inhaleElapsed < ASTRAL_ORB_CRIT_SHARD3_DIVE_MS) {
+      const rawU = clamp01(inhaleElapsed / ASTRAL_ORB_CRIT_SHARD3_DIVE_MS);
+      const u = rawU * (0.68 + 0.32 * rawU);
+      const inv = 1 - u;
+      curX = inv * inv * diveStartX + 2 * inv * u * ctrlX + u * u * starX;
+      curY = Math.min(endY, Math.max(safeCeil + 6, inv * inv * diveStartY + 2 * inv * u * ctrlY + u * u * endY));
+      const tx = 2 * inv * (ctrlX - diveStartX) + 2 * u * (starX - ctrlX);
+      const ty = 2 * inv * (ctrlY - diveStartY) + 2 * u * (endY - ctrlY);
+      state.shard3Trail.push({ x: curX, y: curY });
+      if (state.shard3Trail.length > 7) state.shard3Trail.shift();
+      const morphScale = rawU > 0.84 ? Math.max(0.42, 1.0 - ((rawU - 0.84) / 0.16) * 0.58) : 1.0;
+      state.stagingShards.push({
+        shardIndex: 2, x: curX, y: curY, angleRad: Math.atan2(ty, tx),
+        scale: morphScale, diving: true, trail: [...state.shard3Trail],
+      });
+    } else {
+      state.shard3Trail.length = 0;
+    }
     state.collapsingStar = {
       x: curX, y: curY, startY: ARENA_FLOOR_Y, targetY: rayTopY, focusY: defHb.centerY,
       beamHalfWidthPx: beamHalfW, direction: 'up', phase: 'inhale',
       elapsedMs: inhaleElapsed, durationMs: ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS,
       spinRad: inhaleElapsed * 0.0085,
     };
-    state.starPullAccumMs += simDtMs;
-    while (state.starPullAccumMs >= 36) { state.starPullAccumMs -= 36; spawnOrbGravityWellPullMote(pools, rng, curX, ARENA_FLOOR_Y, beamHalfW); }
+    if (inhaleElapsed >= ASTRAL_ORB_CRIT_SHARD3_DIVE_MS - 20) {
+      state.starPullAccumMs += simDtMs;
+      while (state.starPullAccumMs >= 36) { state.starPullAccumMs -= 36; spawnOrbGravityWellPullMote(pools, rng, starX, ARENA_FLOOR_Y, beamHalfW); }
+    }
   } else if (!state.starCollapseLaunched && activeElapsed >= ASTRAL_ORB_CRIT_INHALE_ACTIVE_END_MS) {
+    state.shard3Trail.length = 0;
     state.starCollapseLaunched = true;
     state.collapsingStar = {
       x: starX, y: defHb.centerY, startY: ARENA_FLOOR_Y, targetY: rayTopY, focusY: defHb.centerY,

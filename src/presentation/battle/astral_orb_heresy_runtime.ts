@@ -4,18 +4,18 @@ import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
 import { computeAvailableRunwayPx, computeLandingKineticEnergy, computeTotalMassKg, solveCoulombSkidParams } from '../physics/kinematics_solver.ts';
 import { HEROIC_GRAVITY_PX_S2 } from '../physics/physics_types.ts';
 import {
-  ASTRAL_ORB_HERESY_ORB_COUNT, ASTRAL_ORB_HERESY_TRAIL_CAP,
+  ASTRAL_ORB_HERESY_HAND_TRAIL_CAP, ASTRAL_ORB_HERESY_ORB_COUNT, ASTRAL_ORB_HERESY_TRAIL_CAP,
   type AstralOrbHeresyEclipseOrbVisual, type AstralOrbHeresyFxVisual,
   type AstralOrbHeresySingularityVisual, type AstralOrbHeresySupernovaVisual,
 } from '../render/astral_orb_heresy_fx.ts';
 import {
-  ASTRAL_ORB_HERESY_DESCENT_START_MS, ASTRAL_ORB_HERESY_DRAG_END_MS, ASTRAL_ORB_HERESY_DRAG_START_MS,
-  ASTRAL_ORB_HERESY_HIT1_ABS_MS, ASTRAL_ORB_HERESY_HIT2_ABS_MS, ASTRAL_ORB_HERESY_HIT3_ABS_MS,
-  ASTRAL_ORB_HERESY_HIT4_ABS_MS, ASTRAL_ORB_HERESY_LAND_ABSORB_END_MS, ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS,
-  ASTRAL_ORB_HERESY_MERGE_END_MS, ASTRAL_ORB_HERESY_ORBIT1_LAUNCH_MS, ASTRAL_ORB_HERESY_ORBIT2_LAUNCH_MS,
-  ASTRAL_ORB_HERESY_ORBIT3_LAUNCH_MS, ASTRAL_ORB_HERESY_ORB_RELEASE_MS, ASTRAL_ORB_HERESY_PINPOINT_START_MS,
-  ASTRAL_ORB_HERESY_REIGNITE_DURATION_MS, ASTRAL_ORB_HERESY_SINGULARITY_START_MS,
-  ASTRAL_ORB_HERESY_SUPERNOVA_DURATION_MS, ASTRAL_ORB_HERESY_TOUCHDOWN_MS,
+  ASTRAL_ORB_HERESY_COMPRESS_START_MS, ASTRAL_ORB_HERESY_DESCENT_START_MS, ASTRAL_ORB_HERESY_DRAG_END_MS,
+  ASTRAL_ORB_HERESY_DRAG_START_MS, ASTRAL_ORB_HERESY_HIT1_ABS_MS, ASTRAL_ORB_HERESY_HIT2_ABS_MS,
+  ASTRAL_ORB_HERESY_HIT3_ABS_MS, ASTRAL_ORB_HERESY_HIT4_ABS_MS, ASTRAL_ORB_HERESY_LAND_ABSORB_END_MS,
+  ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS, ASTRAL_ORB_HERESY_MERGE_END_MS, ASTRAL_ORB_HERESY_ORB_RELEASE_MS,
+  ASTRAL_ORB_HERESY_PINPOINT_START_MS, ASTRAL_ORB_HERESY_REIGNITE_DURATION_MS,
+  ASTRAL_ORB_HERESY_SILENCE_DURATION_MS, ASTRAL_ORB_HERESY_SINGULARITY_START_MS,
+  ASTRAL_ORB_HERESY_SUPERNOVA_DURATION_MS, ASTRAL_ORB_HERESY_TOUCHDOWN_MS, sampleEventHorizonCompression,
 } from '../render/clips/astral_orb_heresy_clip.ts';
 import { getSafeCeilingY } from '../render/clips/clip_contracts.ts';
 import { type HeresyVisualTier, isHeresyActive, resolveHeresyRimHex } from '../render/heresy_vfx.ts';
@@ -41,6 +41,8 @@ import {
 import { computeShoveImpulseForTargetDistance } from './sword_heresy_runtime.ts';
 
 export const ASTRAL_ORB_HERESY_LEVITATE_PX = 9.0;
+export const ASTRAL_ORB_HERESY_ASCENSION_SURGE_DESKTOP_PX = 5.0;
+export const ASTRAL_ORB_HERESY_ASCENSION_SURGE_PORTRAIT_PX = 4.0;
 export const ASTRAL_ORB_HERESY_DRAG_DESKTOP_PX: Readonly<Record<SkeletonArchetypeId, number>> = { Humanoid: 20, ClockworkConstruct: 20, FloatingCaster: 20, HeavyBrute: 10, ColossalPinnacle: 5 };
 export const ASTRAL_ORB_HERESY_DRAG_PORTRAIT_PX: Readonly<Record<SkeletonArchetypeId, number>> = { Humanoid: 10, ClockworkConstruct: 10, FloatingCaster: 10, HeavyBrute: 5, ColossalPinnacle: 3 };
 export const ASTRAL_ORB_HERESY_SKID_TARGET_DESKTOP_PX: Readonly<Record<SkeletonArchetypeId, number>> = { Humanoid: 65, ClockworkConstruct: 65, FloatingCaster: 65, HeavyBrute: 36, ColossalPinnacle: 18 };
@@ -77,14 +79,62 @@ export interface AstralOrbHeresyStepInput {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 interface OrbSlot { readonly visual: Mutable<AstralOrbHeresyEclipseOrbVisual>; lastTrailMs: number; }
 
+const TAU = Math.PI * 2;
+const ORBIT_HIT_MS = new Float32Array([ASTRAL_ORB_HERESY_HIT1_ABS_MS, ASTRAL_ORB_HERESY_HIT2_ABS_MS, ASTRAL_ORB_HERESY_HIT3_ABS_MS]);
+const ORBIT_PERIOD_MS = new Float32Array([1160, 1280, 1420]);
+const ORBIT_DIRS = new Float32Array([-1, 1, 1]);
+const ORBIT_TILTS = new Float32Array([0.05, -0.06, 0.03]);
+const ORBIT_BASE_OMEGA = 0.0095;
+const PINPOINT_RADIUS_PX = 2.5;
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+function softClampY(y: number, minY: number, maxY: number): number {
+  const margin = 4;
+  if (y < minY + margin) return minY + margin * Math.exp((y - (minY + margin)) / margin);
+  if (y > maxY - margin) return maxY - margin * Math.exp(((maxY - margin) - y) / margin);
+  return y;
+}
+
+// Continuous C1-smooth tilted elliptical orbital equation: sweeping sky/low arcs, exact hit.t pass-through, speed > 0 every frame
+function evalContinuousOrbitPos(
+  i: number, tMs: number, stageX: number, stageY: number, defX: number, defY: number, safeCeil: number, out: Float32Array,
+): void {
+  const hitT = ORBIT_HIT_MS[i] ?? ASTRAL_ORB_HERESY_HIT1_ABS_MS;
+  const period = ORBIT_PERIOD_MS[i] ?? 1340;
+  const dir = ORBIT_DIRS[i] ?? 1;
+  const tilt = ORBIT_TILTS[i] ?? 0;
+  const theta = ((tMs - hitT) / period) * TAU * dir;
+  const rx = Math.max(28, Math.min(82, (defX - stageX) * 0.42));
+  const minCy = safeCeil + 44; const maxCy = ARENA_FLOOR_Y - 46;
+  const baseCy = Math.max(minCy, Math.min(maxCy, defY - 18));
+  const cy = i === 0 ? Math.min(maxCy + 8, baseCy + 10) : i === 1 ? Math.max(minCy - 4, baseCy - 12) : baseCy;
+  const maxBot = Math.max(22, (ARENA_FLOOR_Y - 12) - cy);
+  const maxTop = Math.max(22, cy - (safeCeil + 12));
+  const ry = i === 0 ? Math.min(34, maxBot, maxTop) : i === 1 ? Math.min(42, maxBot, maxTop) : Math.min(28, maxBot, maxTop);
+  const dxE = (Math.cos(theta) - 1) * rx;
+  const dyE = Math.sin(theta) * ry;
+  const ct = Math.cos(tilt); const st = Math.sin(tilt);
+  const fullX = defX + dxE * ct - dyE * st;
+  const fullY = cy + dxE * st + dyE * ct;
+
+  const s = smoothstep01((tMs - ASTRAL_ORB_HERESY_ORB_RELEASE_MS) / 240);
+  const swirlA = (tMs - ASTRAL_ORB_HERESY_ORB_RELEASE_MS) * 0.015 * dir + (i * TAU) / 3;
+  const initX = stageX + Math.cos(swirlA) * (6 + 14 * s); const initY = stageY + Math.sin(swirlA) * (5 + 9 * s);
+  out[0] = initX + (fullX - initX) * s; out[1] = softClampY(initY + (fullY - initY) * s, safeCeil + 8, ARENA_FLOOR_Y - 8);
+}
 
 export function sampleAstralOrbHeresyEnvLight(elapsedMs: number): AstralOrbHeresyEnvLightSample {
   if (!Number.isFinite(elapsedMs) || elapsedMs < ASTRAL_ORB_HERESY_SINGULARITY_START_MS) return { envLightSnuff: 0, envLightReignite: 0 };
-  if (elapsedMs < ASTRAL_ORB_HERESY_HIT4_ABS_MS) {
-    const u = clamp01((elapsedMs - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / (ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS));
-    return { envLightSnuff: smoothstep01(u), envLightReignite: 0 };
+  if (elapsedMs < ASTRAL_ORB_HERESY_MERGE_END_MS) {
+    const u = clamp01((elapsedMs - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / (ASTRAL_ORB_HERESY_MERGE_END_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS));
+    return { envLightSnuff: 0.28 * smoothstep01(u), envLightReignite: 0 };
   }
+  if (elapsedMs < ASTRAL_ORB_HERESY_PINPOINT_START_MS) {
+    const u = clamp01((elapsedMs - ASTRAL_ORB_HERESY_MERGE_END_MS) / (ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_MERGE_END_MS));
+    const snapTail = elapsedMs >= ASTRAL_ORB_HERESY_PINPOINT_START_MS - 36 ? clamp01((elapsedMs - (ASTRAL_ORB_HERESY_PINPOINT_START_MS - 36)) / 36) : 0;
+    return { envLightSnuff: Math.min(1, 0.28 + 0.64 * smoothstep01(u) + 0.08 * snapTail), envLightReignite: 0 };
+  }
+  if (elapsedMs < ASTRAL_ORB_HERESY_HIT4_ABS_MS) return { envLightSnuff: 1.0, envLightReignite: 0 };
   const postMs = elapsedMs - ASTRAL_ORB_HERESY_HIT4_ABS_MS;
   if (postMs < ASTRAL_ORB_HERESY_REIGNITE_DURATION_MS) {
     const u = clamp01(postMs / ASTRAL_ORB_HERESY_REIGNITE_DURATION_MS);
@@ -99,17 +149,17 @@ export function computeAstralOrbHeresySingularityPlan(input: {
 }): AstralOrbHeresySingularityPlan {
   const arch = input.archetype; const defHalfW = ARCHETYPE_SPECS[arch].hurtboxHalfWidthPx; const isPort = input.lanePreset === 'portrait';
   const safeCeilingY = getSafeCeilingY(input.lanePreset);
-  const maxRadiusPx = arch === 'ColossalPinnacle' ? (isPort ? 18 : 22) : arch === 'HeavyBrute' ? (isPort ? 17 : 21) : (isPort ? 16 : 20);
+  const maxRadiusPx = arch === 'ColossalPinnacle' ? (isPort ? 19.5 : 24) : arch === 'HeavyBrute' ? (isPort ? 18.5 : 23) : (isPort ? 18 : 23);
   const rawDrag = isPort ? ASTRAL_ORB_HERESY_DRAG_PORTRAIT_PX[arch] : ASTRAL_ORB_HERESY_DRAG_DESKTOP_PX[arch];
   const rawSingX = isPort
     ? Math.max(input.attackerHomeX + 54, input.defenderHomeX - (arch === 'ColossalPinnacle' ? 62 : 58))
-    : Math.max(input.attackerHomeX + 120, input.defenderHomeX - (arch === 'ColossalPinnacle' ? 76 : 72));
+    : Math.max(input.attackerHomeX + 122, input.defenderHomeX - (arch === 'ColossalPinnacle' ? 78 : 74));
   const singX = Math.max(getArenaLeftBound(input.lanePreset) + maxRadiusPx + 22, rawSingX);
   const dragTargetX = Math.max(singX + maxRadiusPx + defHalfW + (isPort ? 10 : 14), input.defenderHomeX - rawDrag);
-  const minSingY = safeCeilingY + maxRadiusPx + (isPort ? 10 : 12);
-  const maxSingY = ARENA_FLOOR_Y - maxRadiusPx - (isPort ? 12 : 14);
-  const desiredY = input.defHurtboxCenterY - (arch === 'ColossalPinnacle' ? 14 : 16);
-  const singY = desiredY < minSingY ? minSingY : desiredY > maxSingY ? maxSingY : desiredY;
+  const minSingY = safeCeilingY + maxRadiusPx + (isPort ? 10 : 14);
+  const elevAboveFloor = arch === 'ColossalPinnacle' ? (isPort ? 34 : 44) : (isPort ? 32 : 38);
+  const desiredY = Math.min(ARENA_FLOOR_Y - elevAboveFloor, input.defHurtboxCenterY - (isPort ? 8 : 10));
+  const singY = desiredY < minSingY ? minSingY : desiredY;
   return { safeCeilingY, singX, singY, maxRadiusPx, dragDistPx: Math.max(0, input.defenderHomeX - dragTargetX), dragTargetX };
 }
 
@@ -139,7 +189,7 @@ export function computeAstralOrbHeresyDefenderSkidPlan(input: {
 function spawnEclipseImpactSparks(pools: RenderPools, rng: SeededRng, x: number, y: number, tier: HeresyVisualTier, count: number): void {
   const rimHex = resolveHeresyRimHex(tier);
   for (let i = 0; i < count; i += 1) {
-    const ang = (i / Math.max(1, count)) * Math.PI * 2 + (rng.next() - 0.5) * 0.4; const spd = 28 + rng.next() * 44;
+    const ang = (i / Math.max(1, count)) * TAU + (rng.next() - 0.5) * 0.4; const spd = 28 + rng.next() * 44;
     pools.spawnCombatFx({
       priority: POOL_PRIORITY.HIGH, maxLifeMs: 165 + rng.nextInt(0, 95), layer: 'front',
       shape: i % 2 === 0 ? 'spark_line' : 'shard', x, y: Math.min(ARENA_FLOOR_Y - 2, y),
@@ -148,6 +198,17 @@ function spawnEclipseImpactSparks(pools: RenderPools, rng: SeededRng, x: number,
       lightColorHex: i % 2 === 0 ? rimHex : null, lightRadiusPx: i % 2 === 0 ? 5 : 0, lightIntensity: i % 2 === 0 ? 0.36 : 0, glowBands: 2,
     });
   }
+}
+
+function pushRingXY(buf: Float32Array, count: number, cap: number, x: number, y: number, append: boolean): number {
+  if (count === 0 || append) {
+    if (count < cap) { buf[count * 2] = x; buf[count * 2 + 1] = y; return count + 1; }
+    for (let k = 0; k < cap - 1; k += 1) { buf[k * 2] = buf[(k + 1) * 2]!; buf[k * 2 + 1] = buf[(k + 1) * 2 + 1]!; }
+    buf[(cap - 1) * 2] = x; buf[(cap - 1) * 2 + 1] = y;
+    return cap;
+  }
+  buf[(count - 1) * 2] = x; buf[(count - 1) * 2 + 1] = y;
+  return count;
 }
 
 export class AstralOrbHeresyRuntime {
@@ -159,10 +220,13 @@ export class AstralOrbHeresyRuntime {
     active: false, kind: 'resist_dig_in', archetypeAdapter: 'physical_martial', guardBroken: false, normalizedT: 0,
     emitsRawSparks: false, emitsCrackingWardPane: false, emitsSilverDome: false, emitsSilverGhosts: false, contactX: 0, contactY: 0, tremorPx: 0,
   };
+  private readonly orbitPosScratch = new Float32Array(2);
+  private readonly mainHandTrailXY = new Float32Array(ASTRAL_ORB_HERESY_HAND_TRAIL_CAP * 2);
+  private readonly offHandTrailXY = new Float32Array(ASTRAL_ORB_HERESY_HAND_TRAIL_CAP * 2);
   private readonly orbSlots: readonly OrbSlot[];
   private readonly orbsVisualScratch: AstralOrbHeresyEclipseOrbVisual[] = [];
   private readonly singularityScratch: Mutable<AstralOrbHeresySingularityVisual> = {
-    active: false, x: 0, y: 0, radiusPx: 20, spinRad: 0, inhaleProgress: 0, pinpointProgress: 0, glintProgress: 0, safeCeilingY: 30,
+    active: false, x: 0, y: 0, radiusPx: 0, spinRad: 0, inhaleProgress: 0, compressProgress: 0, pinpointProgress: 0, glintProgress: 0, safeCeilingY: 30,
   };
   private readonly supernovaScratch: Mutable<AstralOrbHeresySupernovaVisual> = { active: false, x: 0, y: 0, progress: 1, radiusScale: 1, safeCeilingY: 30 };
   private readonly fxScratch: Mutable<AstralOrbHeresyFxVisual>;
@@ -172,7 +236,8 @@ export class AstralOrbHeresyRuntime {
   private hit3FlinchElapsedMs = -1; private resistDustAccumMs = 0; private heroTouchdownDustFired = false; private heroLegActive = false;
   private defSkidActive = false; private defSkidPhase: 'skip_skid' | 'catch_footing' = 'skip_skid'; private defSkidElapsedMs = 0;
   private defSkidStartX = 0; private defSkidLethal = false; private defBounceDustFired = false; private defDustAccumMs = 0;
-  private defStartPose: JointPose | null = null;
+  private defStartPose: JointPose | null = null; private orbitDefAnchorY = 188;
+  private mainHandTrailCount = 0; private offHandTrailCount = 0; private lastHandTrailMs = -999;
 
   constructor() {
     const slots: OrbSlot[] = [];
@@ -187,8 +252,12 @@ export class AstralOrbHeresyRuntime {
     }
     this.orbSlots = slots;
     this.fxScratch = {
-      active: false, heroWakeX: 0, heroWakeIntensity: 0, orbs: this.orbsVisualScratch,
-      singularity: this.singularityScratch, supernova: this.supernovaScratch, tier: 'heresy', simTimeMs: 0, seed: 0xe710,
+      active: false, heroWakeX: 0, heroWakeIntensity: 0,
+      mainHandTrailXY: this.mainHandTrailXY, mainHandTrailCount: 0,
+      offHandTrailXY: this.offHandTrailXY, offHandTrailCount: 0, handTrailAlpha: 0,
+      claspStrainX: 0, claspStrainY: 0, claspStrainIntensity: 0,
+      orbs: this.orbsVisualScratch, singularity: this.singularityScratch, supernova: this.supernovaScratch,
+      tier: 'heresy', simTimeMs: 0, seed: 0xe710,
     };
   }
 
@@ -198,9 +267,12 @@ export class AstralOrbHeresyRuntime {
     this.resistDustAccumMs = 0; this.heroTouchdownDustFired = false; this.heroLegActive = false;
     this.defSkidActive = false; this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0;
     this.defSkidStartX = 0; this.defSkidLethal = false; this.defBounceDustFired = false; this.defDustAccumMs = 0; this.defStartPose = null;
+    this.mainHandTrailCount = 0; this.offHandTrailCount = 0; this.lastHandTrailMs = -999;
     for (let i = 0; i < ASTRAL_ORB_HERESY_ORB_COUNT; i += 1) { const s = this.orbSlots[i]!; s.visual.active = false; s.visual.trailCount = 0; s.lastTrailMs = -999; }
     this.orbsVisualScratch.length = 0; this.cueVisualScratch.active = false; this.singularityScratch.active = false;
     this.supernovaScratch.active = false; this.fxScratch.active = false; this.fxScratch.heroWakeIntensity = 0;
+    this.fxScratch.mainHandTrailCount = 0; this.fxScratch.offHandTrailCount = 0; this.fxScratch.handTrailAlpha = 0;
+    this.fxScratch.claspStrainIntensity = 0;
   }
 
   getEnvLightSnuff(): number { return this.envLightSnuff; }
@@ -210,9 +282,10 @@ export class AstralOrbHeresyRuntime {
 
   private ensureSingularityPlan(attackerHomeX: number, defenderHomeX: number, defenderRig: SkeletonRig, lanePreset: LanePreset): AstralOrbHeresySingularityPlan {
     if (!this.singPlan) {
+      const defY = defenderRig.getSockets().hurtbox.centerY;
+      this.orbitDefAnchorY = defY;
       this.singPlan = computeAstralOrbHeresySingularityPlan({
-        archetype: defenderRig.getArchetypeId(), lanePreset, attackerHomeX, defenderHomeX,
-        defHurtboxCenterY: defenderRig.getSockets().hurtbox.centerY,
+        archetype: defenderRig.getArchetypeId(), lanePreset, attackerHomeX, defenderHomeX, defHurtboxCenterY: defY,
       });
     }
     return this.singPlan;
@@ -220,7 +293,7 @@ export class AstralOrbHeresyRuntime {
 
   private pushOrbTrail(slot: OrbSlot, x: number, y: number, tMs: number): void {
     const v = slot.visual;
-    if (v.trailCount === 0 || tMs - slot.lastTrailMs >= 16) {
+    if (v.trailCount === 0 || tMs - slot.lastTrailMs >= 14) {
       slot.lastTrailMs = tMs;
       if (v.trailCount < ASTRAL_ORB_HERESY_TRAIL_CAP) { v.trailX[v.trailCount] = x; v.trailY[v.trailCount] = y; v.trailCount += 1; }
       else {
@@ -283,27 +356,60 @@ export class AstralOrbHeresyRuntime {
     const lightSample = sampleAstralOrbHeresyEnvLight(t);
     this.envLightSnuff = lightSample.envLightSnuff; this.envLightReignite = lightSample.envLightReignite;
 
-    this.stepHeroLevitation(t, input, out);
+    this.stepHeroLevitationAndHandFx(t, input, out);
     this.stepEclipseOrbsAndSingularity(t, input, plan);
     this.stepDefenderDragAndBlast(t, input, plan, hTier);
     this.stepSupernovaFx(input.simDtMs);
 
     this.orbsVisualScratch.length = 0;
     for (let i = 0; i < ASTRAL_ORB_HERESY_ORB_COUNT; i += 1) { const v = this.orbSlots[i]!.visual; if (v.active) this.orbsVisualScratch.push(v); }
-    this.fxScratch.active = this.fxScratch.heroWakeIntensity > 0.04 || this.orbsVisualScratch.length > 0 || this.singularityScratch.active || this.supernovaScratch.active;
+    this.fxScratch.active = this.fxScratch.heroWakeIntensity > 0.04 || (this.fxScratch.handTrailAlpha ?? 0) > 0.04 ||
+      (this.fxScratch.claspStrainIntensity ?? 0) > 0.04 || this.orbsVisualScratch.length > 0 ||
+      this.singularityScratch.active || this.supernovaScratch.active;
     return out;
   }
 
-  private stepHeroLevitation(t: number, input: AstralOrbHeresyStepInput, out: AstralOrbHeresyStepResult): void {
+  private stepHeroLevitationAndHandFx(t: number, input: AstralOrbHeresyStepInput, out: AstralOrbHeresyStepResult): void {
     const rig = input.attackerRig; const arch = rig.getArchetypeId(); const spec = ARCHETYPE_SPECS[arch]; const homeX = input.attackerHomeX;
     rig.setFacing(1); rig.setRootX(homeX); out.overrideHeroX = homeX; out.recoveryStartX = homeX; out.returnedHome = true;
 
     let liftPx = 0;
-    if (t < ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS) liftPx = ASTRAL_ORB_HERESY_LEVITATE_PX * smoothstep01(t / ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS);
-    else if (t < ASTRAL_ORB_HERESY_DESCENT_START_MS) liftPx = ASTRAL_ORB_HERESY_LEVITATE_PX + Math.sin((t - ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS) * 0.0052) * 0.65;
-    else if (t < ASTRAL_ORB_HERESY_TOUCHDOWN_MS) liftPx = ASTRAL_ORB_HERESY_LEVITATE_PX * (1 - smoothstep01(clamp01((t - ASTRAL_ORB_HERESY_DESCENT_START_MS) / (ASTRAL_ORB_HERESY_TOUCHDOWN_MS - ASTRAL_ORB_HERESY_DESCENT_START_MS))));
+    if (t < ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS) {
+      liftPx = ASTRAL_ORB_HERESY_LEVITATE_PX * smoothstep01(t / ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS);
+    } else if (t < ASTRAL_ORB_HERESY_DESCENT_START_MS) {
+      const surgePeak = input.lanePreset === 'portrait' ? ASTRAL_ORB_HERESY_ASCENSION_SURGE_PORTRAIT_PX : ASTRAL_ORB_HERESY_ASCENSION_SURGE_DESKTOP_PX;
+      let surge = 0;
+      if (t >= ASTRAL_ORB_HERESY_HIT4_ABS_MS) {
+        const upU = clamp01((t - ASTRAL_ORB_HERESY_HIT4_ABS_MS) / 140);
+        const downU = t >= 4620 ? clamp01((t - 4620) / 560) : 0;
+        surge = surgePeak * (1 - Math.pow(1 - upU, 3)) * (1 - smoothstep01(downU));
+      }
+      const maxSafeLift = Math.max(ASTRAL_ORB_HERESY_LEVITATE_PX, ARENA_FLOOR_Y - getSafeCeilingY(input.lanePreset) - 52);
+      const bob = t >= ASTRAL_ORB_HERESY_PINPOINT_START_MS && t < ASTRAL_ORB_HERESY_HIT4_ABS_MS ? 0 : Math.sin((t - ASTRAL_ORB_HERESY_LEVITATE_PEAK_MS) * 0.0052) * 0.65;
+      liftPx = Math.min(maxSafeLift, ASTRAL_ORB_HERESY_LEVITATE_PX + surge + bob);
+    } else if (t < ASTRAL_ORB_HERESY_TOUCHDOWN_MS) {
+      liftPx = ASTRAL_ORB_HERESY_LEVITATE_PX * (1 - smoothstep01(clamp01((t - ASTRAL_ORB_HERESY_DESCENT_START_MS) / (ASTRAL_ORB_HERESY_TOUCHDOWN_MS - ASTRAL_ORB_HERESY_DESCENT_START_MS))));
+    }
     rig.setAirborneLiftPx(liftPx);
     this.fxScratch.heroWakeX = homeX; this.fxScratch.heroWakeIntensity = clamp01(liftPx / ASTRAL_ORB_HERESY_LEVITATE_PX);
+
+    const s = rig.getSockets();
+    if (t >= 480 && t <= 2280) {
+      const append = t - this.lastHandTrailMs >= 14 || this.mainHandTrailCount === 0;
+      if (append) this.lastHandTrailMs = t;
+      this.mainHandTrailCount = pushRingXY(this.mainHandTrailXY, this.mainHandTrailCount, ASTRAL_ORB_HERESY_HAND_TRAIL_CAP, s.hand_main.x, s.hand_main.y, append);
+      this.offHandTrailCount = pushRingXY(this.offHandTrailXY, this.offHandTrailCount, ASTRAL_ORB_HERESY_HAND_TRAIL_CAP, s.hand_off.x, s.hand_off.y, append);
+      this.fxScratch.mainHandTrailCount = this.mainHandTrailCount; this.fxScratch.offHandTrailCount = this.offHandTrailCount;
+      this.fxScratch.handTrailAlpha = clamp01((t - 480) / 100) * (t >= 2080 ? clamp01(1 - (t - 2080) / 200) : 1);
+    } else {
+      this.mainHandTrailCount = 0; this.offHandTrailCount = 0;
+      this.fxScratch.mainHandTrailCount = 0; this.fxScratch.offHandTrailCount = 0; this.fxScratch.handTrailAlpha = 0;
+    }
+    if (t >= ASTRAL_ORB_HERESY_COMPRESS_START_MS && t < ASTRAL_ORB_HERESY_PINPOINT_START_MS) {
+      const cU = clamp01((t - ASTRAL_ORB_HERESY_COMPRESS_START_MS) / (ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_COMPRESS_START_MS));
+      this.fxScratch.claspStrainX = (s.hand_main.x + s.hand_off.x) * 0.5; this.fxScratch.claspStrainY = (s.hand_main.y + s.hand_off.y) * 0.5;
+      this.fxScratch.claspStrainIntensity = Math.pow(Math.sin(cU * Math.PI), 0.55) * (0.65 + 0.35 * cU);
+    } else this.fxScratch.claspStrainIntensity = 0;
 
     if (liftPx > 0.35 && !spec.isFloating) {
       const hoverF = clamp01(liftPx / ASTRAL_ORB_HERESY_LEVITATE_PX); const l = this.heroLegScratch;
@@ -323,68 +429,59 @@ export class AstralOrbHeresyRuntime {
   }
 
   private stepEclipseOrbsAndSingularity(t: number, input: AstralOrbHeresyStepInput, plan: AstralOrbHeresySingularityPlan): void {
-    const atkHead = input.attackerRig.getSockets().head; const defHb = input.defenderRig.getSockets().hurtbox;
-    const safeCeil = plan.safeCeilingY; const stageX = input.attackerHomeX + 16; const stageY = Math.max(safeCeil + 12, atkHead.y - 12);
-    const orbitMidX = (stageX + defHb.centerX) * 0.52; const orbitRx = Math.max(32, (defHb.centerX - stageX) * 0.54);
+    const safeCeil = plan.safeCeilingY; const stageX = input.attackerHomeX + 18;
+    const stageY = Math.max(safeCeil + 12, ARENA_FLOOR_Y - 58);
+    const defX = input.defenderHomeX; const defY = this.orbitDefAnchorY;
+    const mergeDurMs = ASTRAL_ORB_HERESY_MERGE_END_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS;
 
     if (t < ASTRAL_ORB_HERESY_ORB_RELEASE_MS || t >= ASTRAL_ORB_HERESY_MERGE_END_MS) {
       for (let i = 0; i < ASTRAL_ORB_HERESY_ORB_COUNT; i += 1) this.orbSlots[i]!.visual.active = false;
     } else if (t < ASTRAL_ORB_HERESY_SINGULARITY_START_MS) {
-      const splitU = clamp01((t - ASTRAL_ORB_HERESY_ORB_RELEASE_MS) / 240);
-      const launches: readonly [number, number, number] = [ASTRAL_ORB_HERESY_ORBIT1_LAUNCH_MS, ASTRAL_ORB_HERESY_ORBIT2_LAUNCH_MS, ASTRAL_ORB_HERESY_ORBIT3_LAUNCH_MS];
-      const hits: readonly [number, number, number] = [ASTRAL_ORB_HERESY_HIT1_ABS_MS, ASTRAL_ORB_HERESY_HIT2_ABS_MS, ASTRAL_ORB_HERESY_HIT3_ABS_MS];
       for (let i = 0; i < ASTRAL_ORB_HERESY_ORB_COUNT; i += 1) {
         const slot = this.orbSlots[i]!; const v = slot.visual;
-        v.active = true; v.radiusPx = 4.5 + i * 0.35; v.spinRad = t * 0.012 * (i === 1 ? -1 : 1); v.alpha = 1;
-        const launchT = launches[i]!; const hitT = hits[i]!;
-        let ox: number; let oy: number;
-        if (t < launchT) {
-          const rot = t * 0.0056 + (i * Math.PI * 2) / 3;
-          const sr = (14 + i * 3.5) * splitU; const tilt = i === 0 ? 0.32 : i === 1 ? -0.32 : 0;
-          const lx = Math.cos(rot) * sr * 1.25; const ly = Math.sin(rot) * sr * 0.68;
-          ox = stageX + 8 + lx * Math.cos(tilt) - ly * Math.sin(tilt);
-          oy = stageY + lx * Math.sin(tilt) + ly * Math.cos(tilt);
-        } else {
-          // Exact phase=0 at t=hitT so each interlocking ellipse passes dead-center through defender hurtbox on hit.t
-          const u = (t - launchT) / Math.max(1, hitT - launchT); const theta = (u - 1) * Math.PI;
-          const cosT = Math.cos(theta); const sinT = Math.sin(theta);
-          const cy = i === 0 ? Math.min(ARENA_FLOOR_Y - 26, defHb.centerY - 2) : i === 1 ? Math.max(safeCeil + 20, defHb.centerY - 14) : defHb.centerY;
-          const maxBotRy = Math.max(12, (ARENA_FLOOR_Y - 9) - cy);
-          const ry = i === 0 ? Math.min(20, maxBotRy) : i === 1 ? -30 : 13;
-          const localRx = i === 2 ? orbitRx * (1 - clamp01(u - 1) * 0.25) : orbitRx;
-          ox = orbitMidX + (defHb.centerX - orbitMidX) * cosT + (i === 2 ? Math.sin(theta * 2) * 8 : 0);
-          oy = cy - sinT * ry + (i === 0 ? 3 : i === 1 ? -4 : 0) * Math.max(0, cosT);
-          if (u > 1) {
-            const retU = clamp01((u - 1) / 1.4);
-            ox = defHb.centerX - (defHb.centerX - (orbitMidX - localRx * 0.4)) * Math.sin(retU * Math.PI * 0.65);
-            oy = cy + Math.sin(retU * Math.PI) * (i === 0 ? -24 : i === 1 ? 22 : -14);
-          }
-        }
-        v.x = ox; v.y = Math.max(safeCeil + 7, Math.min(ARENA_FLOOR_Y - 7, oy));
+        evalContinuousOrbitPos(i, t, stageX, stageY, defX, defY, safeCeil, this.orbitPosScratch);
+        v.active = true; v.radiusPx = 4.4 + i * 0.3; v.spinRad = t * 0.012 * (i === 1 ? -1 : 1); v.alpha = 1;
+        v.x = this.orbitPosScratch[0]!; v.y = this.orbitPosScratch[1]!;
         this.pushOrbTrail(slot, v.x, v.y, t);
       }
     } else {
-      const mU = clamp01((t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / (ASTRAL_ORB_HERESY_MERGE_END_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS));
-      const easeM = smoothstep01(mU); const rSpiral = (1 - easeM) * 34;
+      const mU = clamp01((t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / mergeDurMs);
+      const decay = Math.pow(1 - mU, 1.35); const squashBlend = smoothstep01(mU / 0.25);
+      const maxSpiralY = Math.max(12, Math.min(plan.singY - (safeCeil + 8), (ARENA_FLOOR_Y - 8) - plan.singY));
       for (let i = 0; i < ASTRAL_ORB_HERESY_ORB_COUNT; i += 1) {
         const slot = this.orbSlots[i]!; const v = slot.visual;
-        const a = mU * Math.PI * 2.8 + (i * Math.PI * 2) / 3;
-        v.active = true; v.radiusPx = 4.5 * (1 - easeM * 0.45); v.alpha = 1 - easeM * 0.35;
-        v.x = plan.singX + Math.cos(a) * rSpiral; v.y = Math.max(safeCeil + 7, Math.min(ARENA_FLOOR_Y - 7, plan.singY + Math.sin(a) * rSpiral * 0.65));
+        evalContinuousOrbitPos(i, ASTRAL_ORB_HERESY_SINGULARITY_START_MS, stageX, stageY, defX, defY, safeCeil, this.orbitPosScratch);
+        const dx0 = this.orbitPosScratch[0]! - plan.singX; const dy0 = this.orbitPosScratch[1]! - plan.singY;
+        const r0 = Math.max(1, Math.hypot(dx0, dy0)); const aCur = Math.atan2(dy0, dx0) + (mU * 0.75 + mU * mU * 1.45) * TAU;
+        const rCur = r0 * decay; const yRatio = 1 + (Math.min(0.68, maxSpiralY / r0) - 1) * squashBlend;
+        v.active = true; v.radiusPx = 4.5 * (1 - mU * 0.55); v.alpha = 1 - mU * 0.45;
+        v.x = plan.singX + Math.cos(aCur) * rCur; v.y = softClampY(plan.singY + Math.sin(aCur) * rCur * yRatio, safeCeil + 7, ARENA_FLOOR_Y - 7);
         this.pushOrbTrail(slot, v.x, v.y, t);
       }
     }
 
     const sing = this.singularityScratch;
     if (!this.supernovaFired && t >= ASTRAL_ORB_HERESY_SINGULARITY_START_MS && t < ASTRAL_ORB_HERESY_HIT4_ABS_MS) {
-      const mergeU = clamp01((t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / (ASTRAL_ORB_HERESY_MERGE_END_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS));
-      const inhaleU = clamp01((t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / (ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_SINGULARITY_START_MS));
-      const pinU = t >= ASTRAL_ORB_HERESY_PINPOINT_START_MS ? clamp01((t - ASTRAL_ORB_HERESY_PINPOINT_START_MS) / (ASTRAL_ORB_HERESY_HIT4_ABS_MS - ASTRAL_ORB_HERESY_PINPOINT_START_MS)) : 0;
-      sing.active = true; sing.x = plan.singX; sing.y = plan.singY;
-      sing.radiusPx = 6 + (plan.maxRadiusPx - 6) * smoothstep01(mergeU);
-      sing.spinRad = (t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) * (0.011 + inhaleU * 0.008);
-      sing.inhaleProgress = inhaleU; sing.pinpointProgress = pinU;
-      sing.glintProgress = pinU >= 0.2 ? clamp01((pinU - 0.2) / 0.8) : 0; sing.safeCeilingY = safeCeil;
+      const mergeEndSpin = mergeDurMs * ORBIT_BASE_OMEGA;
+      sing.active = true; sing.x = plan.singX; sing.y = plan.singY; sing.safeCeilingY = safeCeil;
+      if (t < ASTRAL_ORB_HERESY_MERGE_END_MS) {
+        const mU = clamp01((t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) / mergeDurMs);
+        sing.radiusPx = plan.maxRadiusPx * smoothstep01(Math.pow(mU, 1.15));
+        sing.spinRad = (t - ASTRAL_ORB_HERESY_SINGULARITY_START_MS) * ORBIT_BASE_OMEGA;
+        sing.inhaleProgress = mU * 0.4; sing.compressProgress = 0; sing.pinpointProgress = 0; sing.glintProgress = 0;
+      } else if (t < ASTRAL_ORB_HERESY_PINPOINT_START_MS) {
+        const compDur = ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_MERGE_END_MS;
+        const cU = clamp01((t - ASTRAL_ORB_HERESY_MERGE_END_MS) / compDur);
+        const shrink = sampleEventHorizonCompression(cU);
+        sing.radiusPx = PINPOINT_RADIUS_PX + (plan.maxRadiusPx - PINPOINT_RADIUS_PX) * (1 - shrink);
+        sing.spinRad = mergeEndSpin + ORBIT_BASE_OMEGA * compDur * (cU + (2.5 / 3) * cU * cU * cU);
+        sing.inhaleProgress = 0.4 + 0.6 * cU; sing.compressProgress = cU; sing.pinpointProgress = 0; sing.glintProgress = 0;
+      } else {
+        const pU = clamp01((t - ASTRAL_ORB_HERESY_PINPOINT_START_MS) / ASTRAL_ORB_HERESY_SILENCE_DURATION_MS);
+        sing.radiusPx = PINPOINT_RADIUS_PX;
+        sing.spinRad = mergeEndSpin + ORBIT_BASE_OMEGA * (ASTRAL_ORB_HERESY_PINPOINT_START_MS - ASTRAL_ORB_HERESY_MERGE_END_MS) * (1 + 2.5 / 3);
+        sing.inhaleProgress = 1; sing.compressProgress = 1; sing.pinpointProgress = Math.max(0.01, pU); sing.glintProgress = pU;
+      }
     } else { sing.active = false; }
   }
 
@@ -393,7 +490,7 @@ export class AstralOrbHeresyRuntime {
     if (this.defSkidActive && this.defPlan) { this.stepDefenderBlastSkid(input, hTier); return; }
 
     if (this.hit3FlinchElapsedMs >= 0 && t < ASTRAL_ORB_HERESY_MERGE_END_MS) {
-      this.hit3FlinchElapsedMs += input.simDtMs; const fu = clamp01(this.hit3FlinchElapsedMs / 155);
+      this.hit3FlinchElapsedMs += input.simDtMs; const fu = clamp01(this.hit3FlinchElapsedMs / 180);
       rig.setRootX(input.defenderHomeX + Math.sin(fu * Math.PI) * 2.4); rig.setIKOverride(null); rig.setLegOverride(null);
       rig.setCustomPose(lerpJointPoseRaw(evaluateDefenderReactionPose(arch, 'flinch1', input.idleIdx), resolveDefenderStandingPose(arch, input.defenderWeapon, input.idleIdx), smoothstep01(fu), arch), 0);
       return;
@@ -406,7 +503,6 @@ export class AstralOrbHeresyRuntime {
 
       let curX = input.defenderHomeX; let tremor = 0;
       if (t < ASTRAL_ORB_HERESY_DRAG_START_MS) {
-        // 56ms static-friction snag (45-60ms law) holding footing under violent tremor
         tremor = Math.sin((t - ASTRAL_ORB_HERESY_MERGE_END_MS) * 0.34) * (isHeavy ? 1.0 : 1.55);
         curX = input.defenderHomeX + tremor;
       } else if (t < ASTRAL_ORB_HERESY_DRAG_END_MS) {
@@ -416,14 +512,15 @@ export class AstralOrbHeresyRuntime {
       } else { curX = plan.dragTargetX; }
       rig.setRootX(curX); rig.setAirborneLiftPx(0); rig.setIKOverride(null); rig.setLegOverride(null);
 
-      const braceU = clamp01((t - ASTRAL_ORB_HERESY_MERGE_END_MS) / (ASTRAL_ORB_HERESY_HIT4_ABS_MS - ASTRAL_ORB_HERESY_MERGE_END_MS));
+      const braceU = clamp01((t - ASTRAL_ORB_HERESY_MERGE_END_MS) / (ASTRAL_ORB_HERESY_DRAG_END_MS - ASTRAL_ORB_HERESY_MERGE_END_MS));
       const lean = arch === 'ColossalPinnacle' ? -0.15 : isHeavy ? -0.22 : -0.32;
       rig.setCustomPose(clampJointPose({
         ...base, pelvisDropPx: spec.isFloating ? 0 : base.pelvisDropPx + (isHeavy ? 2.6 : 4.0),
         torsoLeanRad: lean * (0.72 + 0.28 * braceU), headNodRad: -0.18,
         frontShoulderRad: isHeavy ? 0.48 : 0.78, frontElbowFlexRad: isHeavy ? 1.08 : 1.18,
         backShoulderRad: isHeavy ? 0.32 : 0.46, backElbowFlexRad: isHeavy ? 0.88 : 0.98,
-        frontFootOffsetX: base.frontFootOffsetX - (isHeavy ? 2.4 : 4.2), backFootOffsetX: base.backFootOffsetX + (isHeavy ? 1.8 : 3.0), clothSwayBias: -2.4,
+        frontFootOffsetX: base.frontFootOffsetX - (isHeavy ? 2.4 : 4.2), backFootOffsetX: base.backFootOffsetX + (isHeavy ? 1.8 : 3.0),
+        clothSwayBias: t >= ASTRAL_ORB_HERESY_PINPOINT_START_MS ? -0.4 : -2.4,
       }, spec), 0);
 
       if (t < ASTRAL_ORB_HERESY_DRAG_END_MS && !spec.isFloating) {
