@@ -147,7 +147,7 @@ describe('Pass 2B-H8b — 1. Registration, Exact Hit-3 Contact Sync, Fast Nuke &
       BOW_CRIT_CLIP.keyframes.filter((k) => k.tMs <= BOW_HERESY_PREFIX_END_MS),
     );
 
-    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow', 'throwing_daggers']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
       const isBespoke = bespokeIds.has(weaponId);
@@ -323,9 +323,9 @@ describe('Pass 2B-H8b — 2. 4ms VIOL 0, Full-Arm Behind-Torso Overdraw, Continu
 });
 
 describe('Pass 2B-H8b — 3. Steep Skyward->Rain Sync, Fast Linear Nuke & Straight-Down Drop -> Coiled Dash Home Across All 5 Skeletons', () => {
-  it('enforces 26-arrow rain synced to Hit-3 first arrival through u ~ 0.30 of fast linear Sky-Nuke (speed variance < 1.35x, 0 hang stall)', () => {
-    expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeGreaterThanOrEqual(24);
-    expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeLessThanOrEqual(28);
+  it('enforces 28-32 wide-fan arrow rain synced to Hit-3 first arrival through u ~ 0.30 of fast linear Sky-Nuke (speed variance < 1.35x, 0 hang stall)', () => {
+    expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeGreaterThanOrEqual(28);
+    expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeLessThanOrEqual(32);
     const sched = computeBowHeresyRainWaveSchedule(BOW_HERESY_RAIN_ARROW_COUNT);
     expect(sched).toHaveLength(BOW_HERESY_RAIN_ARROW_COUNT);
     expect(sched[0]!.hitsBody).toBe(true);

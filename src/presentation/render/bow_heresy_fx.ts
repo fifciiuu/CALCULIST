@@ -9,7 +9,7 @@ import {
   renderHeresyArcCrackle, renderHeresyFinisherGlint, resolveHeresyRimAbgr,
 } from './heresy_vfx.ts';
 
-export const BOW_HERESY_RAIN_ARROW_COUNT = 26;
+export const BOW_HERESY_RAIN_ARROW_COUNT = 30;
 export const BOW_HERESY_NUKE_ARROW_SCALE = 1.5;
 export const BOW_HERESY_CRATER_SPIKE_COUNT = 11;
 

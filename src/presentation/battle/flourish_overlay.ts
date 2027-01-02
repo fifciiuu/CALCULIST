@@ -10,6 +10,7 @@ import {
 import { renderAstralOrbFlourishFx } from '../render/astral_orb_fx.ts';
 import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderBowHeresyFx } from '../render/bow_heresy_fx.ts';
+import { renderDaggersHeresyFx } from '../render/daggers_heresy_fx.ts';
 import { renderDefenderBootCracks, renderHeroClashSurgeAura } from '../render/clash_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
@@ -394,6 +395,9 @@ export function renderBattleHeresyOverlay(
   }
   if (snapshot.bowHeresy?.active) {
     renderBowHeresyFx(compositor, snapshot.bowHeresy, ox, oy);
+  }
+  if (snapshot.daggersHeresy?.active) {
+    renderDaggersHeresyFx(compositor, snapshot.daggersHeresy, ox, oy);
   }
   const bursts = snapshot.heresyBursts;
   if (bursts) {

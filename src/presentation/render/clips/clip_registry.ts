@@ -18,6 +18,7 @@ import { AXE_HERESY_CRIT_CLIP } from './axe_heresy_clip.ts';
 import { BOW_BACKLASH_CLIP, BOW_CLIP_SET } from './bow_clips.ts';
 import { BOW_HERESY_CRIT_CLIP } from './bow_heresy_clip.ts';
 import { DAGGERS_BACKLASH_CLIP, DAGGERS_CLIP_SET } from './daggers_clips.ts';
+import { DAGGERS_HERESY_CRIT_CLIP } from './daggers_heresy_clip.ts';
 import {
   type ActionScriptId,
   type ScriptOverrideMap,
@@ -224,6 +225,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('bow', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('throwing_daggers', {
   ...DAGGERS_CLIP_SET,
   backlash: DAGGERS_BACKLASH_CLIP,
+  heresy_crit: DAGGERS_HERESY_CRIT_CLIP,
   surrender: RANGED_SURRENDER_CLIPS.throwing_daggers,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('astral_orb', {

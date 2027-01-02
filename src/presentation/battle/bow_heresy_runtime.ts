@@ -69,7 +69,7 @@ interface GroundTickSlot { active: boolean; elapsedMs: number; durationMs: numbe
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 const TOTAL_ARROW_SLOTS = 2 + 3 + BOW_HERESY_RAIN_ARROW_COUNT;
-const GROUND_TICK_SLOTS = 12;
+const GROUND_TICK_SLOTS = 16;
 const RAIN_SCHEDULE: readonly BowHeresyRainWaveEntry[] = computeBowHeresyRainWaveSchedule(BOW_HERESY_RAIN_ARROW_COUNT);
 
 export function computeBowHeresyDefenderSkidPlan(input: {
@@ -137,7 +137,7 @@ export class BowHeresyRuntime {
     }
     this.arrowSlots = slots;
     const ticks: GroundTickSlot[] = [];
-    for (let i = 0; i < GROUND_TICK_SLOTS; i += 1) ticks.push({ active: false, elapsedMs: 0, durationMs: 210, visual: { active: false, x: 0, y: ARENA_FLOOR_Y, angleRad: 1.2, alpha: 1 } });
+    for (let i = 0; i < GROUND_TICK_SLOTS; i += 1) ticks.push({ active: false, elapsedMs: 0, durationMs: 155, visual: { active: false, x: 0, y: ARENA_FLOOR_Y, angleRad: 1.2, alpha: 1 } });
     this.tickSlots = ticks;
     this.fxScratch = { active: false, weaponVisual: null, nockedArrowActive: false, nockedTipX: 0, nockedTipY: 0, nockedAngleRad: 0, nockedLengthPx: 15, nockedSummonProgress: 0, arrows: this.activeArrowsScratch, groundTicks: this.activeTicksScratch, leapWake: this.leapWakeScratch, skyNuke: this.skyNukeScratch, crater: this.craterScratch, tier: 'heresy', simTimeMs: 0, seed: 0xb008 };
   }
@@ -390,7 +390,9 @@ export class BowHeresyRuntime {
       }
     }
     const defBaseX = input.defenderRig.getRootX(); const defHalfW = ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
-    const floorSpread = isPortrait ? 20 : 32; const rightBound = getArenaRightBound(input.lanePreset) - 8;
+    const aheadSpan = isPortrait ? 24 : 52; const behindSpan = isPortrait ? 14 : 26;
+    const minFanX = input.attackerHomeX + (isPortrait ? 52 : 95); const rightBound = getArenaRightBound(input.lanePreset) - 8;
+    const apexJitterSpan = isPortrait ? 4 : 7;
     for (let i = 0; i < RAIN_SCHEDULE.length; i += 1) {
       const e = RAIN_SCHEDULE[i]!; const s = this.arrowSlots[5 + i]!;
       if (!s.launched && t >= e.launchMs) {
@@ -398,13 +400,17 @@ export class BowHeresyRuntime {
         if (i === 0) {
           s.targetX = defHb.centerX; s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY);
           s.startX = this.rainSplitCenterX; s.startY = this.rainSplitCenterY;
-        } else if (e.hitsBody) {
-          s.targetX = Math.min(rightBound, defHb.centerX + e.laneFrac * Math.min(10, defHalfW * 0.65));
-          s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY + ((i % 3) - 1) * 6);
-          s.startX = s.targetX - (isPortrait ? 44 : 74) - (i % 3) * 6; s.startY = this.rainSplitCenterY - 6 + (i % 3) * 4;
         } else {
-          s.targetX = Math.min(rightBound, defBaseX + e.laneFrac * floorSpread); s.targetY = ARENA_FLOOR_Y - 1;
-          s.startX = s.targetX - (isPortrait ? 46 : 78) - (i % 3) * 6; s.startY = this.rainSplitCenterY - 4 + (i % 3) * 4;
+          const apexOffX = (((i * 7) % 5) - 2) * (apexJitterSpan * 0.5);
+          const apexOffY = (((i * 3) % 3) - 1) * 3.5;
+          s.startX = this.rainSplitCenterX + apexOffX; s.startY = this.rainSplitCenterY + apexOffY;
+          if (e.hitsBody) {
+            s.targetX = Math.min(rightBound, defHb.centerX + (e.laneFrac / 0.18) * Math.min(9.5, defHalfW * 0.78));
+            s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY + ((i % 3) - 1) * 5.5);
+          } else {
+            const rawX = e.laneFrac < 0 ? defBaseX + e.laneFrac * aheadSpan : defBaseX + e.laneFrac * behindSpan;
+            s.targetX = Math.max(minFanX, Math.min(rightBound, rawX)); s.targetY = ARENA_FLOOR_Y - 1;
+          }
         }
       }
     }
@@ -435,6 +441,7 @@ export class BowHeresyRuntime {
           else if (s.visual.y >= ARENA_FLOOR_Y - 4) {
             const gt = this.tickSlots[this.nextTickCursor++ % GROUND_TICK_SLOTS]!;
             gt.active = true; gt.elapsedMs = 0; gt.visual.active = true; gt.visual.x = s.visual.x; gt.visual.y = ARENA_FLOOR_Y; gt.visual.angleRad = s.visual.angleRad; gt.visual.alpha = 1;
+            if ((this.nextTickCursor & 1) === 0) spawnGroundDustFx(input.pools, input.rng, s.visual.x, ARENA_FLOOR_Y, 2, '#c6d4e1');
           }
         }
       }

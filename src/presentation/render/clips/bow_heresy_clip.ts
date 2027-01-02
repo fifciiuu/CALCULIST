@@ -89,12 +89,16 @@ export function sampleBowHeresyNukeCurve(rawU: number): BowHeresyNukeCurveSample
   return { posU: 0.9 * u + 0.1 * u * u, speedRatio: 0.9 + 0.2 * u, isHanging: false };
 }
 
-export function computeBowHeresyRainWaveSchedule(count = 26): readonly BowHeresyRainWaveEntry[] {
+const RAIN_MISS_FRACS: readonly number[] = [-1.0, -0.88, -0.76, -0.64, -0.52, -0.4, -0.29, -0.21, 0.38, 0.58, 0.79, 1.0];
+
+export function computeBowHeresyRainWaveSchedule(count = 30): readonly BowHeresyRainWaveEntry[] {
   const entries: BowHeresyRainWaveEntry[] = [];
   const leadFlight = BOW_HERESY_RAIN_FIRST_LAND_MS - BOW_HERESY_RAIN_SPLIT_MS;
-  const firstFollowLaunch = BOW_HERESY_RAIN_SPLIT_MS + 38;
+  const firstFollowLaunch = BOW_HERESY_RAIN_SPLIT_MS + 34;
   const lastLaunch = BOW_HERESY_RAIN_LAST_LAND_MS - leadFlight;
   const span = Math.max(1, lastLaunch - firstFollowLaunch);
+  let missCursor = 0;
+  let bodyCursor = 0;
   for (let i = 0; i < count; i += 1) {
     if (i === 0) {
       entries.push({
@@ -103,15 +107,17 @@ export function computeBowHeresyRainWaveSchedule(count = 26): readonly BowHeresy
       });
       continue;
     }
-    const waveIndex = Math.floor(i / 3); const slotInWave = i % 3;
+    const waveIndex = Math.floor(i / 3);
     const followU = count > 2 ? (i - 1) / (count - 2) : 1;
-    const jitter = i === count - 1 ? 0 : (((i * 11) % 3) - 1) * 10;
+    const jitter = i === count - 1 ? 0 : (((i * 11) % 3) - 1) * 9;
     const rawLaunch = Math.floor(firstFollowLaunch + followU * span + jitter);
-    const flightMs = i === count - 1 ? leadFlight : 198 + ((i * 17) % 20);
-    const launchMs = Math.max(BOW_HERESY_RAIN_FIRST_LAND_MS + 24 - flightMs, Math.min(BOW_HERESY_RAIN_LAST_LAND_MS - flightMs, rawLaunch));
+    const flightMs = i === count - 1 ? leadFlight : 196 + ((i * 17) % 22);
+    const launchMs = Math.max(BOW_HERESY_RAIN_FIRST_LAND_MS + 20 - flightMs, Math.min(BOW_HERESY_RAIN_LAST_LAND_MS - flightMs, rawLaunch));
     const arrivalMs = i === count - 1 ? BOW_HERESY_RAIN_LAST_LAND_MS : launchMs + flightMs;
-    const hitsBody = slotInWave !== 2 || (waveIndex & 1) === 0;
-    const laneFrac = hitsBody ? ((slotInWave - 0.5) * 0.34 + (((i * 7) % 3) - 1) * 0.12) : (slotInWave === 2 ? 0.92 : -0.88) * ((waveIndex & 1) === 0 ? 1 : -1);
+    const hitsBody = i === count - 1 || (i % 5 !== 1 && i % 5 !== 3);
+    const laneFrac = hitsBody
+      ? (((bodyCursor++ * 5) % 7) - 3) * 0.06
+      : RAIN_MISS_FRACS[(missCursor++ * 5) % RAIN_MISS_FRACS.length]!;
     entries.push({ index: i, waveIndex, launchMs: arrivalMs - flightMs, flightMs, arrivalMs, laneFrac, hitsBody });
   }
   return entries;

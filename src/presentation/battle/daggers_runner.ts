@@ -270,6 +270,13 @@ export function stepDaggersRunner(ctx: DaggersStepContext): { readonly muzzleX: 
   const { state, liveAction, attackerRig, defenderRig, simDtMs, victoryFlourishElapsedMs, pools, rng } = ctx;
   const isActionDaggers = liveAction !== null && liveAction.request.weaponId === 'throwing_daggers';
   const facing = attackerRig.getFacing();
+  if (isActionDaggers && liveAction.clipSlot === 'heresy_crit') {
+    stepActiveDaggerProjectiles(state, facing, simDtMs, pools, rng);
+    const s = attackerRig.getSockets(); const hb = defenderRig.getSockets().hurtbox;
+    const raw = Math.atan2(hb.centerY - s.hand_main.y, Math.max(10, (hb.centerX - s.hand_main.x) * facing));
+    const localAim = raw < -0.58 ? -0.58 : raw > 0.35 ? 0.35 : raw;
+    return { muzzleX: s.hand_main.x + Math.cos(localAim) * 5 * facing, muzzleY: s.hand_main.y + Math.sin(localAim) * 5, aimAngleRad: localAim };
+  }
 
   // Acrobatic forward-vault & aerial tuck-launch on Crit Hits 1-2 with explicit acrobaticOverride: true
   if (isActionDaggers && liveAction.request.verdict === 'Crit') {

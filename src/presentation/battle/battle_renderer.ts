@@ -463,7 +463,7 @@ export function renderBattleScene(
       isCritOverdrive: wandOverdrive,
       tomeGrimoire: snapshot.ranged?.tome?.grimoire ?? null,
       bowState: snapshot.bowHeresy?.weaponVisual ?? snapshot.ranged?.bow?.weapon ?? null,
-      daggersState: snapshot.ranged?.daggers?.weapon ?? null,
+      daggersState: snapshot.daggersHeresy?.weaponVisual ?? snapshot.ranged?.daggers?.weapon ?? null,
       astralOrbState: snapshot.ranged?.astralOrb?.orb ?? null,
       heresyTier: snapshot.surrenderRunning ? 'none' : snapshot.heresyTier,
       heresySteelAlpha: snapshot.surrenderRunning ? 0 : attacker.heresySteelAlpha, flipWeaponEdge: attacker.flipWeaponEdge,

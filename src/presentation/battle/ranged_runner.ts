@@ -1,6 +1,7 @@
 import type { DamageType, WeaponId } from '../../core/combat/combat_types.ts';
 import type { SeededRng } from '../../core/rng.ts';
 import { ARENA_FLOOR_Y } from '../../data/biomes.ts';
+import { type GroundedStrideLegSample, solveGroundedStrideLegOverride } from '../physics/footwork_solver.ts';
 import { computeTotalMassKg } from '../physics/kinematics_solver.ts';
 import type { ForceTier, SurfaceMaterialId } from '../physics/physics_types.ts';
 import {
@@ -66,9 +67,11 @@ interface ActiveArcaneShatter {
   readonly isTomeRune: boolean; readonly isAstralOrb: boolean; elapsedMs: number; readonly scratch: DomeRicochetSample;
 }
 interface ActiveCastRecoil {
-  active: boolean; elapsedMs: number; returning: boolean; returnElapsedMs: number;
-  fromOffsetX: number; currentOffsetX: number; peakDistancePx: number;
+  active: boolean; elapsedMs: number; returning: boolean; returnElapsedMs: number; returnDurationMs: number;
+  fromOffsetX: number; currentOffsetX: number; peakDistancePx: number; lastStepIndex: number; plantDustFired: boolean;
   params: CastRecoilParams | null; readonly scratch: CastRecoilSample;
+  readonly strideScratch: GroundedStrideLegSample;
+  readonly legScratch: { frontBootLiftPx: number; rearBootLiftPx: number; frontBootOffsetDeltaX: number; rearBootOffsetDeltaX: number };
 }
 export interface RangedRunnerState {
   weaponId: RangedWeaponId | null; lastAttackerWeapon: WeaponId | null;
@@ -93,9 +96,11 @@ export function createRangedRunnerState(): RangedRunnerState {
   return {
     weaponId: null, lastAttackerWeapon: null, aimAngleRad: 0, muzzleX: 0, muzzleY: 0, shatters: [],
     recoil: {
-      active: false, elapsedMs: 0, returning: false, returnElapsedMs: 0,
-      fromOffsetX: 0, currentOffsetX: 0, peakDistancePx: 0, params: null,
+      active: false, elapsedMs: 0, returning: false, returnElapsedMs: 0, returnDurationMs: 240,
+      fromOffsetX: 0, currentOffsetX: 0, peakDistancePx: 0, lastStepIndex: -1, plantDustFired: false, params: null,
       scratch: { offsetX: 0, worldX: 0, vx: 0, bootDigInActive: false, settled: true, totalDurationMs: 0 },
+      strideScratch: { rearBootLiftPx: 0, frontBootLiftPx: 0, rearBootOffsetDeltaX: 0, frontBootOffsetDeltaX: 0, stepIndex: -1 },
+      legScratch: { frontBootLiftPx: 0, rearBootLiftPx: 0, frontBootOffsetDeltaX: 0, rearBootOffsetDeltaX: 0 },
     },
     wand: createWandRunnerState(), tome: createTomeRunnerState(),
     bow: createBowRunnerState(), daggers: createDaggersRunnerState(),
@@ -106,8 +111,8 @@ export function createRangedRunnerState(): RangedRunnerState {
 export function clearRangedRunnerState(state: RangedRunnerState): void {
   state.aimAngleRad = 0; state.shatters.length = 0;
   state.recoil.active = false; state.recoil.elapsedMs = 0; state.recoil.returning = false;
-  state.recoil.returnElapsedMs = 0; state.recoil.fromOffsetX = 0;
-  state.recoil.currentOffsetX = 0; state.recoil.peakDistancePx = 0; state.recoil.params = null;
+  state.recoil.returnElapsedMs = 0; state.recoil.returnDurationMs = 240; state.recoil.fromOffsetX = 0;
+  state.recoil.currentOffsetX = 0; state.recoil.peakDistancePx = 0; state.recoil.lastStepIndex = -1; state.recoil.plantDustFired = false; state.recoil.params = null;
   clearWandRunnerState(state.wand); clearTomeRunnerState(state.tome);
   clearBowRunnerState(state.bow); clearDaggersRunnerState(state.daggers);
   clearAstralOrbRunnerState(state.astralOrb);
@@ -535,14 +540,29 @@ function stepActiveCastRecoil(
     r.currentOffsetX = sample.offsetX;
     shiftRigRootWithOptionalIk(attackerRig, attackerHomeX + sample.offsetX, carryIk);
     if (sample.bootDigInActive && r.elapsedMs <= simDtMs + 20) spawnGroundDustFx(pools, rng, attackerHomeX + sample.offsetX, ARENA_FLOOR_Y, 3, '#9b93a8');
-    if (sample.settled && allowReturnHome) { r.returning = true; r.returnElapsedMs = 0; r.fromOffsetX = r.currentOffsetX; }
+    if (sample.settled && allowReturnHome) {
+      r.returning = true; r.returnElapsedMs = 0; r.fromOffsetX = r.currentOffsetX;
+      r.returnDurationMs = Math.abs(r.fromOffsetX) >= 3.0 ? 265 : 225; r.lastStepIndex = -1; r.plantDustFired = false;
+    }
     return;
   }
   r.returnElapsedMs += simDtMs;
-  const u = Math.min(1, r.returnElapsedMs / 240);
-  r.currentOffsetX = r.fromOffsetX * (1 - (1 - (1 - u) * (1 - u)));
+  const u = Math.min(1, r.returnElapsedMs / Math.max(1, r.returnDurationMs));
+  r.currentOffsetX = r.fromOffsetX * (1 - smoothstep01(u));
   shiftRigRootWithOptionalIk(attackerRig, attackerHomeX + r.currentOffsetX, carryIk);
-  if (u >= 1) { r.active = false; r.params = null; r.currentOffsetX = 0; shiftRigRootWithOptionalIk(attackerRig, attackerHomeX, carryIk); }
+  const absDist = Math.abs(r.fromOffsetX); const arch = attackerRig.getArchetypeId();
+  if (u < 1 && absDist > 1.5 && !ARCHETYPE_SPECS[arch].isFloating) {
+    const strideDir: 1 | -1 = r.fromOffsetX * attackerRig.getFacing() < 0 ? 1 : -1;
+    const effDist = absDist >= 3.0 ? Math.max(absDist, 14.5) : Math.max(absDist, 9.0);
+    const stride = solveGroundedStrideLegOverride(arch, strideDir, u, effDist, r.strideScratch);
+    const startRamp = u < 0.14 ? u / 0.14 : 1;
+    r.legScratch.frontBootLiftPx = stride.frontBootLiftPx; r.legScratch.rearBootLiftPx = stride.rearBootLiftPx;
+    r.legScratch.frontBootOffsetDeltaX = stride.frontBootOffsetDeltaX * startRamp; r.legScratch.rearBootOffsetDeltaX = stride.rearBootOffsetDeltaX * startRamp;
+    attackerRig.setLegOverride(r.legScratch);
+    if (stride.stepIndex !== r.lastStepIndex && stride.stepIndex >= 0) { r.lastStepIndex = stride.stepIndex; spawnGroundDustFx(pools, rng, attackerRig.getRootX(), ARENA_FLOOR_Y, 3, '#9b93a8'); }
+    if (u >= 0.88 && !r.plantDustFired) { r.plantDustFired = true; spawnGroundDustFx(pools, rng, attackerRig.getRootX(), ARENA_FLOOR_Y, 3, '#c6d4e1'); }
+  }
+  if (u >= 1) { r.active = false; r.params = null; r.currentOffsetX = 0; shiftRigRootWithOptionalIk(attackerRig, attackerHomeX, carryIk); attackerRig.setLegOverride(null); }
 }
 
 export function onRangedImpactGate(input: {

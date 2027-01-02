@@ -10,6 +10,7 @@ import {
   GREATSWORD_HERESY_CRIT,
   SPEAR_HERESY_CRIT,
   SWORD_HERESY_CRIT,
+  THROWING_DAGGERS_HERESY_CRIT,
   TOME_HERESY_CRIT,
   WAND_HERESY_CRIT,
 } from './weapon_heresy_scripts.ts';
@@ -21,6 +22,7 @@ export {
   GREATSWORD_HERESY_CRIT,
   SPEAR_HERESY_CRIT,
   SWORD_HERESY_CRIT,
+  THROWING_DAGGERS_HERESY_CRIT,
   TOME_HERESY_CRIT,
   WAND_HERESY_CRIT,
 };
@@ -1115,6 +1117,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: true,
     normalScript: DAGGERS_NORMAL,
     critScript: DAGGERS_CRIT,
+    heresyCritScript: THROWING_DAGGERS_HERESY_CRIT,
     grazeScript: DAGGERS_GRAZE,
     whiffScript: DAGGERS_WHIFF,
     backlashScript: DAGGERS_BACKLASH,
