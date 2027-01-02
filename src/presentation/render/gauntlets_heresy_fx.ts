@@ -75,7 +75,7 @@ function renderMeteorShockPillar(
   for (let py = topPx; py <= activeBotPx; py += 1) {
     const v = (py - topPx) / Math.max(1, spanPx);
     const tipScale = tipTaperPx > 0 && activeBotPx - py < tipTaperPx ? Math.max(0.14, (activeBotPx - py) / tipTaperPx) : 1;
-    const hw = Math.max(2, snapPx(headBaseHw * (0.42 + v * 1.15) * tipScale));
+    const hw = Math.max(2, snapPx(headBaseHw * (0.38 + v * 1.18) * tipScale));
     const voidHw = Math.max(1, snapPx(hw * (p < 0.65 ? 0.56 : 0.36)));
     const rimHw = Math.max(voidHw + 1, snapPx(hw * 0.78));
     const backHw = Math.max(rimHw + 1, hw);

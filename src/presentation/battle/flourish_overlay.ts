@@ -15,6 +15,7 @@ import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
 import { renderGauntletsHeresyFx } from '../render/gauntlets_heresy_fx.ts';
 import { renderGreatswordCrescentWave } from '../render/greatsword_heresy_fx.ts';
 import { renderSpearHeresyFx } from '../render/spear_heresy_fx.ts';
+import { renderWandHeresyFx } from '../render/wand_heresy_fx.ts';
 import {
   computeActionCrackleLifeProgress,
   isHeresyActive,
@@ -382,6 +383,9 @@ export function renderBattleHeresyOverlay(
   }
   if (snapshot.gauntletsHeresy?.active) {
     renderGauntletsHeresyFx(compositor, snapshot.gauntletsHeresy, ox, oy);
+  }
+  if (snapshot.wandHeresy?.active) {
+    renderWandHeresyFx(compositor, snapshot.wandHeresy, ox, oy);
   }
   const bursts = snapshot.heresyBursts;
   if (bursts) {

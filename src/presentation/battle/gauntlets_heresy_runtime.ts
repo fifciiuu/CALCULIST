@@ -28,9 +28,12 @@ import type { DefenderCueTracker } from './defender_cue_runner.ts';
 import { type DefenderSkidTracker, applyThreeBeatGetUpFrame, lerpJointPoseRaw, smoothstep01 } from './defender_recovery.ts';
 
 export const GAUNTLETS_HERESY_APEX_LIFT_PX: Readonly<Record<SkeletonArchetypeId, number>> = {
-  Humanoid: 27, ClockworkConstruct: 26, FloatingCaster: 26, HeavyBrute: 17, ColossalPinnacle: 0,
+  Humanoid: 54, ClockworkConstruct: 52, FloatingCaster: 52, HeavyBrute: 36, ColossalPinnacle: 0,
 };
-export const GAUNTLETS_HERESY_PILLAR_DURATION_MS = 235;
+export const GAUNTLETS_HERESY_APEX_LIFT_PORTRAIT_PX: Readonly<Record<SkeletonArchetypeId, number>> = {
+  Humanoid: 46, ClockworkConstruct: 44, FloatingCaster: 44, HeavyBrute: 30, ColossalPinnacle: 0,
+};
+export const GAUNTLETS_HERESY_PILLAR_DURATION_MS = 255;
 export const GAUNTLETS_HERESY_CRATER_DURATION_MS = 600;
 export const GAUNTLETS_HERESY_CRATER_HOLD_MS = 220;
 export const GAUNTLETS_HERESY_CRATER_RISE_MS = 360;
@@ -72,14 +75,13 @@ export function computeGauntletsHeresyOverheadPlan(input: {
   const atkSpec = ARCHETYPE_SPECS[input.attackerArchetype];
   const defArch = input.defenderArchetype;
   const defSpec = ARCHETYPE_SPECS[defArch];
-  const atkHeadroomPx = atkSpec.pelvisHeightPx + atkSpec.torsoLengthPx + atkSpec.neckLengthPx + atkSpec.headRyPx + atkSpec.crownExtraPx + 13;
+  const atkHeadroomPx = atkSpec.pelvisHeightPx + atkSpec.torsoLengthPx + atkSpec.neckLengthPx + atkSpec.headRyPx + atkSpec.crownExtraPx + 10;
   const maxSafeHeroLiftPx = Math.max(24, ARENA_FLOOR_Y - safeCeilingY - atkHeadroomPx);
-  const defStandingTopPx = defSpec.hurtboxHeightPx + defSpec.crownExtraPx + (defSpec.isFloating ? defSpec.hoverBasePx : 0);
-  const defenderApexLiftPx = defArch === 'ColossalPinnacle' ? 0 : Math.min(GAUNTLETS_HERESY_APEX_LIFT_PX[defArch], Math.max(0, ARENA_FLOOR_Y - safeCeilingY - defStandingTopPx - 12));
-  const desiredHeroLift = input.lanePreset === 'portrait'
-    ? (defArch === 'ColossalPinnacle' ? 82 : defArch === 'FloatingCaster' ? 74 : defArch === 'ClockworkConstruct' ? 72 : 68)
-    : (defArch === 'ColossalPinnacle' ? 94 : defArch === 'FloatingCaster' ? 84 : defArch === 'ClockworkConstruct' ? 82 : defArch === 'HeavyBrute' ? 76 : 74);
-  const heroOverheadLiftPx = Math.min(maxSafeHeroLiftPx, desiredHeroLift);
+  const defVisualTopPx = defSpec.pelvisHeightPx + defSpec.torsoLengthPx + defSpec.neckLengthPx + defSpec.headRyPx + defSpec.crownExtraPx + (defSpec.isFloating ? defSpec.hoverBasePx : 0);
+  const targetApexLift = input.lanePreset === 'portrait' ? GAUNTLETS_HERESY_APEX_LIFT_PORTRAIT_PX[defArch] : GAUNTLETS_HERESY_APEX_LIFT_PX[defArch];
+  const defenderApexLiftPx = defArch === 'ColossalPinnacle' ? 0 : Math.min(targetApexLift, Math.max(0, ARENA_FLOOR_Y - safeCeilingY - defVisualTopPx - 8));
+  const overheadClearancePx = defArch === 'ColossalPinnacle' ? (input.lanePreset === 'portrait' ? 10 : 16) : (input.lanePreset === 'portrait' ? 8 : 10);
+  const heroOverheadLiftPx = Math.min(maxSafeHeroLiftPx, defVisualTopPx + defenderApexLiftPx + overheadClearancePx);
   const leadShift = input.lanePreset === 'portrait'
     ? (defArch === 'ColossalPinnacle' ? 15 : defArch === 'HeavyBrute' ? 12 : 9)
     : (defArch === 'ColossalPinnacle' ? 18 : defArch === 'HeavyBrute' ? 14 : 11);
@@ -250,11 +252,13 @@ export class GauntletsHeresyRuntime {
     this.attackerAlpha = 1; out.attackerAlpha = 1; out.recoveryStartX = plan.craterLandX;
     if (!this.warpSnapped) { this.warpSnapped = true; out.snappedToDest = true; }
 
+    const strikeDrop = Math.min(16, plan.heroOverheadLiftPx * 0.14);
+    const followDrop = Math.min(14, plan.heroOverheadLiftPx * 0.13);
     if (t < 2260) {
       let lift = plan.heroOverheadLiftPx;
       if (t < 2110) lift = Math.min(plan.maxSafeHeroLiftPx, plan.heroOverheadLiftPx + Math.sin(clamp01((t - GAUNTLETS_HERESY_WARP_END_MS) / (2110 - GAUNTLETS_HERESY_WARP_END_MS)) * Math.PI) * 1.6);
-      else if (t < GAUNTLETS_HERESY_HIT5_ABS_MS) { const u = clamp01((t - 2110) / (GAUNTLETS_HERESY_HIT5_ABS_MS - 2110)); lift = plan.heroOverheadLiftPx - u * u * 10; }
-      else lift = plan.heroOverheadLiftPx - 10 - clamp01((t - GAUNTLETS_HERESY_HIT5_ABS_MS) / (2260 - GAUNTLETS_HERESY_HIT5_ABS_MS)) * 8;
+      else if (t < GAUNTLETS_HERESY_HIT5_ABS_MS) { const u = clamp01((t - 2110) / (GAUNTLETS_HERESY_HIT5_ABS_MS - 2110)); lift = plan.heroOverheadLiftPx - u * u * strikeDrop; }
+      else lift = plan.heroOverheadLiftPx - strikeDrop - clamp01((t - GAUNTLETS_HERESY_HIT5_ABS_MS) / (2260 - GAUNTLETS_HERESY_HIT5_ABS_MS)) * followDrop;
       out.overrideHeroX = plan.heroOverheadX; input.attackerRig.setFacing(1); input.attackerRig.setRootX(plan.heroOverheadX);
       input.attackerRig.setAirborneLiftPx(Math.max(0, lift)); this.setHeroLeg(input.attackerRig, 'air_tuck', 0.52); return;
     }
@@ -262,7 +266,7 @@ export class GauntletsHeresyRuntime {
       const descU = clamp01((t - 2260) / (GAUNTLETS_HERESY_LAND_MS - 2260));
       const curX = plan.heroOverheadX + (plan.craterLandX - plan.heroOverheadX) * smoothstep01(descU);
       out.overrideHeroX = curX; input.attackerRig.setFacing(1); input.attackerRig.setRootX(curX);
-      input.attackerRig.setAirborneLiftPx(Math.max(0, Math.max(0, plan.heroOverheadLiftPx - 18) * (1 - descU * descU)));
+      input.attackerRig.setAirborneLiftPx(Math.max(0, Math.max(0, plan.heroOverheadLiftPx - strikeDrop - followDrop) * (1 - descU * descU)));
       this.setHeroLeg(input.attackerRig, 'landing_reach', descU); return;
     }
     if (t < GAUNTLETS_HERESY_BACKHOP_START_MS) {
@@ -338,7 +342,8 @@ export class GauntletsHeresyRuntime {
     fx.craterRadiusScale = arch === 'ColossalPinnacle' ? 1.45 : arch === 'HeavyBrute' ? 1.22 : 1.0;
     fx.tier = hTier; fx.simTimeMs = simTimeMs;
     spawnFloorBurialTwinVDebris(pools, rng, x, ARENA_FLOOR_Y, 'ashlar_stone', false);
-    spawnAnvilDropDustPlume(pools, rng, x, ARENA_FLOOR_Y, computeLandingKineticEnergy(this.spikeMassKg, GAUNTLETS_HERESY_SPIKE_INITIAL_VY_PX_S * 1.45));
+    const effVy = Math.max(GAUNTLETS_HERESY_SPIKE_INITIAL_VY_PX_S, this.spikeStartLiftPx * 5.2);
+    spawnAnvilDropDustPlume(pools, rng, x, ARENA_FLOOR_Y, computeLandingKineticEnergy(this.spikeMassKg, effVy * 1.45));
   }
 
   private stepDefenderLaunchAndCrater(t: number, input: GauntletsHeresyStepInput, hTier: HeresyVisualTier): void {
@@ -355,7 +360,8 @@ export class GauntletsHeresyRuntime {
 
     if (this.defPhase === 'anvil_spike') {
       const sec = this.defPhaseElapsedMs * 0.001;
-      const dropPx = GAUNTLETS_HERESY_SPIKE_INITIAL_VY_PX_S * sec + 0.5 * (HEROIC_GRAVITY_PX_S2 * GAUNTLETS_HERESY_ANVIL_GRAVITY_MULT) * sec * sec;
+      const effInitialVy = Math.max(GAUNTLETS_HERESY_SPIKE_INITIAL_VY_PX_S, this.spikeStartLiftPx * 5.2);
+      const dropPx = effInitialVy * sec + 0.5 * (HEROIC_GRAVITY_PX_S2 * GAUNTLETS_HERESY_ANVIL_GRAVITY_MULT) * sec * sec;
       const curLift = Math.max(0, this.spikeStartLiftPx - dropPx);
       const frac = clamp01(1 - curLift / Math.max(1, this.spikeStartLiftPx));
       input.defenderRig.setAirborneLiftPx(curLift); input.defenderRig.setCollapseOrientation('prone');

@@ -255,7 +255,7 @@ export function stepWandRunner(ctx: WandStepContext): void {
     if (r) { r.elapsedMs += simDtMs; if (r.elapsedMs >= r.durationMs) state.targetRings.splice(i, 1); }
   }
 
-  if (!liveAction || liveAction.request.weaponId !== 'wand') {
+  if (!liveAction || liveAction.request.weaponId !== 'wand' || liveAction.clipSlot === 'heresy_crit') {
     state.vortex = null;
     state.backlashSwell = null;
     return;

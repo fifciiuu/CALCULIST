@@ -446,7 +446,7 @@ describe('Pass 2B-H1 — 5. Other Weapons Fallback Parity & Dual-Buffer Render C
   it('falls back cleanly to OBSIDIAN_CRIMSON Standard Crits for unauthored weapons (2B-H3..H10) and renders Sword Heresy Crit with 0 errors', () => {
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets') {
+      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets' || weaponId === 'wand') {
         expect(res.isBespokeHeresyCrit).toBe(true);
         expect(res.clipSlot).toBe('heresy_crit');
         expect(res.script.id).toBe(`${weaponId}_heresy_crit`);

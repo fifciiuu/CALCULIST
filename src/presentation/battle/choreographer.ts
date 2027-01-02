@@ -350,7 +350,7 @@ export class BattleChoreographer {
       activeDefenderCue: this.defenderCue.visual ?? this.heresyRuntime.getActiveDefenderCueVisual(), defenderSkidDistancePx: this.defenderSkid.peakDistancePx,
       defenderPancakePhase: this.defenderCue.pancake.phase, floorBurial: this.surrender.isActive() ? null : this.floorBurial.visual, pinnedWorldWeapon: this.surrender.getPinnedWeapon() ?? this.floorBurial.pinnedWeapon,
       slashArcs: this.slashArcs, activeGlint: this.activeGlint, equipGlint: this.equipGlint,
-      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.heresyRuntime.getActiveWarpVisual(), greatswordCrescent: this.heresyRuntime.getActiveCrescentWave(), spearHeresy: this.heresyRuntime.getActiveSpearHeresyFx(), gauntletsHeresy: this.heresyRuntime.getActiveGauntletsHeresyFx(), heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
+      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.heresyRuntime.getActiveWarpVisual(), greatswordCrescent: this.heresyRuntime.getActiveCrescentWave(), spearHeresy: this.heresyRuntime.getActiveSpearHeresyFx(), gauntletsHeresy: this.heresyRuntime.getActiveGauntletsHeresyFx(), wandHeresy: this.heresyRuntime.getActiveWandHeresyFx(this.ranged.muzzleX, this.ranged.muzzleY), heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
       defenderHp: this.defenderHp, defenderMaxHp: this.defenderMaxHp, defenderDodge: this.defenderDodge,
       deathBeat: this.lethalFreezePending ? 'freeze' : this.defenderCollapse.beat,
       defenderFlinchActive: this.defenderFlinch.remainingMs > 0, defenderFlinchCount: this.defenderFlinch.triggerCount, triggeredGates: this.triggeredGates,
@@ -558,7 +558,7 @@ export class BattleChoreographer {
       this.dispatchPhase(act, 'backlash', hitIndex, idleIdx, 40);
       triggerHitFlash(this.attackerHitFlash, 'TRUE', hit.freezeMs > 0, false);
       this.clock.triggerHitstop(hit.freezeMs); this.camera.triggerShake(hit.shakePx, 150);
-      if (isRanged) {
+      if (isRanged && act.clipSlot !== 'heresy_crit') {
         const m = resolveLiveRangedMuzzle(this.attackerRig, request.weaponId, this.attackerSwingAngleRad);
         spawnRangedBacklashFx(request.weaponId, this.ranged, this.pools, this.rng, m.x, m.y, this.attackerRig, damage);
       } else { spawnBacklashFeedback(this.pools, this.rng, this.attackerRig, damage, request.weaponId); }
@@ -607,7 +607,7 @@ export class BattleChoreographer {
     if (isHeresyActive(hTier)) spawnHeresyImpactBurst(this.heresyBursts, { x: this.defenderRig.getSockets().hurtbox.centerX - 3 * strikeDir, y: this.defenderRig.getSockets().hurtbox.centerY, tier: hTier, seed: 0x1a9c + hitIndex * 37, isCritFinisher: request.verdict === 'Crit' && isFinalHit });
     this.secondaryMotion.onImpactGate({ verdict: request.verdict, weaponId: request.weaponId, isFinalHit, hitDodged, attackerRig: this.attackerRig, defenderRig: this.defenderRig });
 
-    if (isRanged) {
+    if (isRanged && act.clipSlot !== 'heresy_crit') {
       onRangedImpactGate({
         state: this.ranged, weaponId: request.weaponId, verdict: request.verdict, hitIndex, isFinalHit,
         triggerLethalNow, hitDodged, defenderRig: this.defenderRig, defenderHomeX: this.defenderHomeX,

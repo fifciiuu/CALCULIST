@@ -47,6 +47,7 @@ import { SWORD_BACKLASH_CLIP, SWORD_CLIP_SET } from './sword_clips.ts';
 import { SWORD_HERESY_CRIT_CLIP } from './sword_heresy_clip.ts';
 import { TOME_BACKLASH_CLIP, TOME_CLIP_SET } from './tome_clips.ts';
 import { WAND_BACKLASH_CLIP, WAND_CLIP_SET } from './wand_clips.ts';
+import { WAND_HERESY_CRIT_CLIP } from './wand_heresy_clip.ts';
 
 export {
   type ClipPlaybackResult,
@@ -203,6 +204,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {
   ...WAND_CLIP_SET,
   backlash: WAND_BACKLASH_CLIP,
+  heresy_crit: WAND_HERESY_CRIT_CLIP,
   surrender: RANGED_SURRENDER_CLIPS.wand,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('tome', {

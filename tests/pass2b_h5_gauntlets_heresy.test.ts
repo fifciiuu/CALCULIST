@@ -115,13 +115,13 @@ describe('Pass 2B-H5 — 1. Registration, Universal Prefix Law & Ranged 2B-H6..H
       GAUNTLETS_CRIT_CLIP.keyframes.filter((kf) => kf.tMs <= GAUNTLETS_HERESY_PREFIX_END_MS),
     );
 
-    const meleeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      const isMelee = meleeIds.has(weaponId);
-      expect(res.isBespokeHeresyCrit, weaponId).toBe(isMelee);
-      expect(res.clipSlot, weaponId).toBe(isMelee ? 'heresy_crit' : 'crit');
-      expect(res.script.id, weaponId).toBe(isMelee ? `${weaponId}_heresy_crit` : getWeaponById(weaponId).critScript.id);
+      const isBespoke = bespokeIds.has(weaponId);
+      expect(res.isBespokeHeresyCrit, weaponId).toBe(isBespoke);
+      expect(res.clipSlot, weaponId).toBe(isBespoke ? 'heresy_crit' : 'crit');
+      expect(res.script.id, weaponId).toBe(isBespoke ? `${weaponId}_heresy_crit` : getWeaponById(weaponId).critScript.id);
     }
   });
 });
@@ -187,12 +187,13 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
           attackerHomeX: homeHeroX, dashX: homeEnemyX - 30, defenderHomeX: homeEnemyX, lanePreset: preset,
         });
         expect(plan.safeCeilingY).toBe(safeCeil);
-        if (arch === 'Humanoid') expect(plan.defenderApexLiftPx).toBeGreaterThanOrEqual(24);
+        if (arch === 'Humanoid') expect(plan.defenderApexLiftPx).toBeGreaterThanOrEqual(preset === 'portrait' ? 42 : 50);
         if (arch === 'HeavyBrute') {
-          expect(plan.defenderApexLiftPx).toBeGreaterThanOrEqual(16);
-          expect(plan.defenderApexLiftPx).toBeLessThanOrEqual(18);
+          expect(plan.defenderApexLiftPx).toBeGreaterThanOrEqual(preset === 'portrait' ? 28 : 32);
+          expect(plan.defenderApexLiftPx).toBeLessThanOrEqual(preset === 'portrait' ? 32 : 38);
         }
         if (arch === 'ColossalPinnacle') expect(plan.defenderApexLiftPx).toBe(0);
+        expect(plan.heroOverheadLiftPx).toBeGreaterThanOrEqual(preset === 'portrait' ? 84 : 92);
 
         const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
         const pools = createRenderPools();
@@ -270,8 +271,8 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
         expect(minHeroTopY, `${preset}/${arch} Hero strictly below safeCeilingY`).toBeGreaterThanOrEqual(safeCeil);
         expect(minDefTopY, `${preset}/${arch} Defender strictly below safeCeilingY`).toBeGreaterThanOrEqual(safeCeil);
         expect(maxDefDriftX, `${preset}/${arch} 0 horizontal knockback`).toBeLessThanOrEqual(0.5);
-        if (arch === 'Humanoid') expect(peakDefLift, `${preset}/Humanoid extra-high >= 24px`).toBeGreaterThanOrEqual(24);
-        if (arch === 'HeavyBrute') expect(peakDefLift, `${preset}/HeavyBrute 16-18px`).toBeGreaterThanOrEqual(15.5);
+        if (arch === 'Humanoid') expect(peakDefLift, `${preset}/Humanoid extra-high`).toBeGreaterThanOrEqual(preset === 'portrait' ? 42 : 50);
+        if (arch === 'HeavyBrute') expect(peakDefLift, `${preset}/HeavyBrute`).toBeGreaterThanOrEqual(preset === 'portrait' ? 28 : 32);
         if (arch === 'ColossalPinnacle') expect(peakDefLift, `${preset}/ColossalPinnacle grounded`).toBe(0);
         expect(sawMidWarpZeroAlpha, `${preset}/${arch} mid-warp alpha === 0 & 0 connecting line`).toBe(true);
         expect(sawOverheadAboveTarget, `${preset}/${arch} heroY < defenderY overhead`).toBe(true);
@@ -312,7 +313,7 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
       }
     }
     expect(destBoxPixels).toBe(0);
-    expect(GAUNTLETS_HERESY_APEX_LIFT_PX.Humanoid).toBeGreaterThanOrEqual(26);
+    expect(GAUNTLETS_HERESY_APEX_LIFT_PX.Humanoid).toBeGreaterThanOrEqual(52);
     expect(GAUNTLETS_HERESY_WARP_MID_MS).toBe(GAUNTLETS_HERESY_WARP_START_MS + 80);
   });
 });

@@ -756,6 +756,53 @@ const WAND_CRIT: ActionScript = {
   ],
 };
 
+export const WAND_HERESY_CRIT: ActionScript = {
+  id: 'wand_heresy_crit',
+  windupMs: 360,
+  dashMs: 0,
+  activeMs: 3500,
+  recoveryMs: 1800,
+  isContinuousRanged: true,
+  hits: [
+    {
+      t: 340,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 740,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 1140,
+      freezeMs: 90,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.15,
+      vfxId: 'wand_bolt',
+      sfxId: 'wand_cast',
+    },
+    {
+      t: 2340,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.65,
+      vfxId: 'wand_beam',
+      sfxId: 'wand_beam',
+    },
+  ],
+};
+
 const WAND_GRAZE: ActionScript = {
   id: 'wand_graze',
   windupMs: 220,
@@ -1284,6 +1331,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: WAND_NORMAL,
     critScript: WAND_CRIT,
+    heresyCritScript: WAND_HERESY_CRIT,
     grazeScript: WAND_GRAZE,
     whiffScript: WAND_WHIFF,
     backlashScript: SHARED_BACKLASH,
