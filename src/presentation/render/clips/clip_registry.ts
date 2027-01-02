@@ -13,6 +13,7 @@ import {
 } from '../melee_poses.ts';
 import type { SkeletonRig } from '../skeletons.ts';
 import { ASTRAL_ORB_BACKLASH_CLIP, ASTRAL_ORB_CLIP_SET } from './astral_orb_clips.ts';
+import { ASTRAL_ORB_HERESY_CRIT_CLIP } from './astral_orb_heresy_clip.ts';
 import { AXE_BACKLASH_CLIP, AXE_CLIP_SET } from './axe_clips.ts';
 import { AXE_HERESY_CRIT_CLIP } from './axe_heresy_clip.ts';
 import { BOW_BACKLASH_CLIP, BOW_CLIP_SET } from './bow_clips.ts';
@@ -231,6 +232,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('throwing_daggers', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('astral_orb', {
   ...ASTRAL_ORB_CLIP_SET,
   backlash: ASTRAL_ORB_BACKLASH_CLIP,
+  heresy_crit: ASTRAL_ORB_HERESY_CRIT_CLIP,
   surrender: RANGED_SURRENDER_CLIPS.astral_orb,
 });
 

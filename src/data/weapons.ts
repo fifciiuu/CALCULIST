@@ -4,6 +4,7 @@ import {
   type ActionScript,
 } from '../core/timing/action_schema.ts';
 import {
+  ASTRAL_ORB_HERESY_CRIT,
   AXE_HERESY_CRIT,
   BOW_HERESY_CRIT,
   GAUNTLETS_HERESY_CRIT,
@@ -16,6 +17,7 @@ import {
 } from './weapon_heresy_scripts.ts';
 
 export {
+  ASTRAL_ORB_HERESY_CRIT,
   AXE_HERESY_CRIT,
   BOW_HERESY_CRIT,
   GAUNTLETS_HERESY_CRIT,
@@ -1132,6 +1134,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: ORB_NORMAL,
     critScript: ORB_CRIT,
+    heresyCritScript: ASTRAL_ORB_HERESY_CRIT,
     grazeScript: ORB_GRAZE,
     whiffScript: ORB_WHIFF,
     backlashScript: SHARED_BACKLASH,

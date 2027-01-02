@@ -17,6 +17,7 @@ import {
   type AstralOrbSmokeCurlVisual, type AstralOrbSphereKind, type AstralOrbTrailPoint,
   computeAstralOrbRayHalfWidthPx,
 } from '../render/astral_orb_fx.ts';
+import { ASTRAL_ORB_HERESY_ORB_RELEASE_MS, ASTRAL_ORB_HERESY_REFORM_START_MS } from '../render/clips/astral_orb_heresy_clip.ts';
 import { getSafeCeilingY } from '../render/clips/clip_contracts.ts';
 import { POOL_PRIORITY, type RenderPools } from '../render/pools.ts';
 import type { SkeletonRig } from '../render/skeletons.ts';
@@ -129,6 +130,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   const facing = attackerRig.getFacing();
   const verdict = liveAction?.request.verdict ?? null;
   const isOrbAction = liveAction !== null && liveAction.request.weaponId === 'astral_orb';
+  const isOrbHeresy = isOrbAction && liveAction.clipSlot === 'heresy_crit';
   const activeElapsed = liveAction ? liveAction.elapsedMs - liveAction.script.windupMs : -1;
   const rootX = attackerRig.getRootX();
   const isEquipped = ctx.isEquipped !== false;
@@ -169,7 +171,17 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
       if (!state.snapJoltFired) { state.snapJoltFired = true; applyPropHitJolt(state.spring, 0, -52); }
     }
   } else if (isOrbAction && liveAction) {
-    if (verdict === 'Crit') {
+    if (isOrbHeresy) {
+      isCritOverdrive = true;
+      if (liveAction.elapsedMs < ASTRAL_ORB_HERESY_ORB_RELEASE_MS) {
+        const u = clamp01(liveAction.elapsedMs / ASTRAL_ORB_HERESY_ORB_RELEASE_MS);
+        targetX = palmTargetX + 3 * u * facing;
+        targetY = computeOrbSafeOverheadY(lanePreset, palmTargetY - 9 * u, 8);
+      } else if (!state.reformStartedForAction) {
+        state.handheldReleased = true;
+      }
+      glowIntensity = state.handheldReleased ? 0.64 : 0.48;
+    } else if (verdict === 'Crit') {
       isCritOverdrive = true;
       const overheadX = rootX + Math.max(ASTRAL_ORB_TORSO_CLEARANCE_PX, 6) * facing;
       const overheadY = computeOrbSafeOverheadY(lanePreset, head.y - 14, 8);
@@ -205,7 +217,7 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
   const muzzleY = state.springInitialized ? state.spring.y : targetY;
   stepActiveOrbVfx(state, simDtMs, pools, rng);
 
-  if (isOrbAction && liveAction) {
+  if (isOrbAction && liveAction && !isOrbHeresy) {
     const defHb = defenderRig.getSockets().hurtbox;
     if (verdict === 'Crit') {
       stepAstralOrbCritChoreography(ctx, activeElapsed, defHb, facing);
@@ -258,8 +270,9 @@ export function stepAstralOrbRunner(ctx: AstralOrbStepContext): { readonly muzzl
 
   // Trigger 240ms Cosmic Reform Condensation right after Normal/Graze/Whiff sphere or Crit Collapsing Star resolves
   if (state.handheldReleased && !state.reformStartedForAction && victoryFlourishElapsedMs < 0) {
-    const critResolved =
-      isOrbAction && verdict === 'Crit'
+    const critResolved = isOrbHeresy && liveAction
+      ? liveAction.elapsedMs >= ASTRAL_ORB_HERESY_REFORM_START_MS
+      : isOrbAction && verdict === 'Crit'
         ? state.starCollapseLaunched &&
           state.collapsingStar === null &&
           !state.cometShards.some((sh) => !sh.isDodged || sh.elapsedMs < sh.params.flightMs + 120)
@@ -372,16 +385,19 @@ function stepAstralOrbCritChoreography(
     const win = resolveOrbHitWindow('Crit', i, hit);
     if (!win || activeElapsed < win.launchActiveMs) continue;
     state.launchedHits.add(i);
-    const startX = splitCenterX + (i === 0 ? 4 : -2) * facing;
-    const startY = Math.max(safeCeil + 6, splitCenterY + (i === 0 ? -5 : 4));
+    const startX = splitCenterX + (i === 0 ? 3 : -1) * facing;
+    const startY = i === 0
+      ? Math.min(ARENA_FLOOR_Y - 12, splitCenterY + 8)
+      : Math.max(safeCeil + 6, splitCenterY - 6);
     const params = solveBallisticProjectileParams({
-      startX, startY, targetX: defHb.centerX, targetY: defHb.centerY + (i === 0 ? -5 : 4),
+      startX, startY, targetX: defHb.centerX,
+      targetY: i === 0 ? Math.min(ARENA_FLOOR_Y - 10, defHb.centerY + 6) : Math.max(safeCeil + 10, defHb.centerY - 6),
       flightMs: win.flightMs, mode: 'tangent', arcHeightPx: 0, floorY: ARENA_FLOOR_Y,
     });
     const initElapsed = Math.max(0, activeElapsed - win.launchActiveMs);
     const sample = sampleBallisticProjectile(params, initElapsed);
     state.cometShards.push({
-      shardIndex: i as 0 | 1, hitIndex: i, params, curveAmpY: i === 0 ? -24 : 20, safeCeilingY: safeCeil,
+      shardIndex: i as 0 | 1, hitIndex: i, params, curveAmpY: i === 0 ? 22 : -26, safeCeilingY: safeCeil,
       isDodged: isHitDodgedForAction(liveAction.request, i), facing,
       elapsedMs: initElapsed, moteAccumMs: 18, arrivedHandled: false, sample, trail: [{ x: sample.x, y: sample.y }],
     });
@@ -394,8 +410,10 @@ function stepAstralOrbCritChoreography(
     const inhaleElapsed = activeElapsed - ASTRAL_ORB_CRIT_INHALE_ACTIVE_START_MS;
     const streakU = clamp01(inhaleElapsed / 145);
     const easeStreak = 1 - (1 - streakU) * (1 - streakU);
-    const curX = splitCenterX + (starX - splitCenterX) * easeStreak;
-    const curY = Math.min(ARENA_FLOOR_Y, splitCenterY + (ARENA_FLOOR_Y - splitCenterY) * easeStreak);
+    const diveStartX = splitCenterX + 8 * facing;
+    const diveStartY = Math.max(safeCeil + 8, splitCenterY - 2);
+    const curX = diveStartX + (starX - diveStartX) * easeStreak;
+    const curY = Math.min(ARENA_FLOOR_Y, diveStartY + (ARENA_FLOOR_Y - diveStartY) * easeStreak);
     state.collapsingStar = {
       x: curX, y: curY, startY: ARENA_FLOOR_Y, targetY: rayTopY, focusY: defHb.centerY,
       beamHalfWidthPx: beamHalfW, direction: 'up', phase: 'inhale',
@@ -535,7 +553,7 @@ export function onAstralOrbImpactGate(input: {
   }
   if (verdict === 'Crit' && !isFinalHit) {
     state.bursts.push({
-      x: defHb.centerX + (hitIndex === 0 ? -4 : 4), y: defHb.centerY + (hitIndex === 0 ? -5 : 4),
+      x: defHb.centerX + (hitIndex === 0 ? -4 : 4), y: defHb.centerY + (hitIndex === 0 ? 5 : -5),
       radiusPx: 11, isCritOverdrive: true, isHorizontalStarFlare: false, elapsedMs: 0, durationMs: 240,
     });
     return;

@@ -431,3 +431,50 @@ export const THROWING_DAGGERS_HERESY_CRIT: ActionScript = {
     },
   ],
 };
+
+export const ASTRAL_ORB_HERESY_CRIT: ActionScript = {
+  id: 'astral_orb_heresy_crit',
+  windupMs: 560,
+  dashMs: 0,
+  activeMs: 4840,
+  recoveryMs: 1460,
+  isContinuousRanged: true,
+  hits: [
+    {
+      t: 480,
+      freezeMs: 70,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'orb_sphere',
+      sfxId: 'orb_pulse',
+    },
+    {
+      t: 980,
+      freezeMs: 70,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'orb_sphere',
+      sfxId: 'orb_pulse',
+    },
+    {
+      t: 1500,
+      freezeMs: 90,
+      shakePx: 4,
+      impactFlash: false,
+      dmgWeight: 0.14,
+      vfxId: 'orb_sphere',
+      sfxId: 'orb_pulse',
+    },
+    {
+      t: 2560,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.66,
+      vfxId: 'orb_starburst',
+      sfxId: 'orb_detonate',
+    },
+  ],
+};

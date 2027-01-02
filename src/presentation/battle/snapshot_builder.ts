@@ -12,6 +12,7 @@ import { type HeresyImpactBurstVisual, type HeresyVisualTier, computeHeresySteel
 import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
 import type { GauntletsHeresyFxVisual } from '../render/gauntlets_heresy_fx.ts';
 import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
+import type { AstralOrbHeresyFxVisual } from '../render/astral_orb_heresy_fx.ts';
 import type { BowHeresyFxVisual } from '../render/bow_heresy_fx.ts';
 import type { DaggersHeresyFxVisual } from '../render/daggers_heresy_fx.ts';
 import type { TomeHeresyFxVisual } from '../render/tome_heresy_fx.ts';
@@ -100,6 +101,9 @@ export interface SnapshotBuildParams {
   readonly tomeHeresy?: TomeHeresyFxVisual | null | undefined;
   readonly bowHeresy?: BowHeresyFxVisual | null | undefined;
   readonly daggersHeresy?: DaggersHeresyFxVisual | null | undefined;
+  readonly astralOrbHeresy?: AstralOrbHeresyFxVisual | null | undefined;
+  readonly envLightSnuff?: number | undefined;
+  readonly envLightReignite?: number | undefined;
   readonly heresyBursts?: readonly HeresyImpactBurstVisual[] | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
@@ -318,6 +322,9 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     tomeHeresy: p.tomeHeresy ?? null,
     bowHeresy: p.bowHeresy ?? null,
     daggersHeresy: p.daggersHeresy ?? null,
+    astralOrbHeresy: p.astralOrbHeresy ?? null,
+    envLightSnuff: p.envLightSnuff ?? 0,
+    envLightReignite: p.envLightReignite ?? 0,
     heresyBursts: p.heresyBursts,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,

@@ -183,7 +183,7 @@ describe('Pass 2B-H9b — 1. Registration, Zero Blue/Cyan Leak & Sole Astral Orb
     expect(DEFAULT_WEAPON_CLIP_REGISTRY.getClip('throwing_daggers', 'heresy_crit')).toBe(DAGGERS_HERESY_CRIT_CLIP);
     expect(DAGGERS_HERESY_CRIT_CLIP.durationMs).toBe(simMs);
 
-    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow', 'throwing_daggers']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow', 'throwing_daggers', 'astral_orb']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
       const isBespoke = bespokeIds.has(weaponId);

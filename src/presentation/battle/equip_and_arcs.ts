@@ -491,7 +491,7 @@ export function applyDefenderHitReaction(
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
-  if ((weaponId === 'greatsword' || weaponId === 'axe' || (weaponId === 'spear' && totalHits === 4) || (weaponId === 'gauntlets' && totalHits === 5) || ((weaponId === 'wand' || weaponId === 'tome' || weaponId === 'bow') && totalHits === 4) || (weaponId === 'throwing_daggers' && totalHits === 5)) && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
+  if ((weaponId === 'greatsword' || weaponId === 'axe' || (weaponId === 'spear' && totalHits === 4) || (weaponId === 'gauntlets' && totalHits === 5) || ((weaponId === 'wand' || weaponId === 'tome' || weaponId === 'bow' || weaponId === 'astral_orb') && totalHits === 4) || (weaponId === 'throwing_daggers' && totalHits === 5)) && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
@@ -512,7 +512,7 @@ export function applyDefenderHitReaction(
     (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2) ||
     (weaponId === 'greatsword' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1) ||
     (weaponId === 'spear' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 2) ||
-    (weaponId === 'gauntlets' && verdict === 'Crit' && totalHits === 5 && hitIndex >= 3) || ((weaponId === 'wand' || weaponId === 'tome') && verdict === 'Crit' && totalHits === 4 && isFinalHit) || (weaponId === 'bow' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 1) || (weaponId === 'throwing_daggers' && verdict === 'Crit' && totalHits === 5 && hitIndex >= 2)
+    (weaponId === 'gauntlets' && verdict === 'Crit' && totalHits === 5 && hitIndex >= 3) || ((weaponId === 'wand' || weaponId === 'tome') && verdict === 'Crit' && totalHits === 4 && isFinalHit) || (weaponId === 'bow' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 1) || (weaponId === 'throwing_daggers' && verdict === 'Crit' && totalHits === 5 && hitIndex >= 2) || (weaponId === 'astral_orb' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 2)
   ) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;

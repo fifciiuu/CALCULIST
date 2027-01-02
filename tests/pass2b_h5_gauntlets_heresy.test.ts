@@ -117,7 +117,7 @@ describe('Pass 2B-H5 — 1. Registration, Universal Prefix Law & Ranged 2B-H6..H
       GAUNTLETS_CRIT_CLIP.keyframes.filter((kf) => kf.tMs <= GAUNTLETS_HERESY_PREFIX_END_MS),
     );
 
-    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow', 'throwing_daggers']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow', 'throwing_daggers', 'astral_orb']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
       const isBespoke = bespokeIds.has(weaponId);

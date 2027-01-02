@@ -8,6 +8,7 @@ import {
   type WeaponClipRegistrySlot,
   verdictToClipSlot,
 } from '../render/clips/clip_registry.ts';
+import type { AstralOrbHeresyFxVisual } from '../render/astral_orb_heresy_fx.ts';
 import type { BowHeresyFxVisual } from '../render/bow_heresy_fx.ts';
 import type { DaggersHeresyFxVisual } from '../render/daggers_heresy_fx.ts';
 import type { GauntletsHeresyFxVisual } from '../render/gauntlets_heresy_fx.ts';
@@ -21,6 +22,7 @@ import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
 import type { TomeHeresyFxVisual } from '../render/tome_heresy_fx.ts';
 import type { WandHeresyFxVisual } from '../render/wand_heresy_fx.ts';
 import { computeMeleeAimAngle } from '../render/weapon_renderer.ts';
+import { AstralOrbHeresyRuntime } from './astral_orb_heresy_runtime.ts';
 import { AxeHeresyRuntime } from './axe_heresy_runtime.ts';
 import { BowHeresyRuntime } from './bow_heresy_runtime.ts';
 import { DaggersHeresyRuntime } from './daggers_heresy_runtime.ts';
@@ -61,6 +63,16 @@ export * from './gauntlets_heresy_runtime.ts';
 export * from './greatsword_heresy_runtime.ts';
 export * from './spear_heresy_runtime.ts';
 export * from './sword_heresy_runtime.ts';
+export {
+  ASTRAL_ORB_HERESY_BOUNCE_TRAVEL_FRAC, ASTRAL_ORB_HERESY_CATCH_FOOTING_MS,
+  ASTRAL_ORB_HERESY_DRAG_DESKTOP_PX, ASTRAL_ORB_HERESY_DRAG_PORTRAIT_PX, ASTRAL_ORB_HERESY_LEVITATE_PX,
+  ASTRAL_ORB_HERESY_SKID_TARGET_DESKTOP_PX, ASTRAL_ORB_HERESY_SKID_TARGET_PORTRAIT_PX,
+  ASTRAL_ORB_HERESY_SKIP_PEAK_DESKTOP_PX, ASTRAL_ORB_HERESY_SKIP_PEAK_PORTRAIT_PX,
+  AstralOrbHeresyRuntime, computeAstralOrbHeresyDefenderSkidPlan, computeAstralOrbHeresySingularityPlan,
+  sampleAstralOrbHeresyEnvLight, sampleAstralOrbHeresySkipSkid,
+  type AstralOrbHeresyDefenderSkidPlan, type AstralOrbHeresyEnvLightSample, type AstralOrbHeresyHitGateInput,
+  type AstralOrbHeresySingularityPlan, type AstralOrbHeresyStepInput, type AstralOrbHeresyStepResult,
+} from './astral_orb_heresy_runtime.ts';
 export {
   DAGGERS_HERESY_BOUNCE_TRAVEL_FRAC, DAGGERS_HERESY_CATCH_FOOTING_MS, DAGGERS_HERESY_DETONATION_DURATION_MS,
   DAGGERS_HERESY_HIT3_STAGGER_DESKTOP_PX, DAGGERS_HERESY_HIT3_STAGGER_PORTRAIT_PX,
@@ -318,6 +330,7 @@ export class HeresyCritRuntime {
   private readonly tomeHeresy = new TomeHeresyRuntime();
   private readonly bowHeresy = new BowHeresyRuntime();
   private readonly daggersHeresy = new DaggersHeresyRuntime();
+  private readonly astralOrbHeresy = new AstralOrbHeresyRuntime();
   private stepInputScratch: {
     clipId: string | null; elapsedMs: number; simDtMs: number;
     attackerHomeX: number; dashX: number; defenderHomeX: number;
@@ -339,6 +352,7 @@ export class HeresyCritRuntime {
     this.tomeHeresy.reset();
     this.bowHeresy.reset();
     this.daggersHeresy.reset();
+    this.astralOrbHeresy.reset();
   }
 
   getAttackerAlpha(): number { return Math.min(this.swordWarp.getAttackerAlpha(), this.gauntletsHeresy.getAttackerAlpha(), this.daggersHeresy.getAttackerAlpha()); }
@@ -347,7 +361,7 @@ export class HeresyCritRuntime {
   isAttackerWeaponHidden(): boolean { return this.spearHeresy.isAttackerWeaponHidden(); }
   getActiveCatchDipPx(): number { return this.spearHeresy.getActiveCatchDipPx(); }
   getActiveDefenderCueVisual(): DefenderCueVisualState | null {
-    return this.spearHeresy.getActiveDefenderCueVisual() ?? this.gauntletsHeresy.getActiveDefenderCueVisual() ?? this.tomeHeresy.getActiveDefenderCueVisual() ?? this.bowHeresy.getActiveDefenderCueVisual() ?? this.daggersHeresy.getActiveDefenderCueVisual();
+    return this.spearHeresy.getActiveDefenderCueVisual() ?? this.gauntletsHeresy.getActiveDefenderCueVisual() ?? this.tomeHeresy.getActiveDefenderCueVisual() ?? this.bowHeresy.getActiveDefenderCueVisual() ?? this.daggersHeresy.getActiveDefenderCueVisual() ?? this.astralOrbHeresy.getActiveDefenderCueVisual();
   }
   getActiveWarpVisual(): EclipseWarpVisualState | null {
     return this.swordWarp.getActiveWarpVisual() ?? this.spearHeresy.getActiveWarpVisual() ?? this.gauntletsHeresy.getActiveWarpVisual() ?? this.daggersHeresy.getActiveWarpVisual();
@@ -369,9 +383,12 @@ export class HeresyCritRuntime {
   getActiveDaggersHeresyFx(attackerRig?: SkeletonRig, defenderRig?: SkeletonRig): DaggersHeresyFxVisual | null {
     return this.daggersHeresy.getActiveDaggersHeresyFx(attackerRig, defenderRig);
   }
+  getActiveAstralOrbHeresyFx(): AstralOrbHeresyFxVisual | null { return this.astralOrbHeresy.getActiveAstralOrbHeresyFx(); }
+  getEnvLightSnuff(): number { return this.astralOrbHeresy.getEnvLightSnuff(); }
+  getEnvLightReignite(): number { return this.astralOrbHeresy.getEnvLightReignite(); }
   hasReturnWarp(clip: WeaponAnimClip | null): boolean { return this.swordWarp.hasReturnWarp(clip) || clip?.id === 'throwing_daggers_heresy_crit'; }
   hasGroundedRetreat(clip: WeaponAnimClip | null): boolean {
-    return clip?.id === 'greatsword_heresy_crit' || clip?.id === 'spear_heresy_crit' || clip?.id === 'wand_heresy_crit' || clip?.id === 'tome_heresy_crit' || clip?.id === 'bow_heresy_crit';
+    return clip?.id === 'greatsword_heresy_crit' || clip?.id === 'spear_heresy_crit' || clip?.id === 'wand_heresy_crit' || clip?.id === 'tome_heresy_crit' || clip?.id === 'bow_heresy_crit' || clip?.id === 'astral_orb_heresy_crit';
   }
 
   startPreview(input: Parameters<typeof startEclipseWarpPreview>[1], bodyW: number, bodyH: number): void {
@@ -386,6 +403,7 @@ export class HeresyCritRuntime {
 
   onHitGate(input: HeresyHitGateInput): boolean {
     const clipId = input.clip?.id;
+    if (clipId === 'astral_orb_heresy_crit') return this.astralOrbHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'throwing_daggers_heresy_crit') return this.daggersHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'bow_heresy_crit') return this.bowHeresy.onHitGate({ ...input, clipId });
     if (clipId === 'tome_heresy_crit') return this.tomeHeresy.onHitGate({ ...input, clipId });
@@ -423,6 +441,7 @@ export class HeresyCritRuntime {
     }
 
     if (
+      clipId !== 'astral_orb_heresy_crit' &&
       clipId !== 'throwing_daggers_heresy_crit' &&
       clipId !== 'bow_heresy_crit' &&
       clipId !== 'tome_heresy_crit' &&
@@ -455,6 +474,11 @@ export class HeresyCritRuntime {
       common.onCameraShake = input.onCameraShake; common.onStartCollapse = input.onStartCollapse;
     }
 
+    if (clipId === 'astral_orb_heresy_crit') {
+      const aRes = this.astralOrbHeresy.stepLiveAction(common);
+      res.overrideX = aRes.overrideHeroX; res.recoveryStartX = aRes.recoveryStartX; res.returnedHome = aRes.returnedHome;
+      return res;
+    }
     if (clipId === 'throwing_daggers_heresy_crit') {
       const dRes = this.daggersHeresy.stepLiveAction(common);
       res.overrideX = dRes.overrideHeroX; res.facing = dRes.facing; res.attackerAlpha = dRes.attackerAlpha;

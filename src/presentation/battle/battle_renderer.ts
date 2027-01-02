@@ -21,7 +21,7 @@ import {
 } from '../render/secondary_motion_renderer.ts';
 import { renderDroppedMeleeWeapon, renderEquipGlint, renderMeleeSlashArc, renderMeleeWeapon, renderPinnedWorldWeapon } from '../render/weapon_renderer.ts';
 import type { BattleDrawLayer, BattleSceneSnapshot, FighterRenderState } from './battle_types.ts';
-import { renderAttackerFlourishFx, renderBattleHeresyOverlay, resolveFighterWeaponAngleRad } from './flourish_overlay.ts';
+import { renderAttackerFlourishFx, renderBattleHeresyOverlay, renderEnvLightSnuffBackdropPass, resolveFighterWeaponAngleRad } from './flourish_overlay.ts';
 import {
   type BattleCameraSnapshot, CAMERA_PARALLAX_FAR, CAMERA_PARALLAX_MID, CAMERA_PARALLAX_NEAR,
   CAMERA_PARALLAX_WORLD, CORRIDOR_OVERDRAW_MIN_X, CORRIDOR_OVERDRAW_PAD_PX,
@@ -321,6 +321,7 @@ export function renderBattleScene(
   } else {
     drawParallaxArenaBackdrop(compositor, biome, showGizmos, camera);
   }
+  renderEnvLightSnuffBackdropPass(compositor, snapshot.envLightSnuff ?? 0, snapshot.envLightReignite ?? 0);
   onLayerDrawn?.('biomeBG');
 
   renderSkeletonContactShadow(compositor, defender.frame, { offsetX: worldX, offsetY: worldY, velocityX: defender.velocityX });

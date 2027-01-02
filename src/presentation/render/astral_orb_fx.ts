@@ -452,16 +452,17 @@ export function renderAstralOrbSmokeCurl(
 
 export function renderAstralOrbReformCondensation(
   compositor: DualBufferCompositor, reform: AstralOrbReformVisual, ox = 0, oy = 0,
-  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE,
+  profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
 ): void {
   const p = clamp01(reform.progress);
   if (p <= 0.01 || p >= 0.995) return;
   const cx = toPx(reform.x) + toPx(ox); const cy = toPx(reform.y) + toPx(oy);
+  const hOn = isHeresyActive(heresyTier);
   const pal = resolveSlashPalette(profile, reform.isCritOverdrive ? 'hero_overdrive' : 'base');
-  const rimCol = hexToAbgr(reform.isCritOverdrive ? pal.rimHex : ASTRAL_ORB_BASE_PALETTE.coreHex);
-  const dustCol = hexToAbgr(reform.isCritOverdrive ? '#bae6fd' : ASTRAL_ORB_BASE_PALETTE.dustHex);
-  const hotCol = hexToAbgr(reform.isCritOverdrive ? '#ffffff' : ASTRAL_ORB_BASE_PALETTE.hotHex);
-  const glowHex = reform.isCritOverdrive ? pal.glowHex : ASTRAL_ORB_BASE_PALETTE.glowHex;
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(reform.isCritOverdrive ? pal.rimHex : ASTRAL_ORB_BASE_PALETTE.coreHex);
+  const dustCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(reform.isCritOverdrive ? '#bae6fd' : ASTRAL_ORB_BASE_PALETTE.dustHex);
+  const hotCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : hexToAbgr(reform.isCritOverdrive ? '#ffffff' : ASTRAL_ORB_BASE_PALETTE.hotHex);
+  const glowHex = hOn ? resolveHeresyRimHex(heresyTier) : reform.isCritOverdrive ? pal.glowHex : ASTRAL_ORB_BASE_PALETTE.glowHex;
   if (p < 0.65) {
     const u = clamp01(p / 0.65); const ease = u * u;
     const ringR = Math.max(3, (11.2 - ease * 8.0) * RENDER_SCALE);
@@ -474,15 +475,17 @@ export function renderAstralOrbReformCondensation(
       compositor.fillRectAlpha(mx - 1, my - 1, sz + 2, sz + 2, INK_ABGR, 0.92);
       compositor.fillRectAlpha(mx, my, sz, sz, i % 2 === 0 ? hotCol : dustCol, 1);
     }
-    if (u > 0.35) drawInkPixelCircle(compositor, cx, cy, Math.max(2, (1.4 + u * 2.1) * RENDER_SCALE), rimCol, dustCol, hotCol, u);
-    compositor.drawQuantizedGlow(cx, cy, toSize(6 + u * 5), glowHex, (0.22 + u * 0.28), 2);
+    if (u > 0.35) drawInkPixelCircle(compositor, cx, cy, Math.max(2, (1.4 + u * 2.1) * RENDER_SCALE), hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol, hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : dustCol, hotCol, u);
+    if (hOn) drawObsidianRimGlowRing(compositor, cx, cy, 2, toSize(6 + u * 5), heresyTier, 0.24 + u * 0.28);
+    else compositor.drawQuantizedGlow(cx, cy, toSize(6 + u * 5), glowHex, (0.22 + u * 0.28), 2);
     return;
   }
   const su = clamp01((p - 0.65) / 0.35); const fade = clamp01(1 - su * su);
   const pulseR = (4.8 + su * 6.2) * RENDER_SCALE;
   drawInkBackedEllipse(compositor, cx, cy, pulseR, pulseR * 0.85, hotCol, rimCol, dustCol, fade * 0.9);
   drawInkBackedCross(compositor, cx, cy, Math.max(3, (7.5 - su * 4.2) * RENDER_SCALE), Math.max(3, (7.5 - su * 4.2) * RENDER_SCALE), hotCol, fade);
-  compositor.drawQuantizedGlow(cx, cy, toSize(9 + su * 3), glowHex, 0.44 * fade, 2);
+  if (hOn) drawObsidianRimGlowRing(compositor, cx, cy, 2, toSize(9 + su * 3), heresyTier, 0.44 * fade);
+  else compositor.drawQuantizedGlow(cx, cy, toSize(9 + su * 3), glowHex, 0.44 * fade, 2);
 }
 
 export function renderAstralOrbBattleLayer(
@@ -491,7 +494,7 @@ export function renderAstralOrbBattleLayer(
 ): void {
   if (!orbScene) return;
   if (orbScene.smokeCurl) renderAstralOrbSmokeCurl(compositor, orbScene.smokeCurl, ox, oy);
-  if (orbScene.reform) renderAstralOrbReformCondensation(compositor, orbScene.reform, ox, oy, profile);
+  if (orbScene.reform) renderAstralOrbReformCondensation(compositor, orbScene.reform, ox, oy, profile, heresyTier);
   for (let i = 0; i < orbScene.cosmicMotes.length; i += 1) { const m = orbScene.cosmicMotes[i]; if (m) renderAstralOrbCosmicMote(compositor, m, ox, oy, profile, heresyTier); }
   for (let i = 0; i < orbScene.spheres.length; i += 1) { const s = orbScene.spheres[i]; if (s) renderAstralOrbGravitySphere(compositor, s, ox, oy, heresyTier); }
   for (let i = 0; i < orbScene.critShards.length; i += 1) { const sh = orbScene.critShards[i]; if (sh) renderAstralOrbCritShard(compositor, sh, ox, oy, profile, heresyTier); }
