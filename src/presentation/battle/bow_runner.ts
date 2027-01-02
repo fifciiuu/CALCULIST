@@ -299,6 +299,7 @@ export function stepBowRunner(ctx: BowStepContext): { readonly muzzleX: number; 
   const localAim = rawAim < -0.55 ? -0.55 : rawAim > 0.35 ? 0.35 : rawAim;
   const worldAim = facing === 1 ? localAim : Math.PI - localAim;
   const isActionBow = liveAction !== null && liveAction.request.weaponId === 'bow';
+  if (isActionBow && liveAction.clipSlot === 'heresy_crit') { stepActiveBowProjectilesAndPin(state, defenderRig, facing, simDtMs, pools, rng); return { muzzleX: gripX + Math.cos(worldAim) * 5, muzzleY: gripY + Math.sin(worldAim) * 5, aimAngleRad: localAim }; }
   const env = evaluateBowDrawEnvelope(liveAction, victoryFlourishElapsedMs);
 
   const bowWorldAim = isActionBow ? worldAim : facing === 1 ? -0.06 : Math.PI + 0.06;

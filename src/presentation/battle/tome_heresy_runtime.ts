@@ -45,7 +45,8 @@ export const TOME_HERESY_SKID_TARGET_PORTRAIT_PX: Readonly<Record<SkeletonArchet
 export const TOME_HERESY_SKIP_PEAK_DESKTOP_PX = 8.5;
 export const TOME_HERESY_SKIP_PEAK_PORTRAIT_PX = 6;
 export const TOME_HERESY_BOUNCE_TRAVEL_FRAC = 0.55;
-export const TOME_HERESY_CATCH_FOOTING_MS = 240;
+export const TOME_HERESY_CRUSH_HOLD_MS = 65;
+export const TOME_HERESY_CATCH_FOOTING_MS = 340;
 
 export interface TomeHeresyCagePlan {
   readonly safeCeilingY: number; readonly targetHoistPx: number;
@@ -178,7 +179,7 @@ export class TomeHeresyRuntime {
   private cagePlan: TomeHeresyCagePlan | null = null; private defPlan: TomeHeresyDefenderSkidPlan | null = null;
   private tethersActive = false; private implosionFired = false; private implosionElapsedMs = -1; private snapBurstElapsedMs = -1;
   private glintPullAccumMs = 0; private ventSparkAccumMs = 0;
-  private defSkidActive = false; private defSkidPhase: 'skip_skid' | 'catch_footing' = 'skip_skid';
+  private defSkidActive = false; private defSkidPhase: 'crush_pinch' | 'skip_skid' | 'catch_footing' = 'crush_pinch';
   private defSkidElapsedMs = 0; private defSkidStartX = 0; private defSkidStartLiftPx = 0;
   private defSkidLethal = false; private defBounceDustFired = false; private defDustAccumMs = 0;
   private defStartPose: JointPose | null = null;
@@ -202,7 +203,7 @@ export class TomeHeresyRuntime {
   reset(): void {
     this.cagePlan = null; this.defPlan = null; this.tethersActive = false; this.implosionFired = false;
     this.implosionElapsedMs = -1; this.snapBurstElapsedMs = -1; this.glintPullAccumMs = 0; this.ventSparkAccumMs = 0;
-    this.defSkidActive = false; this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0;
+    this.defSkidActive = false; this.defSkidPhase = 'crush_pinch'; this.defSkidElapsedMs = 0;
     this.defSkidStartX = 0; this.defSkidStartLiftPx = 0; this.defSkidLethal = false;
     this.defBounceDustFired = false; this.defDustAccumMs = 0; this.defStartPose = null;
     for (let i = 0; i < 3; i += 1) { const s = this.sealSlots[i]!; s.active = false; s.launched = false; s.locked = false; s.elapsedMs = 0; s.params = null; }
@@ -281,12 +282,13 @@ export class TomeHeresyRuntime {
       spawnBookSnapAshAndEmbers(input.pools, input.rng, bx, by, input.attackerRig.getFacing(), hTier);
       const defStartX = input.defenderRig.getRootX();
       this.defPlan = computeTomeHeresyDefenderSkidPlan({ archetype: defArch, lanePreset: input.lanePreset, startX: defStartX, defenderWeapon: input.defenderWeapon });
-      this.defSkidActive = true; this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0;
+      this.defSkidActive = true; this.defSkidPhase = 'crush_pinch'; this.defSkidElapsedMs = 0;
       this.defSkidStartX = defStartX; this.defSkidStartLiftPx = input.defenderRig.getAirborneLiftPx();
       this.defSkidLethal = input.triggerLethalNow; this.defBounceDustFired = false; this.defDustAccumMs = 44;
       this.defStartPose = input.defenderRig.getSolvedFrame().pose;
       input.defenderSkid.peakDistancePx = Math.max(input.defenderSkid.peakDistancePx, this.defPlan.totalDistancePx);
       input.defenderRig.setCollapseProgress(0);
+      input.defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'flinch3', input.idleIdx), 0);
       spawnGroundDustFx(input.pools, input.rng, defStartX, ARENA_FLOOR_Y, 10, '#c6d4e1');
       if (!ARCHETYPE_SPECS[defArch].isFloating) spawnBootPlowFrictionSparks(input.pools, input.rng, defStartX, ARENA_FLOOR_Y, hTier, 6);
       this.syncFxActiveFlag(); return true;
@@ -413,6 +415,21 @@ export class TomeHeresyRuntime {
     const plan = this.defPlan; if (!plan) return;
     const arch = input.defenderRig.getArchetypeId(); const isFloating = ARCHETYPE_SPECS[arch].isFloating;
     this.defSkidElapsedMs += input.simDtMs;
+    if (this.defSkidPhase === 'crush_pinch') {
+      const pu = clamp01(this.defSkidElapsedMs / TOME_HERESY_CRUSH_HOLD_MS);
+      const tremor = Math.sin(this.defSkidElapsedMs * 0.16) * 1.4;
+      input.defenderRig.setRootX(this.defSkidStartX + tremor);
+      input.defenderRig.setAirborneLiftPx(this.defSkidStartLiftPx * (1 - pu * 0.35));
+      input.defenderRig.setIKOverride(null);
+      const crushPose = evaluateDefenderReactionPose(arch, 'flinch3', input.idleIdx);
+      input.defenderRig.setCustomPose(lerpJointPoseRaw(this.defStartPose ?? crushPose, crushPose, smoothstep01(pu), arch), 0);
+      if (pu >= 1) {
+        this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0;
+        this.defSkidStartLiftPx = input.defenderRig.getAirborneLiftPx();
+        this.defStartPose = input.defenderRig.getSolvedFrame().pose;
+      }
+      return;
+    }
     if (this.defSkidPhase === 'skip_skid') {
       const sample = sampleTomeHeresySkipSkid(plan, this.defSkidElapsedMs, this.skipScratch);
       const curX = this.defSkidStartX + sample.offsetX;
@@ -455,8 +472,9 @@ export class TomeHeresyRuntime {
     const catchU = clamp01(this.defSkidElapsedMs / TOME_HERESY_CATCH_FOOTING_MS);
     const finalX = this.defSkidStartX + plan.totalDistancePx;
     const standPose = resolveDefenderStandingPose(arch, input.defenderWeapon, input.idleIdx);
+    const riseU = catchU < 0.35 ? 0 : smoothstep01((catchU - 0.35) / 0.65);
     input.defenderRig.setRootX(finalX); input.defenderRig.setAirborneLiftPx(0); input.defenderRig.setCollapseProgress(0);
-    input.defenderRig.setCustomPose(lerpJointPoseRaw(this.defStartPose ?? standPose, standPose, smoothstep01(catchU), arch), 0);
+    input.defenderRig.setCustomPose(lerpJointPoseRaw(this.defStartPose ?? standPose, standPose, riseU, arch), 0);
     if (catchU >= 1) {
       this.defSkidActive = false; const offsetX = finalX - input.defenderHomeX;
       if (Math.abs(offsetX) > 0.75) {

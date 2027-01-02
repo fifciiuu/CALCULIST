@@ -336,6 +336,29 @@ function paintArrowCore(
       }
     }
   }
+  const fSpan = (isHeavyCrit ? 5.6 : 4.2) * RENDER_SCALE;
+  const fWing = (isHeavyCrit ? 3.4 : 2.3) * RENDER_SCALE;
+  const fSteps = Math.max(5, snapPx(fSpan * 1.2));
+  const vaneEdgeCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : isCritOverdrive ? STEEL_HOT : STEEL_MAIN;
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 0; i <= fSteps; i += 1) {
+      const t = i / fSteps;
+      const along = 2.4 * RENDER_SCALE - t * fSpan;
+      const vx = tailX + cosA * along; const vy = tailY + sinA * along;
+      const spread = 1.1 + t * fWing;
+      for (let side = -1; side <= 1; side += 2) {
+        const px = vx + perpX * spread * side; const py = vy + perpY * spread * side;
+        if (pass === 0) {
+          plotSafe(px + perpX * side, py + perpY * side, INK_ABGR, alpha);
+          plotSafe(px - cosA, py - sinA, INK_ABGR, alpha);
+          if (isHeavyCrit || hOn) plotSafe(px + perpX * 1.6 * side, py + perpY * 1.6 * side, CRIT_OUTLINE, alpha * 0.9);
+        } else {
+          plotSafe(px, py, t < 0.45 ? vaneEdgeCol : fletchCol, alpha);
+          plotSafe(px - perpX * 0.7 * side, py - perpY * 0.7 * side, fletchCol, alpha * 0.92);
+        }
+      }
+    }
+  }
   if (hOn) {
     drawObsidianRimGlowSegment(compositor, tailX, tailY, tipPxX, tipPxY, 1.5, toSize(isHeavyCrit ? 4.5 : 3), heresyTier, (isHeavyCrit ? 0.56 : 0.4) * alpha);
     drawObsidianHotTipGlow(compositor, tipPxX, tipPxY, 0.7 * alpha, 2);

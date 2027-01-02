@@ -9,8 +9,10 @@ import {
 } from './heresy_vfx.ts';
 
 export const TOME_HERESY_SEAL_COUNT = 3;
-export const TOME_HERESY_SHARD_COUNT = 8;
-export const TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX = 16.5;
+export const TOME_HERESY_SPIKE_COUNT = 12;
+export const TOME_HERESY_SHARD_COUNT = 10;
+export const TOME_HERESY_CRUSH_PINCH_FRAC = 65 / 340;
+export const TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX = 14.5;
 
 export interface TomeHeresySealVisual {
   readonly index: 0 | 1 | 2;
@@ -32,8 +34,9 @@ export interface TomeHeresyFxVisual {
   readonly tier: HeresyVisualTier; readonly simTimeMs: number; readonly seed: number;
 }
 export interface TomeHeresyImplosionGeometry {
-  readonly visible: boolean; readonly phase: 'pinch' | 'expand' | 'dissolve';
-  readonly voidRadiusPx: number; readonly outerRadiusPx: number; readonly alpha: number;
+  readonly visible: boolean; readonly phase: 'pinch' | 'detonate' | 'dissolve';
+  readonly voidRadiusPx: number; readonly outerRadiusPx: number;
+  readonly spikeCount: number; readonly spikeReachPx: number; readonly alpha: number;
 }
 
 const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
@@ -239,28 +242,73 @@ function renderBookSnapClapBurst(
   }
 }
 
-// Closed-form 3-phase Implosion Shock-Sphere geometry (pinch -> unwashed void expansion -> smooth dissolve)
+function drawClampedJaggedSpike(
+  compositor: DualBufferCompositor, cx: number, cy: number, ang: number,
+  innerR: number, tipR: number, halfBaseW: number, rimCol: number,
+  hotTip: boolean, alpha: number, minY: number, maxY: number,
+): void {
+  const cosA = Math.cos(ang); const sinA = Math.sin(ang);
+  const perpX = -sinA; const perpY = cosA;
+  const span = Math.max(3, tipR - innerR);
+  const steps = Math.max(6, Math.ceil(span * 1.15));
+  for (let i = 0; i <= steps; i += 1) {
+    const u = i / steps;
+    const r = innerR + span * u;
+    const bx = cx + cosA * r; const by = cy + sinA * r;
+    const taper = Math.pow(1 - u, 0.85);
+    const w = halfBaseW * taper;
+    const iw = Math.ceil(w);
+    const edgeCol = u > 0.78 && hotTip ? OBSIDIAN_CRIMSON_ABGR.hotTip : u > 0.45 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+    for (let o = -iw - 1; o <= iw + 1; o += 1) {
+      const px = snapPx(bx + perpX * o); const py = snapPx(by + perpY * o);
+      if (py < minY || py > maxY) continue;
+      const absO = Math.abs(o);
+      if (absO > w + 0.6) {
+        compositor.blendPixel(px, py, INK_ABGR, alpha * 0.86);
+      } else if (absO >= Math.max(0.4, w - 1.2) || u > 0.74) {
+        if (alpha >= 0.96) compositor.putPixel(px, py, edgeCol);
+        else compositor.blendPixel(px, py, edgeCol, alpha);
+      } else {
+        const innerCol = u < 0.42 ? OBSIDIAN_CRIMSON_ABGR.voidCore : OBSIDIAN_CRIMSON_ABGR.voidDeep;
+        if (alpha >= 0.96) compositor.putPixel(px, py, innerCol);
+        else compositor.blendPixel(px, py, innerCol, alpha);
+      }
+    }
+  }
+  if (hotTip) {
+    const tx = snapPx(cx + cosA * tipR); const ty = snapPx(cy + sinA * tipR);
+    if (ty >= minY && ty <= maxY) {
+      compositor.blendPixel(tx, ty, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha);
+      drawObsidianHotTipGlow(compositor, tx, ty, 0.56 * alpha, 2, maxY);
+    }
+  }
+}
+
+// Closed-form 2-stage Crush Pinch (0-65ms) -> easeOutQuart Jagged Starburst Detonation (65-340ms)
 export function sampleTomeHeresyImplosionGeometry(progress: number, radiusScale = 1): TomeHeresyImplosionGeometry {
   const p = clamp01(progress);
-  if (p >= 0.995) return { visible: false, phase: 'dissolve', voidRadiusPx: 0, outerRadiusPx: 0, alpha: 0 };
+  if (p >= 0.995) {
+    return { visible: false, phase: 'dissolve', voidRadiusPx: 0, outerRadiusPx: 0, spikeCount: TOME_HERESY_SPIKE_COUNT, spikeReachPx: 0, alpha: 0 };
+  }
   const s = Math.max(0.65, radiusScale);
-  if (p < 0.14) {
-    const u = p / 0.14;
-    const voidR = Math.max(5, snapPx((6.5 + 5.5 * u) * s * RENDER_SCALE));
-    return { visible: true, phase: 'pinch', voidRadiusPx: voidR, outerRadiusPx: voidR + toSize(9 * s), alpha: 1 };
+  if (p < TOME_HERESY_CRUSH_PINCH_FRAC) {
+    const u = p / TOME_HERESY_CRUSH_PINCH_FRAC;
+    const voidR = Math.max(5, snapPx((10.5 - 3.8 * u) * s * RENDER_SCALE));
+    const outerR = voidR + toSize((13 - 4.5 * u) * s);
+    return { visible: true, phase: 'pinch', voidRadiusPx: voidR, outerRadiusPx: outerR, spikeCount: TOME_HERESY_SPIKE_COUNT, spikeReachPx: outerR + toSize(6 * s), alpha: 1 };
   }
-  if (p < 0.74) {
-    const u = (p - 0.14) / 0.6;
-    const ease = 1 - Math.pow(1 - u, 2.6);
-    const voidR = snapPx((11 + (TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX - 11) * ease) * s * RENDER_SCALE);
-    const outerR = voidR + toSize((7 + u * 11) * s);
-    return { visible: true, phase: 'expand', voidRadiusPx: voidR, outerRadiusPx: outerR, alpha: 1 };
+  const u = clamp01((p - TOME_HERESY_CRUSH_PINCH_FRAC) / (1 - TOME_HERESY_CRUSH_PINCH_FRAC));
+  const burst = 1 - Math.pow(1 - u, 4);
+  if (u < 0.62) {
+    const voidR = Math.max(4, snapPx((7.5 + (TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX - 7.5) * burst) * s * RENDER_SCALE));
+    const spikeReach = voidR + toSize((9 + 25 * burst) * s);
+    return { visible: true, phase: 'detonate', voidRadiusPx: voidR, outerRadiusPx: spikeReach, spikeCount: TOME_HERESY_SPIKE_COUNT, spikeReachPx: spikeReach, alpha: 1 };
   }
-  const u = (p - 0.74) / 0.26;
-  const alpha = Math.pow(1 - u, 1.45);
-  const voidR = Math.max(0, snapPx(TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX * s * (1 - u * 0.85) * RENDER_SCALE));
-  const outerR = snapPx((TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX + 18 + u * 8) * s * RENDER_SCALE);
-  return { visible: alpha > 0.03, phase: 'dissolve', voidRadiusPx: voidR, outerRadiusPx: outerR, alpha };
+  const du = clamp01((u - 0.62) / 0.38);
+  const alpha = Math.pow(1 - du, 1.55);
+  const voidR = Math.max(0, snapPx(TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX * s * (1 - du * 0.9) * RENDER_SCALE));
+  const spikeReach = snapPx((TOME_HERESY_IMPLOSION_PEAK_VOID_LOGICAL_PX + 27 + du * 5) * s * RENDER_SCALE);
+  return { visible: alpha > 0.03, phase: 'dissolve', voidRadiusPx: voidR, outerRadiusPx: spikeReach, spikeCount: TOME_HERESY_SPIKE_COUNT, spikeReachPx: spikeReach, alpha };
 }
 
 function renderImplosionShockSphere(
@@ -272,46 +320,80 @@ function renderImplosionShockSphere(
   const p = clamp01(fx.implosionProgress);
   const cx = toPx(fx.implosionX) + oxPx; const cy = Math.min(maxY - 2, Math.max(minY + 2, toPx(fx.implosionY) + oyPx));
   const rimCol = resolveHeresyRimAbgr(tier);
-  const { voidRadiusPx, outerRadiusPx, alpha } = geom;
+  const { voidRadiusPx, outerRadiusPx, spikeCount, spikeReachPx, alpha } = geom;
 
   if (geom.phase === 'pinch') {
-    const spikeR = outerRadiusPx + toSize(8 * fx.implosionRadiusScale);
-    drawClampedLine(compositor, cx - spikeR, cy, cx + spikeR, cy, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha, minY, maxY);
-    drawClampedLine(compositor, cx, cy - spikeR, cx, cy + spikeR, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha, minY, maxY);
-    drawClampedLine(compositor, cx - spikeR * 0.65, cy - spikeR * 0.65, cx + spikeR * 0.65, cy + spikeR * 0.65, rimCol, alpha * 0.9, minY, maxY);
-    drawClampedLine(compositor, cx - spikeR * 0.65, cy + spikeR * 0.65, cx + spikeR * 0.65, cy - spikeR * 0.65, rimCol, alpha * 0.9, minY, maxY);
+    const pu = clamp01(p / TOME_HERESY_CRUSH_PINCH_FRAC);
+    const pinchReach = outerRadiusPx + toSize((12 - 5 * pu) * fx.implosionRadiusScale);
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i / 8) * Math.PI * 2 + (i % 2 === 0 ? 0 : 0.06);
+      const isCard = i % 2 === 0;
+      const len = isCard ? pinchReach : pinchReach * 0.72;
+      drawClampedJaggedSpike(compositor, cx, cy, ang, Math.max(2, voidRadiusPx - 1), len, isCard ? 4.4 : 3.0, rimCol, true, alpha, minY, maxY);
+    }
+    drawClampedVoidCore(compositor, cx, cy, voidRadiusPx, voidRadiusPx + 2.6, rimCol, alpha, minY, maxY);
+    const hotCross = Math.max(4, toSize((9 - 2.5 * pu) * fx.implosionRadiusScale));
+    drawClampedLine(compositor, cx - hotCross, cy, cx + hotCross, cy, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha, minY, maxY);
+    drawClampedLine(compositor, cx, cy - hotCross, cx, cy + hotCross, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha, minY, maxY);
+    drawClampedVoidCore(compositor, cx, cy, Math.max(3, voidRadiusPx * 0.56), Math.max(4, voidRadiusPx * 0.76), OBSIDIAN_CRIMSON_ABGR.hotTip, alpha, minY, maxY);
+    drawObsidianRimGlowRing(compositor, cx, cy, voidRadiusPx + 1.5, voidRadiusPx + toSize(7), tier, (tier === 'arch_heresy' ? 0.68 : 0.56) * alpha, maxY);
+    return;
   }
-  if (voidRadiusPx >= 2) {
-    drawClampedVoidCore(compositor, cx, cy, voidRadiusPx, voidRadiusPx + 3.2, rimCol, alpha, minY, maxY);
-    drawClampedRing(compositor, cx, cy, voidRadiusPx + 2.2, Math.max(36, snapPx(voidRadiusPx * 3.8)), OBSIDIAN_CRIMSON_ABGR.hotTip, alpha * 0.94, rimCol, p * 4.2, 6, minY, maxY, false);
-  }
-  const midRingR = voidRadiusPx + (outerRadiusPx - voidRadiusPx) * 0.56;
-  drawClampedRing(compositor, cx, cy, midRingR, Math.max(40, snapPx(midRingR * 3.2)), OBSIDIAN_CRIMSON_ABGR.backGlowBright, alpha * 0.88, OBSIDIAN_CRIMSON_ABGR.hotTip, -p * 3.4, 5, minY, maxY, true);
-  drawClampedRing(compositor, cx, cy, outerRadiusPx, Math.max(48, snapPx(outerRadiusPx * 3.0)), rimCol, alpha * 0.95, OBSIDIAN_CRIMSON_ABGR.hotTip, p * 2.5, 4, minY, maxY, true);
 
-  const shardAlpha = clamp01(alpha * (p < 0.85 ? 1 : (1 - p) / 0.15));
-  if (shardAlpha > 0.05) {
-    for (let i = 0; i < TOME_HERESY_SHARD_COUNT; i += 1) {
-      const baseAng = (i / TOME_HERESY_SHARD_COUNT) * Math.PI * 2 + (i % 2) * 0.18;
-      const dist = voidRadiusPx + 3 + (outerRadiusPx - voidRadiusPx + 14 * RENDER_SCALE) * Math.pow(p, 0.72) * (0.72 + (i % 3) * 0.16);
-      const sx = cx + Math.cos(baseAng) * dist; const sy = cy + Math.sin(baseAng) * dist;
-      if (sy < minY + 1 || sy > maxY - 1) continue;
-      const spin = baseAng + p * 7.5 * (i % 2 === 0 ? 1 : -1);
-      const len = (3.8 + (i % 2) * 1.4) * RENDER_SCALE * (1 - p * 0.35);
-      const cA = Math.cos(spin) * len; const sA = Math.sin(spin) * len;
-      const pX = -Math.sin(spin) * (len * 0.42); const pY = Math.cos(spin) * (len * 0.42);
-      drawClampedLine(compositor, sx - cA, sy - sA + 1, sx + cA, sy + sA + 1, INK_ABGR, shardAlpha, minY, maxY);
-      drawClampedLine(compositor, sx - cA, sy - sA, sx + cA, sy + sA, i % 2 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.hotTip, shardAlpha, minY, maxY);
-      drawClampedLine(compositor, sx - pX, sy - pY, sx + pX, sy + pY, OBSIDIAN_CRIMSON_ABGR.voidCore, shardAlpha * 0.92, minY, maxY);
+  const du = clamp01((p - TOME_HERESY_CRUSH_PINCH_FRAC) / (1 - TOME_HERESY_CRUSH_PINCH_FRAC));
+  const burst = 1 - Math.pow(1 - du, 4);
+  for (let i = 0; i < spikeCount; i += 1) {
+    const isPrimary = i % 2 === 0;
+    const jitter = (((fx.seed + i * 37) % 11) - 5) * 0.036;
+    const ang = (i / spikeCount) * Math.PI * 2 + jitter + 0.14;
+    const lenScale = isPrimary ? (0.86 + ((i * 7) % 5) * 0.075) : (0.56 + ((i * 5) % 4) * 0.08);
+    const innerR = Math.max(2, voidRadiusPx * 0.55);
+    const tipR = Math.max(innerR + 4, spikeReachPx * lenScale);
+    const baseW = (isPrimary ? 5.6 : 3.6) * fx.implosionRadiusScale * (1 - du * 0.42);
+    drawClampedJaggedSpike(compositor, cx, cy, ang, innerR, tipR, baseW, rimCol, isPrimary && du < 0.74, alpha, minY, maxY);
+  }
+  if (voidRadiusPx >= 3) {
+    drawClampedVoidCore(compositor, cx, cy, voidRadiusPx, voidRadiusPx + 2.8, rimCol, alpha, minY, maxY);
+  }
+
+  // Charred floor blast wake strictly clamped at INTERNAL_FLOOR_Y (0 sub-floor pixels)
+  const wakeHalfW = snapPx((14 + 26 * burst) * fx.implosionRadiusScale * RENDER_SCALE);
+  const fy = maxY;
+  for (let dx = -wakeHalfW; dx <= wakeHalfW; dx += 1) {
+    const distU = Math.abs(dx) / Math.max(1, wakeHalfW);
+    const wa = alpha * (1 - distU * distU);
+    if (wa <= 0.06) continue;
+    const wx = snapPx(cx + dx);
+    compositor.blendPixel(wx, fy, OBSIDIAN_CRIMSON_ABGR.voidCore, wa * 0.95);
+    if (fy - 1 >= minY) compositor.blendPixel(wx, fy - 1, distU < 0.55 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol, wa * 0.9);
+    if (fy - 2 >= minY && (((wx + snapPx(p * 20)) & 3) === 0 || distU < 0.35)) {
+      compositor.blendPixel(wx, fy - 2, distU < 0.35 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, wa * 0.84);
     }
   }
 
-  drawObsidianRimGlowRing(compositor, cx, cy, Math.max(2, voidRadiusPx + 1.5), outerRadiusPx + toSize(6), tier, (tier === 'arch_heresy' ? 0.64 : 0.52) * alpha, maxY);
-  if (p < 0.88) {
+  const shardAlpha = clamp01(alpha * (du < 0.86 ? 1 : (1 - du) / 0.14));
+  if (shardAlpha > 0.05) {
+    for (let i = 0; i < TOME_HERESY_SHARD_COUNT; i += 1) {
+      const baseAng = (i / TOME_HERESY_SHARD_COUNT) * Math.PI * 2 + (i % 2) * 0.22;
+      const dist = voidRadiusPx + 4 + (spikeReachPx * 0.82 + 12 * RENDER_SCALE) * burst * (0.7 + (i % 3) * 0.17);
+      const sx = cx + Math.cos(baseAng) * dist; const sy = cy + Math.sin(baseAng) * dist;
+      if (sy < minY + 1 || sy > maxY - 1) continue;
+      const spin = baseAng + du * 8.2 * (i % 2 === 0 ? 1 : -1);
+      const len = (4.2 + (i % 2) * 1.6) * RENDER_SCALE * (1 - du * 0.42);
+      const cA = Math.cos(spin) * len; const sA = Math.sin(spin) * len;
+      const pX = -Math.sin(spin) * (len * 0.44); const pY = Math.cos(spin) * (len * 0.44);
+      drawClampedLine(compositor, sx - cA, sy - sA + 1, sx + cA, sy + sA + 1, INK_ABGR, shardAlpha, minY, maxY);
+      drawClampedLine(compositor, sx - cA, sy - sA, sx + cA, sy + sA, i % 2 === 0 ? rimCol : OBSIDIAN_CRIMSON_ABGR.hotTip, shardAlpha, minY, maxY);
+      drawClampedLine(compositor, sx - pX, sy - pY, sx + pX, sy + pY, OBSIDIAN_CRIMSON_ABGR.voidCore, shardAlpha * 0.94, minY, maxY);
+    }
+  }
+
+  drawObsidianRimGlowRing(compositor, cx, cy, Math.max(2, voidRadiusPx + 1.5), voidRadiusPx + toSize(8.5), tier, (tier === 'arch_heresy' ? 0.62 : 0.5) * alpha, maxY);
+  if (du < 0.82) {
     renderHeresyArcCrackle(compositor, {
       mode: 'radial', originX: fx.implosionX, originY: fx.implosionY,
-      radiusPx: Math.max(10, (outerRadiusPx / RENDER_SCALE) * 0.95),
-      tier, seed: fx.seed ^ 0x77, simTimeMs: fx.simTimeMs, lifeProgress: 0.2 + p * 0.8,
+      radiusPx: Math.max(10, (spikeReachPx / RENDER_SCALE) * 0.9),
+      tier, seed: fx.seed ^ 0x77, simTimeMs: fx.simTimeMs, lifeProgress: 0.18 + du * 0.82,
       forkCount: tier === 'arch_heresy' ? 3 : 2, alpha, offsetX: ox, offsetY: oy, clampAboveFloor: true,
     });
   }

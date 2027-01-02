@@ -5,6 +5,7 @@ import {
 } from '../core/timing/action_schema.ts';
 import {
   AXE_HERESY_CRIT,
+  BOW_HERESY_CRIT,
   GAUNTLETS_HERESY_CRIT,
   GREATSWORD_HERESY_CRIT,
   SPEAR_HERESY_CRIT,
@@ -15,6 +16,7 @@ import {
 
 export {
   AXE_HERESY_CRIT,
+  BOW_HERESY_CRIT,
   GAUNTLETS_HERESY_CRIT,
   GREATSWORD_HERESY_CRIT,
   SPEAR_HERESY_CRIT,
@@ -1098,6 +1100,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: true,
     normalScript: BOW_NORMAL,
     critScript: BOW_CRIT,
+    heresyCritScript: BOW_HERESY_CRIT,
     grazeScript: BOW_GRAZE,
     whiffScript: BOW_WHIFF,
     backlashScript: BOW_BACKLASH,

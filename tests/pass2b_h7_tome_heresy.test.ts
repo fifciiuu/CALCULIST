@@ -8,6 +8,8 @@ import { renderBattleScene } from '../src/presentation/battle/battle_renderer.ts
 import { DESKTOP_ENEMY_X, DESKTOP_HERO_X, PORTRAIT_ENEMY_X, PORTRAIT_HERO_X } from '../src/presentation/battle/camera.ts';
 import { BattleChoreographer } from '../src/presentation/battle/choreographer.ts';
 import {
+  TOME_HERESY_CATCH_FOOTING_MS,
+  TOME_HERESY_CRUSH_HOLD_MS,
   TOME_HERESY_HOIST_DESKTOP_PX,
   TOME_HERESY_HOIST_PORTRAIT_PX,
   TOME_HERESY_SKID_TARGET_DESKTOP_PX,
@@ -32,6 +34,7 @@ import {
   TOME_HERESY_HIT3_ABS_MS,
   TOME_HERESY_HIT4_ABS_MS,
   TOME_HERESY_HOIST_START_MS,
+  TOME_HERESY_IMPLOSION_DURATION_MS,
   TOME_HERESY_PREFIX_END_MS,
   TOME_HERESY_REOPEN_END_MS,
   TOME_HERESY_RESIST_DURATION_MS,
@@ -44,6 +47,7 @@ import { createRenderPools } from '../src/presentation/render/pools.ts';
 import { ARCHETYPE_SPECS, SKELETON_ARCHETYPE_IDS, SkeletonRig } from '../src/presentation/render/skeletons.ts';
 import {
   TOME_HERESY_SHARD_COUNT,
+  TOME_HERESY_SPIKE_COUNT,
   renderTomeHeresyFx,
   sampleTomeHeresyImplosionGeometry,
 } from '../src/presentation/render/tome_heresy_fx.ts';
@@ -125,7 +129,7 @@ describe('Pass 2B-H7 — 1. Registration, Universal Prefix Law & Ranged 2B-H8..H
       TOME_CRIT_CLIP.keyframes.filter((k) => k.tMs <= TOME_HERESY_PREFIX_END_MS),
     );
 
-    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome']);
+    const bespokeIds = new Set<WeaponId>(['sword', 'axe', 'greatsword', 'spear', 'gauntlets', 'wand', 'tome', 'bow']);
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
       const isBespoke = bespokeIds.has(weaponId);
@@ -477,4 +481,101 @@ describe('Pass 2B-H7 — 5. Folded Wand Polish Regression (Conductor Sweeps + Li
     expect(hMaxErr).toBeLessThanOrEqual(1.5);
     expect(ARCHETYPE_SPECS.Humanoid.hurtboxHalfWidthPx).toBeGreaterThan(0);
   });
+});
+
+describe('Pass 2B-H8 Folded Fix — 6. Tome Hit-4 Aggressive Jagged Detonation & Defender Recoil-Hold Sync', () => {
+  it('fires a snappy <= 380ms 12-spike jagged obsidian-crimson detonation (non-circular spikes, 0 sub-floor/void washout) and keeps defender visibly battered past explosion end', () => {
+    expect(TOME_HERESY_IMPLOSION_DURATION_MS).toBeGreaterThanOrEqual(300);
+    expect(TOME_HERESY_IMPLOSION_DURATION_MS).toBeLessThanOrEqual(380);
+    expect(TOME_HERESY_CRUSH_HOLD_MS).toBeGreaterThanOrEqual(55);
+    expect(TOME_HERESY_SPIKE_COUNT).toBeGreaterThanOrEqual(10);
+    expect(TOME_HERESY_SPIKE_COUNT).toBeLessThanOrEqual(14);
+    expect(TOME_HERESY_CATCH_FOOTING_MS).toBeGreaterThanOrEqual(300);
+
+    const gPinch = sampleTomeHeresyImplosionGeometry(0.08, 1.0);
+    const gDet = sampleTomeHeresyImplosionGeometry(0.45, 1.0);
+    const gFade = sampleTomeHeresyImplosionGeometry(0.92, 1.0);
+    expect(gPinch.visible && gPinch.phase === 'pinch').toBe(true);
+    expect(gDet.visible && gDet.phase === 'detonate').toBe(true);
+    expect(gDet.spikeReachPx).toBeGreaterThan(gDet.voidRadiusPx * 1.8);
+    expect(gFade.visible && gFade.phase === 'dissolve' && gFade.alpha < 0.35).toBe(true);
+
+    // Jagged starburst pixel geometry proof: mid-spike ring alternates painted spike wedges and open gaps (not a smooth circle)
+    const bgHex = '#100e18';
+    const bgAbgr = hexToAbgr(bgHex);
+    const comp = new DualBufferCompositor({ preset: 'desktop', createCanvas: null });
+    comp.clear(bgHex);
+    renderTomeHeresyFx(comp, {
+      active: true, seals: [], tethersActive: false, tetherIntensity: 0,
+      cageCenterX: DESKTOP_ENEMY_X, cageCenterY: 184, bookX: 132, bookY: 180,
+      glintActive: false, glintProgress: 0,
+      snapBurstActive: false, snapBurstX: 132, snapBurstY: 180, snapBurstProgress: 1,
+      implosionActive: true, implosionX: DESKTOP_ENEMY_X, implosionY: 188, implosionProgress: 0.45, implosionRadiusScale: 1.0,
+      tier: 'heresy', simTimeMs: 2800, seed: 0x7c07,
+    });
+    expect(countSubFloorPixels(comp, bgAbgr)).toEqual({ color: 0, light: 0 });
+    const cx = toPx(DESKTOP_ENEMY_X) - comp.bufferOriginX;
+    const cy = toPx(188) - comp.bufferOriginY;
+    expect(comp.colorPixels[cy * comp.width + cx]).toBe(OBSIDIAN_CRIMSON_ABGR.voidCore);
+    expect(comp.lightPixels[cy * comp.width + cx]).toBe(0);
+
+    const probeR = gDet.voidRadiusPx + Math.floor((gDet.spikeReachPx - gDet.voidRadiusPx) * 0.58);
+    let paintedAngles = 0;
+    let emptyAngles = 0;
+    for (let k = 0; k < 72; k += 1) {
+      const a = (k / 72) * Math.PI * 2;
+      const px = Math.floor(cx + Math.cos(a) * probeR);
+      const py = Math.floor(cy + Math.sin(a) * probeR);
+      if (py >= INTERNAL_FLOOR_Y - comp.bufferOriginY - 3) continue;
+      if ((comp.colorPixels[py * comp.width + px] ?? bgAbgr) !== bgAbgr) paintedAngles += 1;
+      else emptyAngles += 1;
+    }
+    expect(paintedAngles, 'jagged spikes present at outer reach').toBeGreaterThanOrEqual(8);
+    expect(emptyAngles, 'jagged gaps between spikes (not a solid smooth circle)').toBeGreaterThanOrEqual(8);
+
+    // Live choreography sync across all 5 skeletons: explosion finishes strictly before defender finishes battered recovery
+    for (const arch of SKELETON_ARCHETYPE_IDS) {
+      const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
+      const choreo = new BattleChoreographer({ clock, pools: createRenderPools(), attackerWeapon: 'tome', defenderArchetype: arch });
+      choreo.setHeresyTier('heresy');
+      const step = createStepper(clock, choreo);
+      choreo.playMeleeAction({ weaponId: 'tome', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
+
+      let explosionEndMs = -1;
+      let calmIdleDuringExplosion = false;
+      let sawEngulfedInPinch = false;
+      let lastNonIdlePostHit4Ms = -1;
+      const standHeadY = choreo.getSnapshot().defender.frame.sockets.head.y;
+
+      step(5200, 8, (s) => {
+        const t = s.actionElapsedMs;
+        if (t < TOME_HERESY_HIT4_ABS_MS) return;
+        const postMs = t - TOME_HERESY_HIT4_ABS_MS;
+        const implActive = Boolean(s.tomeHeresy?.implosionActive);
+        const defPose = s.defender.frame.pose;
+        const displacedFromIdle =
+          s.defender.airborneLiftPx > 0.25 ||
+          Math.abs(defPose.torsoLeanRad) > 0.14 ||
+          Math.abs(defPose.headNodRad) > 0.12 ||
+          Math.abs(s.defender.frame.sockets.head.y - standHeadY) > 1.5;
+
+        if (postMs >= 8 && postMs <= TOME_HERESY_CRUSH_HOLD_MS - 8) {
+          if (Math.abs(s.defender.x - DESKTOP_ENEMY_X) <= 3.5) sawEngulfedInPinch = true;
+        }
+        if (implActive) {
+          explosionEndMs = Math.max(explosionEndMs, postMs);
+          if (!displacedFromIdle && postMs > 16) calmIdleDuringExplosion = true;
+        }
+        if (displacedFromIdle && postMs <= 1100) {
+          lastNonIdlePostHit4Ms = Math.max(lastNonIdlePostHit4Ms, postMs);
+        }
+      });
+
+      expect(sawEngulfedInPinch, `${arch} engulfed during crush pinch`).toBe(true);
+      expect(explosionEndMs, `${arch} explosion end <= 380ms`).toBeGreaterThanOrEqual(280);
+      expect(explosionEndMs, `${arch} explosion end <= 380ms`).toBeLessThanOrEqual(380);
+      expect(calmIdleDuringExplosion, `${arch} never stands in calm idle next to active blast`).toBe(false);
+      expect(lastNonIdlePostHit4Ms, `${arch} stays visibly battered strictly past explosion end`).toBeGreaterThan(explosionEndMs + 100);
+    }
+  }, 20_000);
 });

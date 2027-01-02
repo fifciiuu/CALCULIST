@@ -118,7 +118,7 @@ describe('Pass 2B-H2 — 1. Axe Heresy Crit Registration & Universal Heresy Pref
 
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets' || weaponId === 'wand' || weaponId === 'tome') {
+      if (weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets' || weaponId === 'wand' || weaponId === 'tome' || weaponId === 'bow') {
         expect(res.isBespokeHeresyCrit, `${weaponId} bespoke`).toBe(true);
         expect(res.clipSlot).toBe('heresy_crit');
         expect(res.script.id).toBe(`${weaponId}_heresy_crit`);

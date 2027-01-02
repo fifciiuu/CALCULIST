@@ -328,3 +328,50 @@ export const TOME_HERESY_CRIT: ActionScript = {
     },
   ],
 };
+
+export const BOW_HERESY_CRIT: ActionScript = {
+  id: 'bow_heresy_crit',
+  windupMs: 420,
+  dashMs: 0,
+  activeMs: 4920,
+  recoveryMs: 1380,
+  isContinuousRanged: false,
+  hits: [
+    {
+      t: 380,
+      freezeMs: 70,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'bow_arrow',
+      sfxId: 'bow_loose',
+    },
+    {
+      t: 810,
+      freezeMs: 70,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'bow_arrow',
+      sfxId: 'bow_loose',
+    },
+    {
+      t: 1940,
+      freezeMs: 110,
+      shakePx: 4,
+      impactFlash: false,
+      dmgWeight: 0.25,
+      vfxId: 'bow_arrow',
+      sfxId: 'bow_loose',
+    },
+    {
+      t: 3200,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.55,
+      vfxId: 'bow_heavy_arrow',
+      sfxId: 'bow_heavy_loose',
+    },
+  ],
+};
