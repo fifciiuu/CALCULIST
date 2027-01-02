@@ -62,10 +62,16 @@ export interface DaggersAcrobaticBlurVisual {
   readonly active: boolean; readonly centerX: number; readonly centerY: number;
   readonly facing: FacingDirection; readonly spinRad: number; readonly blur: SteppedMotionBlurSample;
 }
+export interface DaggersWhipArcVisual {
+  readonly active: boolean; readonly centerX: number; readonly centerY: number;
+  readonly radiusPx: number; readonly startAngleRad: number; readonly endAngleRad: number;
+  readonly progress: number; readonly isCritOverdrive: boolean;
+}
 export interface DaggersSceneSnapshot {
   readonly weapon: DaggersWeaponVisual | null; readonly projectiles: readonly DaggersProjectileVisual[];
   readonly groundBlades: readonly DaggersGroundBladeVisual[]; readonly ricochetBlades: readonly DaggersRicochetBladeVisual[];
   readonly acrobaticBlur: DaggersAcrobaticBlurVisual | null;
+  readonly whipArc?: DaggersWhipArcVisual | null | undefined;
 }
 export interface DaggersWeaponRenderOptions {
   readonly sockets: SkeletonSockets; readonly facing: FacingDirection; readonly biomeRimHex: string;
@@ -112,6 +118,7 @@ export function paintDaggerBlade(
   compositor: DualBufferCompositor, originPxX: number, originPxY: number, worldAngleRad: number, scale: number,
   isHeavyCrit: boolean, isCritOverdrive: boolean, alpha: number, profile: HeroVfxProfile,
   clipPxY: number | null, flashAbgr: number | null = null, heresyTier: HeresyVisualTier = 'none', steelInfusionAlpha = 0,
+  isHeldBlade = false,
 ): void {
   if (alpha <= 0.04) return;
   const effScale = scale * RENDER_SCALE;
@@ -119,10 +126,11 @@ export function paintDaggerBlade(
   const perpX = -sinA; const perpY = cosA;
   const hOn = isHeresyActive(heresyTier);
   const infA = steelInfusionAlpha > 0.01 && flashAbgr === null ? clamp01(steelInfusionAlpha) : 0;
+  const heldRuby = hOn && isHeldBlade;
   const useSteelOnly = infA > 0 && !hOn;
   const pal = resolveSlashPalette(profile, isCritOverdrive ? 'hero_overdrive' : 'base');
-  const outlineCol = flashAbgr ?? (hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? CRIT_OUTLINE : INK_ABGR);
-  const outlineThickness = isHeavyCrit || hOn ? 2 : 1;
+  const outlineCol = flashAbgr ?? (heldRuby ? (isHeavyCrit ? CRIT_OUTLINE : INK_ABGR) : hOn ? resolveHeresyRimAbgr(heresyTier) : isHeavyCrit ? CRIT_OUTLINE : INK_ABGR);
+  const outlineThickness = isHeavyCrit || (hOn && !heldRuby) ? 2 : 1;
 
   const minU = -4.2 * effScale; const maxU = 10.6 * effScale;
   const span = maxU - minU;
@@ -149,8 +157,9 @@ export function paintDaggerBlade(
       if (Math.abs(o) > hw) {
         const px = bx + perpX * o; const py = by + perpY * o;
         plotSafe(px, py, outlineCol, alpha);
-        if (useSteelOnly && u >= 1.35 && Math.abs(o) === Math.ceil(hw) + 1 && (clipPxY === null || snapPx(py) <= clipPxY)) {
-          compositor.addLightPixel(px, py, 251, 113, 133, HERESY_STEEL_INFUSION.lightGleamAlpha * infA * alpha);
+        if ((useSteelOnly || heldRuby) && u >= 1.35 && Math.abs(o) === Math.ceil(hw) + 1 && (clipPxY === null || snapPx(py) <= clipPxY)) {
+          const gleamA = heldRuby ? Math.max(0.35, infA) : infA;
+          compositor.addLightPixel(px, py, 251, 113, 133, HERESY_STEEL_INFUSION.lightGleamAlpha * gleamA * alpha);
         }
       }
     }
@@ -164,18 +173,18 @@ export function paintDaggerBlade(
     }
   }
 
-  const baseLit = isCritOverdrive ? hexToAbgr('#f8fafc') : BLADE_LIT;
-  const baseRim = isCritOverdrive ? hexToAbgr(pal.rimHex) : BLADE_MID;
-  const baseDark = isHeavyCrit ? hexToAbgr(pal.midHex) : BLADE_DARK;
+  const baseLit = isCritOverdrive && !hOn && !useSteelOnly ? hexToAbgr('#f8fafc') : BLADE_LIT;
+  const baseRim = isCritOverdrive && !hOn && !useSteelOnly ? hexToAbgr(pal.rimHex) : BLADE_MID;
+  const baseDark = isHeavyCrit && !hOn && !useSteelOnly ? hexToAbgr(pal.midHex) : BLADE_DARK;
   const hotCol = flashAbgr ?? (hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : useSteelOnly ? mixAbgr(BLADE_HOT, HERESY_STEEL_INFUSION_ABGR.edge, infA) : BLADE_HOT);
-  const litCol = flashAbgr ?? (hOn ? OBSIDIAN_CRIMSON_ABGR.voidDeep : useSteelOnly ? mixAbgr(baseLit, HERESY_STEEL_INFUSION_ABGR.mid, infA) : baseLit);
-  const rimCol = flashAbgr ?? (hOn ? resolveHeresyRimAbgr(heresyTier) : baseRim);
-  const bladeRimCol = useSteelOnly ? mixAbgr(baseRim, HERESY_STEEL_INFUSION_ABGR.mid, infA) : rimCol;
-  const darkCol = flashAbgr ?? (hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : baseDark);
-  const bladeDarkCol = useSteelOnly ? mixAbgr(baseDark, HERESY_STEEL_INFUSION_ABGR.shadow, infA) : darkCol;
+  const litCol = flashAbgr ?? (heldRuby ? HERESY_STEEL_INFUSION_ABGR.edge : hOn ? OBSIDIAN_CRIMSON_ABGR.voidDeep : useSteelOnly ? mixAbgr(baseLit, HERESY_STEEL_INFUSION_ABGR.mid, infA) : baseLit);
+  const rimCol = flashAbgr ?? (heldRuby ? HERESY_STEEL_INFUSION_ABGR.mid : hOn ? resolveHeresyRimAbgr(heresyTier) : baseRim);
+  const bladeRimCol = heldRuby ? resolveHeresyRimAbgr(heresyTier) : useSteelOnly ? mixAbgr(baseRim, HERESY_STEEL_INFUSION_ABGR.mid, infA) : rimCol;
+  const darkCol = flashAbgr ?? (heldRuby ? (isHeavyCrit ? OBSIDIAN_CRIMSON_ABGR.voidCore : HERESY_STEEL_INFUSION_ABGR.shadow) : hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : baseDark);
+  const bladeDarkCol = heldRuby ? (isHeavyCrit ? OBSIDIAN_CRIMSON_ABGR.voidCore : HERESY_STEEL_INFUSION_ABGR.shadow) : useSteelOnly ? mixAbgr(baseDark, HERESY_STEEL_INFUSION_ABGR.shadow, infA) : darkCol;
   const hiltCol = flashAbgr ?? HILT_DARK;
-  const wrapCol = flashAbgr ?? (hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : isCritOverdrive ? hexToAbgr(pal.rimHex) : WRAP_MID);
-  const ringCol = flashAbgr ?? (hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : isCritOverdrive ? BLADE_HOT : POMMEL_RING);
+  const wrapCol = flashAbgr ?? (hOn || useSteelOnly ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : isCritOverdrive ? hexToAbgr(pal.rimHex) : WRAP_MID);
+  const ringCol = flashAbgr ?? (hOn || useSteelOnly ? OBSIDIAN_CRIMSON_ABGR.hotTip : isCritOverdrive ? BLADE_HOT : POMMEL_RING);
 
   for (let i = 0; i <= steps; i += 1) {
     const uPx = minU + (span * i) / steps; const u = uPx / effScale;
@@ -186,16 +195,16 @@ export function paintDaggerBlade(
       if (u < -2.7) col = Math.abs(o) >= 1 ? ringCol : hiltCol;
       else if (u < 0.2) col = o < 0 ? wrapCol : hiltCol;
       else if (u < 1.35) col = o <= 0 ? rimCol : darkCol;
-      else if (o === 0 && u > 2.0) col = hOn ? (u > 8.4 ? hotCol : darkCol) : isCritOverdrive || u > 6.5 ? hotCol : litCol;
+      else if (o === 0 && u > 2.0) col = heldRuby ? (u > 8.2 ? hotCol : isHeavyCrit ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol) : hOn ? (u > 8.4 ? hotCol : darkCol) : isCritOverdrive || u > 6.5 ? hotCol : litCol;
       else if (o < 0) col = litCol;
       else col = isHeavyCrit ? bladeRimCol : bladeDarkCol;
       plotSafe(bx + perpX * o, by + perpY * o, col, alpha);
     }
   }
   if (flashAbgr === null && hOn) {
-    drawObsidianRimGlowSegment(compositor, originPxX + cosA * minU, originPxY + sinA * minU, originPxX + cosA * maxU, originPxY + sinA * maxU, 1.5, toSize(isHeavyCrit ? 4 : 3), heresyTier, (isHeavyCrit ? 0.56 : 0.42) * alpha);
-    drawObsidianHotTipGlow(compositor, originPxX + cosA * maxU, originPxY + sinA * maxU, 0.7 * alpha, 1);
-  } else if (flashAbgr === null && (isHeavyCrit || isCritOverdrive)) {
+    drawObsidianRimGlowSegment(compositor, originPxX + cosA * minU, originPxY + sinA * minU, originPxX + cosA * maxU, originPxY + sinA * maxU, 1.5, toSize(isHeavyCrit ? 4 : 3), heresyTier, (isHeavyCrit ? 0.56 : heldRuby ? 0.36 : 0.42) * alpha, clipPxY ?? undefined);
+    drawObsidianHotTipGlow(compositor, originPxX + cosA * maxU, originPxY + sinA * maxU, (heldRuby ? 0.56 : 0.7) * alpha, 1, clipPxY ?? undefined);
+  } else if (flashAbgr === null && !useSteelOnly && (isHeavyCrit || isCritOverdrive)) {
     compositor.drawQuantizedGlow(
       originPxX + cosA * (maxU * 0.72), originPxY + sinA * (maxU * 0.72),
       toSize(isHeavyCrit ? 11 : 7), pal.glowHex, (isHeavyCrit ? 0.56 : 0.34) * alpha, isHeavyCrit ? 3 : 2,
@@ -216,10 +225,11 @@ function drawSummonedHandDagger(
   const baseScale = isHeavyCrit ? DAGGERS_CRIT_HEAVY_SCALE : 1.0;
   const scale = baseScale * (0.48 + 0.52 * cond);
   const hOn = isHeresyActive(heresyTier);
+  const effHeresyTier: HeresyVisualTier = hOn && (isCritOverdrive || heresySteelAlpha > 0.01) ? heresyTier : 'none';
 
   paintDaggerBlade(
     compositor, toPx(handX) + oxPx, toPx(handY) + oyPx, worldAngle, scale, isHeavyCrit, isCritOverdrive,
-    alpha * (0.4 + 0.6 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx, flashAbgr, 'none', heresySteelAlpha,
+    alpha * (0.4 + 0.6 * cond), profile, toPx(ARENA_FLOOR_Y - 2) + oyPx, flashAbgr, effHeresyTier, heresySteelAlpha, true,
   );
   if (flashAbgr === null && cond < 0.98) {
     const env = Math.sin(cond * Math.PI);
@@ -334,13 +344,15 @@ export function renderDaggerProjectile(
     const stepBack = (5.2 + i * 4.8) * scale * RENDER_SCALE;
     const ex = sx - cosA * stepBack; const ey = sy - sinA * stepBack;
     const echoHalf = (proj.isHeavyCrit ? 6.6 : 4.8) * scale * RENDER_SCALE;
-    const col = hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeLitHex);
+    const col = hOn
+      ? (i === 0 ? resolveHeresyRimAbgr(heresyTier) : OBSIDIAN_CRIMSON_ABGR.backGlowBright)
+      : hexToAbgr(proj.isHeavyCrit ? pal.rimHex : proj.isCritOverdrive ? pal.midHex : DAGGERS_BASE_PALETTE.bladeLitHex);
     compositor.drawLineAlpha(ex - cosA * echoHalf, ey - sinA * echoHalf, ex + cosA * echoHalf, ey + sinA * echoHalf, col, echo.alpha * 0.66);
     if (proj.isHeavyCrit) {
       compositor.drawLineAlpha(
         ex - cosA * (echoHalf + 1.5) + perpX, ey - sinA * (echoHalf + 1.5) + perpY,
         ex + cosA * (echoHalf + 1.5) + perpX, ey + sinA * (echoHalf + 1.5) + perpY,
-        CRIT_OUTLINE, echo.alpha * 0.55,
+        hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : CRIT_OUTLINE, echo.alpha * 0.55,
       );
     }
   }
@@ -373,26 +385,90 @@ export function renderDaggersAcrobaticBlur(
 ): void {
   if (!acro || !acro.active || acro.blur.echoCount === 0) return;
   const cx = toPx(acro.centerX) + toPx(ox); const cy = toPx(acro.centerY) + toPx(oy);
+  const maxY = INTERNAL_FLOOR_Y + toPx(oy);
   const hOn = isHeresyActive(heresyTier);
   const darkCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : hexToAbgr(DAGGERS_BASE_PALETTE.bladeDarkHex);
   const midCol = hOn ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : hexToAbgr(DAGGERS_BASE_PALETTE.bladeMidHex);
   const litCol = hOn ? resolveHeresyRimAbgr(heresyTier) : hexToAbgr(DAGGERS_BASE_PALETTE.bladeLitHex);
   const echoLimit = Math.min(2, acro.blur.echoCount);
+  const isHorizontalDash = Math.abs(Math.sin(acro.spinRad)) < 0.25;
   for (let i = 0; i < echoLimit; i += 1) {
     const echo = acro.blur.echoes[i];
     if (!echo || echo.alpha <= 0.04) continue;
-    const ex = cx + echo.offsetX * RENDER_SCALE * 0.85;
-    const ey = cy + echo.offsetY * RENDER_SCALE * 0.85;
+    const ex = cx + echo.offsetX * RENDER_SCALE * 0.9;
+    const ey = cy + echo.offsetY * RENDER_SCALE * 0.9;
+    if (isHorizontalDash) {
+      const dir = Math.cos(acro.spinRad) >= 0 ? -1 : 1;
+      const len = (11 + i * 5) * RENDER_SCALE;
+      const offsets: readonly number[] = [-7, 0, 7];
+      for (let k = 0; k < offsets.length; k += 1) {
+        const ly = snapPx(ey + offsets[k]! * RENDER_SCALE);
+        if (ly > maxY) continue;
+        const lx0 = ex + dir * (3 + k * 2) * RENDER_SCALE;
+        const lx1 = lx0 + dir * len * (k === 1 ? 1.15 : 0.85);
+        compositor.drawLineAlpha(lx0, ly + 1, lx1, ly + 1, darkCol, echo.alpha * 0.82);
+        compositor.drawLineAlpha(lx0, ly, lx1, ly, i === 0 && k === 1 ? litCol : midCol, echo.alpha * 0.86);
+      }
+      continue;
+    }
     const r = (9.5 + i * 2.2) * RENDER_SCALE;
-    const baseA = acro.spinRad + Math.PI - 0.55;
-    for (let s = 0; s < 7; s += 1) {
-      const t0 = baseA + (1.1 * s) / 7; const t1 = baseA + (1.1 * (s + 1)) / 7;
+    const baseA = acro.spinRad + Math.PI - 0.6;
+    for (let s = 0; s < 10; s += 1) {
+      const t0 = baseA + (1.2 * s) / 10; const t1 = baseA + (1.2 * (s + 1)) / 10;
+      const y0 = ey + Math.sin(t0) * r * 0.72; const y1 = ey + Math.sin(t1) * r * 0.72;
+      if (snapPx(y0) > maxY && snapPx(y1) > maxY) continue;
       compositor.drawLineAlpha(
-        ex + Math.cos(t0) * r, ey + Math.sin(t0) * r * 0.72,
-        ex + Math.cos(t1) * r, ey + Math.sin(t1) * r * 0.72,
-        i === 0 ? (s % 2 === 0 ? litCol : midCol) : darkCol, echo.alpha * 0.72,
+        ex + Math.cos(t0) * r, Math.min(maxY, y0),
+        ex + Math.cos(t1) * r, Math.min(maxY, y1),
+        i === 0 ? (s % 2 === 0 ? litCol : midCol) : darkCol, echo.alpha * 0.78,
       );
     }
+  }
+}
+
+export function renderDaggersWhipArc(
+  compositor: DualBufferCompositor, whip: DaggersWhipArcVisual | null | undefined,
+  ox = 0, oy = 0, profile: HeroVfxProfile = DEFAULT_HERO_VFX_PROFILE, heresyTier: HeresyVisualTier = 'none',
+): void {
+  if (!whip || !whip.active) return;
+  const p = clamp01(whip.progress); const fade = Math.pow(1 - p, 1.3);
+  if (fade <= 0.04) return;
+  const oxPx = toPx(ox); const oyPx = toPx(oy); const maxY = INTERNAL_FLOOR_Y + oyPx;
+  const cx = toPx(whip.centerX) + oxPx; const cy = toPx(whip.centerY) + oyPx;
+  const r = whip.radiusPx * RENDER_SCALE;
+  const hOn = isHeresyActive(heresyTier);
+  const pal = resolveSlashPalette(profile, whip.isCritOverdrive ? 'hero_overdrive' : 'base');
+  const rimCol = hOn ? resolveHeresyRimAbgr(heresyTier) : whip.isCritOverdrive ? hexToAbgr(pal.rimHex) : BLADE_LIT;
+  const hotCol = hOn ? OBSIDIAN_CRIMSON_ABGR.hotTip : BLADE_HOT;
+  const backCol = hOn ? OBSIDIAN_CRIMSON_ABGR.voidCore : INK_ABGR;
+  const cg = heresyTier === 'arch_heresy' ? 0 : 23; const cb = heresyTier === 'arch_heresy' ? 40 : 43;
+  const tailFrac = Math.min(0.62, p * 0.85);
+  const headFrac = Math.min(1, 0.42 + p * 1.35);
+  const span = whip.endAngleRad - whip.startAngleRad;
+  const steps = Math.max(24, snapPx(r * Math.abs(span) * 1.25));
+  let prevA = whip.startAngleRad + span * tailFrac;
+  for (let i = 1; i <= steps; i += 1) {
+    const f = i / steps;
+    const u = tailFrac + (headFrac - tailFrac) * f;
+    const ang = whip.startAngleRad + span * u;
+    const env = Math.sin(f * Math.PI);
+    const thick = (0.7 + 1.8 * env) * (1 - p * 0.35);
+    const lim = Math.ceil(thick);
+    const ca0 = Math.cos(prevA); const sa0 = Math.sin(prevA);
+    const ca1 = Math.cos(ang); const sa1 = Math.sin(ang);
+    for (let o = -lim - 1; o <= lim + 1; o += 1) {
+      const rr = r + o;
+      const y0 = cy + sa0 * rr; const y1 = cy + sa1 * rr;
+      if (snapPx(y0) > maxY && snapPx(y1) > maxY) continue;
+      const ao = Math.abs(o);
+      const col = ao > thick ? backCol : f > 0.68 && o >= 0 ? hotCol : hOn && o < 0 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol;
+      compositor.drawLineAlpha(cx + ca0 * rr, Math.min(maxY, y0), cx + ca1 * rr, Math.min(maxY, y1), col, ao > thick ? fade * 0.85 : fade);
+    }
+    if (hOn && (i & 1) === 0) {
+      const ly = snapPx(cy + sa1 * (r + lim + 1.5));
+      if (ly <= maxY) compositor.addLightPixel(snapPx(cx + ca1 * (r + lim + 1.5)), ly, 255, cg, cb, 0.36 * fade);
+    }
+    prevA = ang;
   }
 }
 
@@ -404,6 +480,7 @@ export function renderDaggersBattleLayer(
   const oxPx = toPx(ox); const oyPx = toPx(oy);
   const floorClipY = INTERNAL_FLOOR_Y + oyPx;
   if (daggers.acrobaticBlur) renderDaggersAcrobaticBlur(compositor, daggers.acrobaticBlur, ox, oy, profile, heresyTier);
+  if (daggers.whipArc) renderDaggersWhipArc(compositor, daggers.whipArc, ox, oy, profile, heresyTier);
   for (let i = 0; i < daggers.groundBlades.length; i += 1) {
     const gb = daggers.groundBlades[i];
     if (gb && gb.alpha > 0.04) paintDaggerBlade(compositor, toPx(gb.x) + oxPx, toPx(gb.y - 6) + oyPx, gb.angleRad + gb.quiverRad, 0.98, false, false, gb.alpha, profile, floorClipY, null, heresyTier);

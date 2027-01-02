@@ -5,7 +5,7 @@ import {
 } from './compositor.ts';
 import {
   DAGGERS_CRIT_OUTLINE_HEX, type DaggersAcrobaticBlurVisual, type DaggersWeaponVisual,
-  paintDaggerBlade, renderDaggersAcrobaticBlur,
+  type DaggersWhipArcVisual, paintDaggerBlade, renderDaggersAcrobaticBlur, renderDaggersWhipArc,
 } from './daggers_fx.ts';
 import {
   type HeresyVisualTier, OBSIDIAN_CRIMSON_ABGR, drawObsidianHotTipGlow,
@@ -13,8 +13,8 @@ import {
 } from './heresy_vfx.ts';
 
 export const DAGGERS_HERESY_PINNED_COUNT = 3;
-export const DAGGERS_HERESY_DETONATION_SPIKE_COUNT = 12;
-export const DAGGERS_HERESY_SHARD_COUNT = 12;
+export const DAGGERS_HERESY_DETONATION_TICK_COUNT = 8;
+export const DAGGERS_HERESY_DETONATION_FLECK_COUNT = 10;
 
 export interface DaggersHeresyFlightKnifeVisual {
   readonly active: boolean; readonly index: 0 | 1 | 2;
@@ -25,9 +25,9 @@ export interface DaggersHeresyPinnedKnifeVisual {
   readonly x: number; readonly y: number; readonly angleRad: number;
   readonly pulseIntensity: number;
 }
-export interface DaggersHeresyCutLineVisual {
+export interface DaggersHeresySlashCrescentVisual {
   readonly active: boolean; readonly centerX: number; readonly centerY: number;
-  readonly halfWidthPx: number; readonly slashProgress: number; readonly pulseIntensity: number;
+  readonly halfWidthPx: number; readonly progress: number;
 }
 export interface DaggersHeresyWristSnapVisual {
   readonly active: boolean;
@@ -43,10 +43,11 @@ export interface DaggersHeresyFxVisual {
   readonly active: boolean;
   readonly weaponVisual: DaggersWeaponVisual | null;
   readonly acrobaticBlur: DaggersAcrobaticBlurVisual | null;
+  readonly whipArc: DaggersWhipArcVisual | null;
   readonly flightKnives: readonly DaggersHeresyFlightKnifeVisual[];
   readonly pinnedKnives: readonly DaggersHeresyPinnedKnifeVisual[];
   readonly tethersActive: boolean; readonly tetherPulse: number;
-  readonly cutLine: DaggersHeresyCutLineVisual;
+  readonly crossupSlash: DaggersHeresySlashCrescentVisual;
   readonly wristSnap: DaggersHeresyWristSnapVisual;
   readonly detonation: DaggersHeresyDetonationVisual;
   readonly tier: HeresyVisualTier; readonly simTimeMs: number; readonly seed: number;
@@ -54,6 +55,8 @@ export interface DaggersHeresyFxVisual {
 
 const INK_ABGR = hexToAbgr(INK_CONTOUR_HEX);
 const CRIT_OUTLINE_ABGR = hexToAbgr(DAGGERS_CRIT_OUTLINE_HEX);
+const PINCH_TETHER_ANGLES: readonly [number, number, number] = [-2.42, -0.36, 1.86];
+const TAU = Math.PI * 2;
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
 function plotClamped(c: DualBufferCompositor, x: number, y: number, col: number, a: number, minY: number, maxY: number): void {
@@ -70,55 +73,6 @@ function drawClampedLine(
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
     plotClamped(c, x0 + dx * u, y0 + dy * u, abgr, alpha, minY, maxY);
-  }
-}
-
-function drawVoidCoreDisc(
-  c: DualBufferCompositor, cx: number, cy: number, voidR: number, rimR: number,
-  rimCol: number, alpha: number, minY: number, maxY: number,
-): void {
-  const outer = Math.max(2, snapPx(rimR + 1));
-  const rOut2 = outer * outer; const rRim2 = rimR * rimR; const rVoid2 = voidR * voidR;
-  const scx = snapPx(cx); const scy = snapPx(cy);
-  for (let dy = -outer; dy <= outer; dy += 1) {
-    const py = scy + dy; if (py < minY || py > maxY) continue;
-    const dy2 = dy * dy;
-    for (let dx = -outer; dx <= outer; dx += 1) {
-      const d2 = dx * dx + dy2; if (d2 > rOut2) continue;
-      const col = d2 <= rVoid2 ? OBSIDIAN_CRIMSON_ABGR.voidCore : d2 <= rRim2 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowMid;
-      if (alpha >= 0.96) c.putPixel(scx + dx, py, col); else c.blendPixel(scx + dx, py, col, alpha);
-    }
-  }
-}
-
-function drawJaggedSpike(
-  c: DualBufferCompositor, cx: number, cy: number, ang: number, innerR: number, tipR: number,
-  halfBaseW: number, rimCol: number, hotTip: boolean, alpha: number, minY: number, maxY: number,
-): void {
-  const cosA = Math.cos(ang); const sinA = Math.sin(ang);
-  const perpX = -sinA; const perpY = cosA;
-  const span = Math.max(4, tipR - innerR);
-  const steps = Math.max(7, Math.ceil(span * 1.15));
-  for (let i = 0; i <= steps; i += 1) {
-    const u = i / steps; const r = innerR + span * u;
-    const bx = cx + cosA * r; const by = cy + sinA * r;
-    const w = halfBaseW * Math.pow(1 - u, 0.85); const iw = Math.ceil(w);
-    const edgeCol = u > 0.76 && hotTip ? OBSIDIAN_CRIMSON_ABGR.hotTip : u > 0.42 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
-    for (let o = -iw - 1; o <= iw + 1; o += 1) {
-      const px = snapPx(bx + perpX * o); const py = snapPx(by + perpY * o);
-      if (py < minY || py > maxY) continue;
-      const absO = Math.abs(o);
-      if (absO > w + 0.6) c.blendPixel(px, py, INK_ABGR, alpha * 0.88);
-      else if (absO >= Math.max(0.4, w - 1.2) || u > 0.72) c.blendPixel(px, py, edgeCol, alpha);
-      else c.blendPixel(px, py, u < 0.45 ? OBSIDIAN_CRIMSON_ABGR.voidCore : OBSIDIAN_CRIMSON_ABGR.voidDeep, alpha);
-    }
-  }
-  if (hotTip) {
-    const tx = snapPx(cx + cosA * tipR); const ty = snapPx(cy + sinA * tipR);
-    if (ty >= minY && ty <= maxY) {
-      c.blendPixel(tx, ty, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha);
-      drawObsidianHotTipGlow(c, tx, ty, 0.56 * alpha, 2, maxY);
-    }
   }
 }
 
@@ -172,7 +126,6 @@ function renderFlightKnife(
   });
 }
 
-// Draws razor-sharp pinned obsidian-crimson dagger hilt sticking cleanly out of torso anchor
 function renderPinnedKnife(
   c: DualBufferCompositor, p: DaggersHeresyPinnedKnifeVisual,
   oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier,
@@ -199,47 +152,55 @@ function renderPinnedKnife(
   drawObsidianHotTipGlow(c, pommelX, pommelY, 0.36 + 0.36 * p.pulseIntensity, 1, maxY);
 }
 
-function renderCutLineAndSlash(
-  c: DualBufferCompositor, cl: DaggersHeresyCutLineVisual,
+function renderReverseGripSlashCrescent(
+  c: DualBufferCompositor, sl: DaggersHeresySlashCrescentVisual,
   oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier,
 ): void {
-  if (!cl.active) return;
-  const cx = toPx(cl.centerX) + oxPx; const cy = Math.min(maxY - 3, Math.max(minY + 3, toPx(cl.centerY) + oyPx));
+  if (!sl.active) return;
+  const p = clamp01(sl.progress); if (p >= 0.995) return;
+  const alpha = p < 0.28 ? 1 : Math.pow(1 - (p - 0.28) / 0.72, 1.45);
+  if (alpha <= 0.04) return;
+  const cx = toPx(sl.centerX) + oxPx; const cy = Math.min(maxY - 4, Math.max(minY + 4, toPx(sl.centerY) + oyPx));
   const rimCol = resolveHeresyRimAbgr(tier);
-  const hw = cl.halfWidthPx * RENDER_SCALE;
-
-  if (cl.slashProgress < 1) {
-    const su = clamp01(cl.slashProgress); const sa = Math.pow(1 - su, 1.35);
-    const arcHalfW = (hw + 14 * RENDER_SCALE) * (0.45 + 0.65 * Math.min(1, su * 3.2));
-    const arcCurve = 4.6 * RENDER_SCALE;
-    const steps = Math.max(20, snapPx(arcHalfW * 2.4));
-    for (let i = 0; i <= steps; i += 1) {
-      const t = (i / steps) * 2 - 1;
-      const px = cx + t * arcHalfW;
-      const py = cy + (1 - t * t) * arcCurve * (1 - su * 0.5);
-      const thick = Math.max(0.8, (1 - t * t) * (4.4 - su * 2.6));
-      for (let o = -Math.ceil(thick) - 1; o <= Math.ceil(thick) + 1; o += 1) {
-        const ao = Math.abs(o);
-        const col = ao > thick ? INK_ABGR : o < 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : ao < thick * 0.5 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol;
-        plotClamped(c, px, py + o, col, ao > thick ? sa * 0.85 : sa, minY, maxY);
-      }
+  const cg = tier === 'arch_heresy' ? 0 : 23; const cb = tier === 'arch_heresy' ? 40 : 43;
+  const sweepR = (sl.halfWidthPx + 14) * RENDER_SCALE * (0.78 + 0.34 * Math.min(1, p * 2.8));
+  const tiltY = 0.36;
+  const startA = -0.3 + p * 0.72;
+  const endA = Math.PI + 0.3 - Math.max(0, p - 0.45) * 0.46;
+  if (endA <= startA + 0.15) return;
+  const steps = Math.max(36, snapPx(sweepR * 2.0));
+  let prevX = cx + Math.cos(startA) * sweepR;
+  let prevY = cy - Math.sin(startA) * sweepR * tiltY - 4 * RENDER_SCALE;
+  for (let i = 1; i <= steps; i += 1) {
+    const f = i / steps;
+    const ang = startA + (endA - startA) * f;
+    const bx = cx + Math.cos(ang) * sweepR;
+    const by = cy - Math.sin(ang) * sweepR * tiltY + (f - 0.5) * 8 * RENDER_SCALE;
+    const envelope = Math.sin(f * Math.PI);
+    const thick = (0.9 + 4.2 * envelope * envelope) * (1 - p * 0.42);
+    const lim = Math.ceil(thick);
+    for (let o = -lim - 1; o <= lim + 1; o += 1) {
+      const ao = Math.abs(o);
+      const col = ao > thick + 0.3
+        ? INK_ABGR
+        : o <= -Math.max(0.5, thick * 0.55) && f > 0.16 && f < 0.94
+          ? OBSIDIAN_CRIMSON_ABGR.hotTip
+          : ao >= Math.max(0.5, thick - 1.5)
+            ? rimCol
+            : ao < thick * 0.48
+              ? OBSIDIAN_CRIMSON_ABGR.voidCore
+              : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      drawClampedLine(c, prevX, prevY + o, bx, by + o, col, ao > thick + 0.3 ? alpha * 0.88 : alpha, minY, maxY);
     }
+    if ((i & 1) === 0 && envelope > 0.25) {
+      const ly = snapPx(by - (lim + 2));
+      if (ly >= minY && ly <= maxY) c.addLightPixel(snapPx(bx), ly, 255, cg, cb, 0.46 * alpha * envelope);
+    }
+    prevX = bx; prevY = by;
   }
-
-  const pulse = clamp01(cl.pulseIntensity);
-  const stretch = hw * (1.06 + pulse * 0.16);
-  const x0 = cx - stretch; const x1 = cx + stretch;
-  const rimSpan = stretch * 0.68;
-  const hotSpan = stretch * (0.44 + 0.34 * pulse);
-  drawClampedLine(c, cx - rimSpan - 2, cy - 1.5, cx + rimSpan + 2, cy - 1.5, INK_ABGR, 0.88, minY, maxY);
-  drawClampedLine(c, cx - rimSpan - 2, cy + 1.5, cx + rimSpan + 2, cy + 1.5, INK_ABGR, 0.88, minY, maxY);
-  drawClampedLine(c, cx - rimSpan, cy - 1, cx + rimSpan, cy - 1, rimCol, 0.92, minY, maxY);
-  drawClampedLine(c, cx - rimSpan, cy + 1, cx + rimSpan, cy + 1, rimCol, 0.92, minY, maxY);
-  drawClampedLine(c, x0, cy, x1, cy, rimCol, 0.96, minY, maxY);
-  drawClampedLine(c, cx - rimSpan * 0.82, cy, cx + rimSpan * 0.82, cy, OBSIDIAN_CRIMSON_ABGR.voidCore, 1.0, minY, maxY);
-  drawClampedLine(c, cx - hotSpan, cy, cx + hotSpan, cy, OBSIDIAN_CRIMSON_ABGR.hotTip, 0.92 + pulse * 0.08, minY, maxY);
-  drawObsidianHotTipGlow(c, x0, cy, 0.44 + 0.32 * pulse, 1, maxY);
-  drawObsidianHotTipGlow(c, x1, cy, 0.44 + 0.32 * pulse, 1, maxY);
+  const leadX = cx + Math.cos(endA) * sweepR;
+  const leadY = cy - Math.sin(endA) * sweepR * tiltY + 4 * RENDER_SCALE;
+  if (leadY >= minY && leadY <= maxY) drawObsidianHotTipGlow(c, leadX, leadY, 0.65 * alpha, 2, maxY);
 }
 
 function renderWristSnapSparks(
@@ -268,8 +229,8 @@ function renderWristSnapSparks(
   }
 }
 
-// Fierce 330ms jagged obsidian-crimson starburst & X-fracture chain-detonation (0 soap-bubble ring, 0 void washout)
-function renderChainDetonation(
+// High-speed 330ms easeOutQuart fully-round obsidian-crimson circular detonation with concentric rings, crescents & 8 shock ticks
+function renderCircularDetonation(
   c: DualBufferCompositor, det: DaggersHeresyDetonationVisual,
   ox: number, oy: number, oxPx: number, oyPx: number, minY: number, maxY: number,
   tier: HeresyVisualTier, simTimeMs: number, seed: number,
@@ -278,55 +239,130 @@ function renderChainDetonation(
   const p = clamp01(det.progress); if (p >= 0.995) return;
   const s = Math.max(0.7, det.radiusScale);
   const cx = toPx(det.x) + oxPx; const cy = Math.min(maxY - 3, Math.max(minY + 3, toPx(det.y) + oyPx));
+  const scx = snapPx(cx); const scy = snapPx(cy);
   const rimCol = resolveHeresyRimAbgr(tier);
-  const burst = 0.32 + 0.68 * (1 - Math.pow(1 - p, 4));
-  const alpha = p < 0.52 ? 1 : Math.pow(1 - (p - 0.52) / 0.48, 1.5);
-  const voidR = snapPx((13.5 * s * (p < 0.16 ? 0.72 + (p / 0.16) * 0.28 : 1 - Math.max(0, p - 0.52) * 1.45)) * RENDER_SCALE);
-  const spikeReach = toSize((15 + 32 * burst) * s);
+  const burst = 0.3 + 0.7 * (1 - Math.pow(1 - p, 4));
+  const alpha = p < 0.54 ? 1 : Math.pow(1 - (p - 0.54) / 0.46, 1.55);
+  const outerR = Math.max(10, snapPx((14.5 + 24.5 * burst) * s * RENDER_SCALE));
+  const inkR = outerR + 1.5;
+  const bandDeepR = outerR - 1.2;
+  const bandRimR = outerR - 3.3;
+  const bandStepR = outerR - 4.8;
+  const voidR = Math.max(4, outerR * (0.48 - 0.14 * Math.max(0, p - 0.52)));
+  const inkR2 = inkR * inkR; const outerR2 = outerR * outerR; const bandDeepR2 = bandDeepR * bandDeepR;
+  const bandRimR2 = bandRimR * bandRimR; const bandStepR2 = bandStepR * bandStepR; const voidR2 = voidR * voidR;
+  const voidBevelR2 = Math.max(2, voidR - 2.0) * Math.max(2, voidR - 2.0);
+  const lim = Math.ceil(inkR);
 
-  for (let i = 0; i < DAGGERS_HERESY_DETONATION_SPIKE_COUNT; i += 1) {
-    const isPrimary = i % 2 === 0;
-    const jitter = (((seed + i * 31) % 11) - 5) * 0.032;
-    const ang = (i / DAGGERS_HERESY_DETONATION_SPIKE_COUNT) * Math.PI * 2 + jitter + 0.12;
-    const lenScale = isPrimary ? (0.86 + ((i * 5) % 4) * 0.08) : (0.56 + ((i * 3) % 3) * 0.09);
-    drawJaggedSpike(c, cx, cy, ang, Math.max(2, voidR * 0.52), Math.max(10, spikeReach * lenScale), (isPrimary ? 5.8 : 3.6) * s * (1 - p * 0.42), rimCol, isPrimary && p < 0.76, alpha, minY, maxY);
-  }
-  const xAngles: readonly number[] = [-2.52, -0.62, 0.62, 2.52];
-  for (let k = 0; k < xAngles.length; k += 1) {
-    const ang = xAngles[k]!;
-    drawJaggedSpike(c, cx, cy, ang, Math.max(2, voidR * 0.45), Math.max(16, spikeReach * 1.24), 4.8 * s * (1 - p * 0.45), OBSIDIAN_CRIMSON_ABGR.hotTip, p < 0.8, alpha, minY, maxY);
-  }
-  if (voidR >= 3) drawVoidCoreDisc(c, cx, cy, voidR, voidR + 2.6, rimCol, alpha, minY, maxY);
-
-  const wakeHalfW = snapPx((14 + 26 * burst) * s * RENDER_SCALE);
-  for (let dx = -wakeHalfW; dx <= wakeHalfW; dx += 1) {
-    const distU = Math.abs(dx) / Math.max(1, wakeHalfW);
-    const wa = alpha * (1 - distU * distU); if (wa <= 0.06) continue;
-    const wx = snapPx(cx + dx);
-    c.blendPixel(wx, maxY, OBSIDIAN_CRIMSON_ABGR.voidCore, wa * 0.95);
-    if (maxY - 1 >= minY) c.blendPixel(wx, maxY - 1, distU < 0.55 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol, wa * 0.9);
-    if (maxY - 2 >= minY && ((wx & 3) === 0 || distU < 0.35)) c.blendPixel(wx, maxY - 2, distU < 0.35 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, wa * 0.84);
-  }
-
-  for (let i = 0; i < DAGGERS_HERESY_SHARD_COUNT; i += 1) {
-    const ang = (i / DAGGERS_HERESY_SHARD_COUNT) * Math.PI * 2 + (i % 2) * 0.25;
-    const dist = voidR + 4 + (spikeReach * 0.88 + 13 * RENDER_SCALE) * burst * (0.68 + (i % 3) * 0.16);
-    const sx = cx + Math.cos(ang) * dist; const sy = cy + Math.sin(ang) * dist;
-    if (sy < minY + 1 || sy > maxY - 1) continue;
-    const spin = ang + p * 8.6 * (i % 2 === 0 ? 1 : -1);
-    const len = (4.6 + (i % 2) * 1.8) * RENDER_SCALE * (1 - p * 0.42);
-    const cA = Math.cos(spin) * len; const sA = Math.sin(spin) * len;
-    drawClampedLine(c, sx - cA, sy - sA + 1, sx + cA, sy + sA + 1, INK_ABGR, alpha, minY, maxY);
-    drawClampedLine(c, sx - cA, sy - sA, sx + cA, sy + sA, i % 3 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, alpha, minY, maxY);
-    drawClampedLine(c, sx - cA * 0.5, sy - sA * 0.5, sx + cA * 0.5, sy + sA * 0.5, OBSIDIAN_CRIMSON_ABGR.voidCore, alpha, minY, maxY);
+  for (let dy = -lim; dy <= lim; dy += 1) {
+    const py = scy + dy; if (py < minY || py > maxY) continue;
+    const dy2 = dy * dy;
+    for (let dx = -lim; dx <= lim; dx += 1) {
+      const d2 = dx * dx + dy2; if (d2 > inkR2) continue;
+      let col: number;
+      if (d2 > outerR2) col = INK_ABGR;
+      else if (d2 > bandDeepR2) col = OBSIDIAN_CRIMSON_ABGR.backGlowMid;
+      else if (d2 > bandRimR2) col = rimCol;
+      else if (d2 > bandStepR2) col = OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      else if (d2 > voidR2) col = OBSIDIAN_CRIMSON_ABGR.voidDeep;
+      else if (d2 > voidBevelR2) col = OBSIDIAN_CRIMSON_ABGR.voidDeep;
+      else col = OBSIDIAN_CRIMSON_ABGR.voidCore;
+      if (alpha >= 0.96) c.putPixel(scx + dx, py, col); else c.blendPixel(scx + dx, py, col, alpha);
+    }
   }
 
-  drawObsidianRimGlowRing(c, cx, cy, Math.max(3, voidR + 2), Math.max(6, voidR + toSize(7.5)), tier, (tier === 'arch_heresy' ? 0.62 : 0.5) * alpha, maxY);
-  if (p < 0.84) {
+  const rimRot = p * 1.45;
+  const hiArcs: readonly (readonly [number, number])[] = [[-2.35 + rimRot, -1.35 + rimRot], [0.8 + rimRot, 1.55 + rimRot]];
+  for (let h = 0; h < hiArcs.length; h += 1) {
+    const arc = hiArcs[h]!; const steps = Math.max(14, snapPx(outerR * 0.9));
+    for (let i = 0; i <= steps; i += 1) {
+      const f = i / steps; const ang = arc[0] + (arc[1] - arc[0]) * f;
+      const ca = Math.cos(ang); const sa = Math.sin(ang);
+      const rHi = outerR - 1.9;
+      plotClamped(c, cx + ca * rHi, cy + sa * rHi, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha * Math.sin(f * Math.PI) * 1.15, minY, maxY);
+      if (f > 0.2 && f < 0.8) plotClamped(c, cx + ca * (rHi - 1), cy + sa * (rHi - 1), OBSIDIAN_CRIMSON_ABGR.hotTip, alpha * 0.82, minY, maxY);
+    }
+  }
+
+  const innerRingR = outerR * 0.68;
+  const tickRot = -p * 1.65;
+  for (let i = 0; i < DAGGERS_HERESY_DETONATION_TICK_COUNT; i += 1) {
+    const baseA = (i / DAGGERS_HERESY_DETONATION_TICK_COUNT) * TAU + tickRot;
+    const arcSpan = (TAU / DAGGERS_HERESY_DETONATION_TICK_COUNT) * 0.62;
+    const segSteps = Math.max(10, snapPx(innerRingR * arcSpan * 1.25));
+    for (let j = 0; j <= segSteps; j += 1) {
+      const u = j / segSteps; const a = baseA + arcSpan * u;
+      const ca = Math.cos(a); const sa = Math.sin(a);
+      plotClamped(c, cx + ca * (innerRingR + 1.4), cy + sa * (innerRingR + 1.4), INK_ABGR, alpha * 0.88, minY, maxY);
+      plotClamped(c, cx + ca * innerRingR, cy + sa * innerRingR, u > 0.82 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, alpha, minY, maxY);
+      plotClamped(c, cx + ca * (innerRingR - 1.1), cy + sa * (innerRingR - 1.1), u > 0.72 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright, alpha * 0.92, minY, maxY);
+    }
+    const notchA = baseA + arcSpan + 0.08;
+    const nIn = innerRingR - 1.2; const nOut = Math.min(outerR - 2.6, innerRingR + 4.0 * RENDER_SCALE);
+    drawClampedLine(c, cx + Math.cos(notchA) * nIn, cy + Math.sin(notchA) * nIn, cx + Math.cos(notchA) * nOut, cy + Math.sin(notchA) * nOut, i % 2 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, alpha * 0.95, minY, maxY);
+  }
+
+  const swirlRot = p * 4.0;
+  for (let k = 0; k < 2; k += 1) {
+    const crR = Math.max(4, voidR * (k === 0 ? 0.54 : 0.8));
+    const startA = swirlRot + k * Math.PI; const spanA = 1.85;
+    const steps = Math.max(18, snapPx(crR * spanA * 1.4));
+    for (let i = 0; i <= steps; i += 1) {
+      const f = i / steps; const a = startA + spanA * f;
+      const ca = Math.cos(a); const sa = Math.sin(a);
+      const col = f > 0.76 ? OBSIDIAN_CRIMSON_ABGR.hotTip : f > 0.28 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      const caAlpha = alpha * Math.sin(f * Math.PI * 0.92 + 0.08);
+      plotClamped(c, cx + ca * crR, cy + sa * crR, col, caAlpha, minY, maxY);
+      if (f > 0.25 && f < 0.9) plotClamped(c, cx + ca * (crR + 1.1), cy + sa * (crR + 1.1), f > 0.8 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, caAlpha * 0.88, minY, maxY);
+    }
+  }
+
+  if (p < 0.22) {
+    const pinchFade = 1 - p / 0.22;
+    const reach = outerR * (0.94 - p * 1.4);
+    for (let i = 0; i < PINCH_TETHER_ANGLES.length; i += 1) {
+      const a = PINCH_TETHER_ANGLES[i]!;
+      drawClampedLine(c, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach, cx + Math.cos(a) * 3, cy + Math.sin(a) * 3, rimCol, pinchFade, minY, maxY);
+      drawClampedLine(c, cx + Math.cos(a) * (reach * 0.62), cy + Math.sin(a) * (reach * 0.62), cx + Math.cos(a) * 2, cy + Math.sin(a) * 2, OBSIDIAN_CRIMSON_ABGR.hotTip, pinchFade, minY, maxY);
+    }
+  }
+
+  for (let i = 0; i < DAGGERS_HERESY_DETONATION_TICK_COUNT; i += 1) {
+    const ang = (i / DAGGERS_HERESY_DETONATION_TICK_COUNT) * TAU + 0.36;
+    const r0 = outerR + 2.2; const r1 = r0 + (4.2 + (i % 2) * 2.8) * RENDER_SCALE * (1 - p * 0.35);
+    const ca = Math.cos(ang); const sa = Math.sin(ang);
+    drawClampedLine(c, cx + ca * r0, cy + sa * r0 + 1, cx + ca * r1, cy + sa * r1 + 1, INK_ABGR, alpha * 0.78, minY, maxY);
+    drawClampedLine(c, cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, i % 2 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, alpha * 0.92, minY, maxY);
+  }
+  for (let i = 0; i < DAGGERS_HERESY_DETONATION_FLECK_COUNT; i += 1) {
+    const ang = (i / DAGGERS_HERESY_DETONATION_FLECK_COUNT) * TAU + ((seed + i * 19) % 7) * 0.04;
+    const dist = outerR + (3.5 + 11.5 * burst * (0.55 + (i % 3) * 0.22)) * RENDER_SCALE;
+    const fx = cx + Math.cos(ang) * dist; const fy = cy + Math.sin(ang) * dist;
+    if (fy < minY + 1 || fy > maxY - 1) continue;
+    const spin = ang + p * 7.8 * (i % 2 === 0 ? 1 : -1);
+    const flen = (2.1 + (i % 2) * 1.1) * RENDER_SCALE * (1 - p * 0.38);
+    const cA = Math.cos(spin) * flen; const sA = Math.sin(spin) * flen;
+    drawClampedLine(c, fx - cA, fy - sA + 1, fx + cA, fy + sA + 1, INK_ABGR, alpha * 0.85, minY, maxY);
+    drawClampedLine(c, fx - cA, fy - sA, fx + cA, fy + sA, i % 3 === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : rimCol, alpha, minY, maxY);
+  }
+
+  if (cy + outerR >= maxY - 4) {
+    const wakeHalfW = snapPx(outerR * 0.85);
+    for (let dx = -wakeHalfW; dx <= wakeHalfW; dx += 1) {
+      const distU = Math.abs(dx) / Math.max(1, wakeHalfW);
+      const wa = alpha * (1 - distU * distU); if (wa <= 0.06) continue;
+      const wx = snapPx(cx + dx);
+      c.blendPixel(wx, maxY, OBSIDIAN_CRIMSON_ABGR.voidCore, wa * 0.94);
+      if (maxY - 1 >= minY) c.blendPixel(wx, maxY - 1, distU < 0.5 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol, wa * 0.88);
+    }
+  }
+
+  drawObsidianRimGlowRing(c, cx, cy, Math.max(4, outerR - 1.5), outerR + toSize(5.5), tier, (tier === 'arch_heresy' ? 0.6 : 0.48) * alpha, maxY);
+  if (p < 0.8) {
     renderHeresyArcCrackle(c, {
-      mode: 'radial', originX: det.x, originY: det.y, radiusPx: Math.max(12, (spikeReach / RENDER_SCALE) * 0.9),
-      tier, seed: seed ^ 0x99d, simTimeMs, lifeProgress: 0.15 + p * 0.85,
-      forkCount: tier === 'arch_heresy' ? 3 : 2, alpha, offsetX: ox, offsetY: oy, clampAboveFloor: true,
+      mode: 'radial', originX: det.x, originY: det.y, radiusPx: Math.max(12, (outerR / RENDER_SCALE) * 0.95),
+      tier, seed: seed ^ 0x99d, simTimeMs, lifeProgress: 0.16 + p * 0.84,
+      forkCount: tier === 'arch_heresy' ? 3 : 2, alpha: alpha * 0.88, offsetX: ox, offsetY: oy, clampAboveFloor: true,
     });
   }
 }
@@ -341,6 +377,7 @@ export function renderDaggersHeresyFx(
   const minY = compositor.bufferOriginY + (compositor.height <= 300 ? 32 : 41) + oyPx;
 
   if (fx.acrobaticBlur) renderDaggersAcrobaticBlur(compositor, fx.acrobaticBlur, ox, oy, DEFAULT_HERO_VFX_PROFILE, tier);
+  if (fx.whipArc) renderDaggersWhipArc(compositor, fx.whipArc, ox, oy, DEFAULT_HERO_VFX_PROFILE, tier);
   for (let i = 0; i < fx.flightKnives.length; i += 1) {
     const fk = fx.flightKnives[i];
     if (fk && fk.active) renderFlightKnife(compositor, fk, ox, oy, oxPx, oyPx, minY, maxY, tier, fx.simTimeMs);
@@ -363,7 +400,7 @@ export function renderDaggersHeresyFx(
     const pk = fx.pinnedKnives[i];
     if (pk && pk.active) renderPinnedKnife(compositor, pk, oxPx, oyPx, minY, maxY, tier);
   }
-  renderCutLineAndSlash(compositor, fx.cutLine, oxPx, oyPx, minY, maxY, tier);
+  renderReverseGripSlashCrescent(compositor, fx.crossupSlash, oxPx, oyPx, minY, maxY, tier);
   renderWristSnapSparks(compositor, fx.wristSnap, oxPx, oyPx, minY, maxY, tier);
-  renderChainDetonation(compositor, fx.detonation, ox, oy, oxPx, oyPx, minY, maxY, tier, fx.simTimeMs, fx.seed);
+  renderCircularDetonation(compositor, fx.detonation, ox, oy, oxPx, oyPx, minY, maxY, tier, fx.simTimeMs, fx.seed);
 }

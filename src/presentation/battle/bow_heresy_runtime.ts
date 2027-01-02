@@ -374,8 +374,9 @@ export class BowHeresyRuntime {
     }
     if (!this.arrowSlots[2]!.launched && t >= BOW_HERESY_TRISHOT_RELEASE_MS) {
       this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 0.98;
-      const defRootX = input.defenderRig.getRootX();
-      const splitCenterX = isPortrait ? Math.max(atkGrip.x + 36, defRootX - 42) : Math.max(atkGrip.x + 110, defRootX - 78);
+      this.ensureDefenderTargets(input.defenderRig.getArchetypeId(), input.defenderHomeX, input.lanePreset);
+      const midRainDefX = input.defenderHomeX + (this.hit2TargetOffsetPx + this.rainTargetOffsetPx) * 0.5;
+      const splitCenterX = isPortrait ? Math.max(atkGrip.x + 48, midRainDefX - 18) : Math.max(atkGrip.x + 135, midRainDefX - 28);
       const splitCenterY = safeCeil + (isPortrait ? 32 : 28);
       this.rainSplitCenterX = splitCenterX; this.rainSplitCenterY = splitCenterY;
       const spreadX = isPortrait ? 12 : 22;
@@ -389,10 +390,12 @@ export class BowHeresyRuntime {
         s.ctrlY = ctrlY; s.flightMs = BOW_HERESY_RAIN_SPLIT_MS - BOW_HERESY_TRISHOT_RELEASE_MS;
       }
     }
-    const defBaseX = input.defenderRig.getRootX(); const defHalfW = ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
-    const aheadSpan = isPortrait ? 24 : 52; const behindSpan = isPortrait ? 14 : 26;
+    this.ensureDefenderTargets(input.defenderRig.getArchetypeId(), input.defenderHomeX, input.lanePreset);
+    const fanCenterX = input.defenderHomeX + (this.hit2TargetOffsetPx + this.rainTargetOffsetPx) * 0.5;
+    const defHalfW = ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
+    const aheadSpan = isPortrait ? 22 : 48; const behindSpan = isPortrait ? 26 : 56;
     const minFanX = input.attackerHomeX + (isPortrait ? 52 : 95); const rightBound = getArenaRightBound(input.lanePreset) - 8;
-    const apexJitterSpan = isPortrait ? 4 : 7;
+    const apexJitterSpan = isPortrait ? 7 : 14;
     for (let i = 0; i < RAIN_SCHEDULE.length; i += 1) {
       const e = RAIN_SCHEDULE[i]!; const s = this.arrowSlots[5 + i]!;
       if (!s.launched && t >= e.launchMs) {
@@ -408,7 +411,7 @@ export class BowHeresyRuntime {
             s.targetX = Math.min(rightBound, defHb.centerX + (e.laneFrac / 0.18) * Math.min(9.5, defHalfW * 0.78));
             s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY + ((i % 3) - 1) * 5.5);
           } else {
-            const rawX = e.laneFrac < 0 ? defBaseX + e.laneFrac * aheadSpan : defBaseX + e.laneFrac * behindSpan;
+            const rawX = e.laneFrac < 0 ? fanCenterX + e.laneFrac * aheadSpan : fanCenterX + e.laneFrac * behindSpan;
             s.targetX = Math.max(minFanX, Math.min(rightBound, rawX)); s.targetY = ARENA_FLOOR_Y - 1;
           }
         }

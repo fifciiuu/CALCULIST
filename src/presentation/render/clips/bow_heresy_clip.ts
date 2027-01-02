@@ -89,7 +89,7 @@ export function sampleBowHeresyNukeCurve(rawU: number): BowHeresyNukeCurveSample
   return { posU: 0.9 * u + 0.1 * u * u, speedRatio: 0.9 + 0.2 * u, isHanging: false };
 }
 
-const RAIN_MISS_FRACS: readonly number[] = [-1.0, -0.88, -0.76, -0.64, -0.52, -0.4, -0.29, -0.21, 0.38, 0.58, 0.79, 1.0];
+const RAIN_MISS_FRACS: readonly number[] = [-1.0, -0.78, -0.56, -0.36, -0.22, 0.22, 0.36, 0.5, 0.64, 0.76, 0.88, 1.0];
 
 export function computeBowHeresyRainWaveSchedule(count = 30): readonly BowHeresyRainWaveEntry[] {
   const entries: BowHeresyRainWaveEntry[] = [];

@@ -394,6 +394,7 @@ describe('Pass 2B-H8b — 3. Steep Skyward->Rain Sync, Fast Linear Nuke & Straig
         let maxRainPush = 0;
         let maxDefX = enemyHomeX;
         const nukeFlightPts: { x: number; y: number }[] = [];
+        const rainImpactXs: number[] = [];
 
         step(6400, 12, (s) => {
           maxCamAbs = Math.max(maxCamAbs, Math.abs(s.camera.x));
@@ -424,6 +425,11 @@ describe('Pass 2B-H8b — 3. Steep Skyward->Rain Sync, Fast Linear Nuke & Straig
             if (sky.length === 3 && sky.every((a) => a.progress < 0.25 && a.angleRad <= -0.85)) sawSteepSkywardLaunch = true;
             if (sky.length === 3 && sky.every((a) => a.progress > 0.82 && a.angleRad > 0.35)) sawSkywardTurnDown = true;
             const rainActive = bh.arrows.some((a) => a.kind === 'rain');
+            if (arch === 'Humanoid') {
+              for (const a of bh.arrows) {
+                if (a.kind === 'rain' && a.progress >= 0.85) rainImpactXs.push(a.x);
+              }
+            }
             if (rainActive && t >= BOW_HERESY_LEAP_START_MS + 40 && s.attacker.airborneLiftPx > 20) sawSimultaneousRainAndLeap = true;
             if (rainActive && t >= BOW_HERESY_NUKE_RELEASE_MS + 12 && t < BOW_HERESY_RAIN_LAST_LAND_MS) sawRainDuringNukeLaunch = true;
             if (t >= BOW_HERESY_HOVER_START_MS + 100 && t < BOW_HERESY_NUKE_RELEASE_MS - 40 && bh.weaponVisual) {
@@ -489,6 +495,15 @@ describe('Pass 2B-H8b — 3. Steep Skyward->Rain Sync, Fast Linear Nuke & Straig
         expect(maxHit2Snap, `${preset}/${arch} Hit-2 snap`).toBeGreaterThanOrEqual(Math.min(expHit2, plan.availableRunwayPx) - 1.5);
         expect(maxRainPush, `${preset}/${arch} rain push`).toBeGreaterThanOrEqual(Math.min(expRain, plan.availableRunwayPx) - 2);
         expect(maxDefX - (enemyHomeX + expRain), `${preset}/${arch} Hit-4 blast skid`).toBeGreaterThanOrEqual(expSkid - 3);
+        if (arch === 'Humanoid') {
+          expect(rainImpactXs.length, `${preset} rain samples`).toBeGreaterThanOrEqual(20);
+          const meanRainX = rainImpactXs.reduce((acc, x) => acc + x, 0) / rainImpactXs.length;
+          const midBackpedalX = enemyHomeX + (expHit2 + expRain) * 0.5;
+          expect(meanRainX, `${preset} mean rain X shifted right of defenderStartX`).toBeGreaterThan(enemyHomeX + (preset === 'portrait' ? 6 : 14));
+          expect(Math.abs(meanRainX - midBackpedalX), `${preset} mean rain X centered near mid-backpedal defender`).toBeLessThanOrEqual(preset === 'portrait' ? 6 : 10);
+          expect(Math.max(...rainImpactXs), `${preset} rain reaches well behind defender`).toBeGreaterThanOrEqual(midBackpedalX + (preset === 'portrait' ? 16 : 36));
+          expect(Math.min(...rainImpactXs), `${preset} rain covers ahead of defender`).toBeLessThanOrEqual(enemyHomeX - (preset === 'portrait' ? 8 : 20));
+        }
 
         const end = choreo.getSnapshot();
         expect(end.triggeredGates).toHaveLength(4);

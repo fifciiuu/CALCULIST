@@ -7,15 +7,18 @@ import type {
 import { ECLIPSE_WARP_CROSSUP_MS, ECLIPSE_WARP_RETURN_MS } from '../heresy_warp.ts';
 import type { SkeletonArchetypeId } from '../skeleton_types.ts';
 import type { WeaponPerspectiveState } from '../weapon_states.ts';
-import {
-  DAGGERS_CRIT_CLIP,
-  DAGGERS_CRIT_TUCK_END_MS,
-  DAGGERS_CRIT_TUCK_START_MS,
-} from './daggers_clips.ts';
 
-export const DAGGERS_HERESY_PREFIX_END_MS = DAGGERS_CRIT_TUCK_END_MS;
-export const DAGGERS_HERESY_TUCK_START_MS = DAGGERS_CRIT_TUCK_START_MS;
-export const DAGGERS_HERESY_TUCK_END_MS = DAGGERS_CRIT_TUCK_END_MS;
+export const DAGGERS_HERESY_DASH_START_MS = 120;
+export const DAGGERS_HERESY_DASH_END_MS = 540;
+export const DAGGERS_HERESY_VAULT_START_MS = 580;
+export const DAGGERS_HERESY_VAULT_END_MS = 1420;
+export const DAGGERS_HERESY_LAND_COMPRESS_END_MS = 1580;
+export const DAGGERS_HERESY_TUCK_START_MS = DAGGERS_HERESY_VAULT_START_MS;
+export const DAGGERS_HERESY_TUCK_END_MS = DAGGERS_HERESY_VAULT_END_MS;
+export const DAGGERS_HERESY_DASH_DESKTOP_PX = 34;
+export const DAGGERS_HERESY_DASH_PORTRAIT_PX = 18;
+export const DAGGERS_HERESY_VAULT_PEAK_DESKTOP_PX = 24;
+export const DAGGERS_HERESY_VAULT_PEAK_PORTRAIT_PX = 18;
 export const DAGGERS_HERESY_KNIFE1_LAUNCH_MS = 470;
 export const DAGGERS_HERESY_HIT1_ABS_MS = 680;
 export const DAGGERS_HERESY_KNIFE2_LAUNCH_MS = 860;
@@ -30,6 +33,7 @@ export const DAGGERS_HERESY_GLINT_END_MS = 2240;
 export const DAGGERS_HERESY_PANIC_START_MS = 1960;
 export const DAGGERS_HERESY_PANIC_END_MS = 2220;
 export const DAGGERS_HERESY_HIT4_ABS_MS = 2300;
+export const DAGGERS_HERESY_HIT4_SLASH_DURATION_MS = 170;
 export const DAGGERS_HERESY_BLINK2_START_MS = 2640;
 export const DAGGERS_HERESY_BLINK2_END_MS = DAGGERS_HERESY_BLINK2_START_MS + ECLIPSE_WARP_RETURN_MS;
 export const DAGGERS_HERESY_SNAP_START_MS = 2860;
@@ -197,34 +201,82 @@ function daggerHeresyIdleAnchorKf(tMs: number, phase: WeaponClipPhase, easing?: 
   });
 }
 
-const DAGGERS_HERESY_PREFIX_KEYS: readonly WeaponAnimKeyframe[] = DAGGERS_CRIT_CLIP.keyframes
-  .filter((k) => k.tMs <= DAGGERS_HERESY_PREFIX_END_MS)
-  .map((k) => (k.tMs > 0 ? { ...k, expressiveSwing: true } : k));
-
-const DAGGERS_HERESY_POST_PREFIX_KEYS: readonly WeaponAnimKeyframe[] = [
+const DAGGERS_HERESY_OPENING_KEYS: readonly WeaponAnimKeyframe[] = [
+  daggerHeresyIdleAnchorKf(0, 'anticipation'),
   daggerHeresyKf({
-    tMs: 1150, phase: 'anticipation', easing: 'easeInOutCubic',
-    rootOffsetX: -1.8, pelvisDropPx: 4.8, torsoLeanRad: -0.16, headNodRad: 0.03,
-    frontShAngRad: -0.94, elbowFlexRad: 2.1, offHandLocalX: 14.4, offHandLocalY: -20.0,
-    trailActive: false, expressiveSwing: true, clothSwayBias: 1.9,
+    tMs: DAGGERS_HERESY_DASH_START_MS, phase: 'crouch', easing: 'easeInQuad',
+    rootOffsetX: 0, pelvisDropPx: 5.4, torsoLeanRad: 0.44, headNodRad: 0.12,
+    frontShAngRad: -0.22, elbowFlexRad: 1.48, wristOffsetRad: -0.14, offHandLocalX: 1.2, offHandLocalY: -15.4,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 2.2,
   }),
   daggerHeresyKf({
-    tMs: DAGGERS_HERESY_KNIFE3_LAUNCH_MS, phase: 'swingArc', easing: 'easeOutExpo',
-    rootOffsetX: 2.2, pelvisDropPx: 3.2, torsoLeanRad: 0.38, headNodRad: 0.08,
-    frontShAngRad: 1.24, elbowFlexRad: 0.34, wristOffsetRad: 0.12, offHandLocalX: 1.4, offHandLocalY: -18.8,
+    tMs: 350, phase: 'anticipation', easing: 'easeInOutCubic',
+    rootOffsetX: 0.8, pelvisDropPx: 5.6, torsoLeanRad: 0.46, headNodRad: 0.14,
+    frontShAngRad: 0.68, elbowFlexRad: 1.72, wristOffsetRad: -0.12, offHandLocalX: -0.5, offHandLocalY: -15.5,
+    trailActive: false, expressiveSwing: true, clothSwayBias: -2.8,
+  }),
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_KNIFE1_LAUNCH_MS, phase: 'swingArc', easing: 'easeOutExpo',
+    rootOffsetX: 1.2, pelvisDropPx: 5.2, torsoLeanRad: 0.42, headNodRad: 0.12,
+    frontShAngRad: 1.42, elbowFlexRad: 1.92, wristOffsetRad: -0.1, offHandLocalX: 16.0, offHandLocalY: -25.2,
+    trailActive: true, expressiveSwing: true, clothSwayBias: -3.0,
+  }),
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_DASH_END_MS, phase: 'crouch', easing: 'easeOutQuad',
+    rootOffsetX: 0.4, pelvisDropPx: 5.6, torsoLeanRad: 0.36, headNodRad: 0.1,
+    frontShAngRad: 1.56, elbowFlexRad: 1.96, wristOffsetRad: -0.08, offHandLocalX: 13.8, offHandLocalY: -23.4,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 1.8,
+  }),
+  daggerHeresyKf({
+    tMs: 700, phase: 'anticipation', easing: 'easeInOutCubic',
+    rootOffsetX: 0, pelvisDropPx: 1.2, torsoLeanRad: -0.26, headNodRad: 0.04,
+    frontShAngRad: 1.7, elbowFlexRad: 2.02, wristOffsetRad: -0.08, offHandLocalX: 8.6, offHandLocalY: -20.2,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 2.4,
+  }),
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_KNIFE2_LAUNCH_MS, phase: 'swingArc', easing: 'easeOutExpo',
+    rootOffsetX: 0.4, pelvisDropPx: 1.0, torsoLeanRad: 0.28, headNodRad: 0.1,
+    frontShAngRad: 1.5, elbowFlexRad: 0.96, wristOffsetRad: 0.08, offHandLocalX: 2.4, offHandLocalY: -19.2,
     trailActive: true, expressiveSwing: true, clothSwayBias: -2.6,
   }),
   daggerHeresyKf({
-    tMs: DAGGERS_HERESY_HIT3_ABS_MS, phase: 'contact', easing: 'easeOutQuad',
-    rootOffsetX: 0.9, pelvisDropPx: 3.6, torsoLeanRad: 0.28, headNodRad: 0.06,
-    frontShAngRad: 0.82, elbowFlexRad: 0.72, offHandLocalX: 6.4, offHandLocalY: -19.8,
-    trailActive: false, expressiveSwing: true, clothSwayBias: -1.3,
+    tMs: 960, phase: 'contact', easing: 'easeOutQuad',
+    rootOffsetX: 0, pelvisDropPx: 1.1, torsoLeanRad: 0.22, headNodRad: 0.08,
+    frontShAngRad: 0.42, elbowFlexRad: 0.52, wristOffsetRad: 0.1, offHandLocalX: 6.4, offHandLocalY: -19.8,
+    trailActive: false, expressiveSwing: true, clothSwayBias: -1.4,
   }),
   daggerHeresyKf({
-    tMs: 1650, phase: 'crouch', easing: 'easeInOutCubic',
-    rootOffsetX: -0.4, pelvisDropPx: 4.8, torsoLeanRad: 0.24, headNodRad: 0.06,
-    frontShAngRad: -0.28, elbowFlexRad: 1.68, offHandLocalX: 11.8, offHandLocalY: -19.6,
-    trailActive: false, expressiveSwing: true, clothSwayBias: 0.9,
+    tMs: 1150, phase: 'anticipation', easing: 'easeInOutCubic',
+    rootOffsetX: -0.6, pelvisDropPx: 1.5, torsoLeanRad: -0.2, headNodRad: 0.04,
+    frontShAngRad: -0.62, elbowFlexRad: 1.08, wristOffsetRad: -0.1, offHandLocalX: 13.6, offHandLocalY: -20.6,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 2.1,
+  }),
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_KNIFE3_LAUNCH_MS, phase: 'swingArc', easing: 'easeOutExpo',
+    rootOffsetX: 0.6, pelvisDropPx: 2.2, torsoLeanRad: 0.34, headNodRad: 0.08,
+    frontShAngRad: 0.92, elbowFlexRad: 1.12, wristOffsetRad: 0.1, offHandLocalX: 2.2, offHandLocalY: -18.8,
+    trailActive: true, expressiveSwing: true, clothSwayBias: -2.6,
+  }),
+  daggerHeresyKf({
+    tMs: 1380, phase: 'followThrough', easing: 'easeOutQuad',
+    rootOffsetX: 0.2, pelvisDropPx: 3.6, torsoLeanRad: 0.32, headNodRad: 0.07,
+    frontShAngRad: 1.34, elbowFlexRad: 0.68, wristOffsetRad: 0.08, offHandLocalX: 5.4, offHandLocalY: -19.6,
+    trailActive: false, expressiveSwing: true, clothSwayBias: -1.4,
+  }),
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_VAULT_END_MS, phase: 'crouch', easing: 'easeInOutCubic',
+    rootOffsetX: -0.2, pelvisDropPx: 5.4, torsoLeanRad: 0.3, headNodRad: 0.08,
+    frontShAngRad: 0.88, elbowFlexRad: 0.96, wristOffsetRad: -0.06, offHandLocalX: 9.2, offHandLocalY: -20.0,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 1.1,
+  }),
+];
+
+const DAGGERS_HERESY_FINALE_KEYS: readonly WeaponAnimKeyframe[] = [
+  daggerHeresyKf({
+    tMs: DAGGERS_HERESY_LAND_COMPRESS_END_MS, phase: 'crouch', easing: 'easeInOutCubic',
+    rootOffsetX: -0.4, pelvisDropPx: 5.0, torsoLeanRad: 0.26, headNodRad: 0.06,
+    frontShAngRad: -0.24, elbowFlexRad: 1.66, offHandLocalX: 11.8, offHandLocalY: -19.6,
+    trailActive: false, expressiveSwing: true, clothSwayBias: 1.0,
   }),
   daggerHeresyKf({
     tMs: DAGGERS_HERESY_BLINK1_START_MS, phase: 'crouch', easing: 'easeOutQuad',
@@ -329,5 +381,5 @@ export const DAGGERS_HERESY_CRIT_CLIP: WeaponAnimClip = {
       { tMs: DAGGERS_HERESY_DURATION_MS, laneT: 0 },
     ],
   },
-  keyframes: [...DAGGERS_HERESY_PREFIX_KEYS, ...DAGGERS_HERESY_POST_PREFIX_KEYS],
+  keyframes: [...DAGGERS_HERESY_OPENING_KEYS, ...DAGGERS_HERESY_FINALE_KEYS],
 };
