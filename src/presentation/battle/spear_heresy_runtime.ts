@@ -305,6 +305,9 @@ export class SpearHeresyRuntime {
       this.plopRiseDustFired = false;
       input.defenderRig.setIKOverride(null); input.defenderRig.setAirborneLiftPx(0);
       input.defenderRig.setCollapseProgress(0); input.defenderRig.setCollapseOrientation('supine');
+      const hTier: HeresyVisualTier = isHeresyActive(input.heresyTier) ? input.heresyTier : 'heresy';
+      this.syncPinnedFxVisual(SPEAR_HERESY_HIT4_ABS_MS, hTier);
+      this.applyPinnedDefenderPose(SPEAR_HERESY_HIT4_ABS_MS, input.defenderRig, input.idleIdx);
       spawnFloorBurialTwinVDebris(input.pools, input.rng, geom.entryX, ARENA_FLOOR_Y, 'ashlar_stone', false);
       return true;
     }
@@ -431,18 +434,8 @@ export class SpearHeresyRuntime {
       return;
     }
     if (t >= SPEAR_HERESY_HIT4_ABS_MS && t < SPEAR_HERESY_RECALL_MID_MS && this.pinGeom) {
-      const twang = samplePinnedShaftTwang(
-        { mode: 'floor_pin', durationMs: SPEAR_HERESY_PIN_DWELL_MS + 40, initialAmplitudeRad: 0.22, dampingRatio: 0.18, angularFreqRadS: 54, hangingMassKg: this.pinMassKg },
-        t - SPEAR_HERESY_HIT4_ABS_MS, this.twangScratch,
-      );
-      const inDissolve = t >= SPEAR_HERESY_RECALL_START_MS;
-      const dissolveU = inDissolve ? clamp01((t - SPEAR_HERESY_RECALL_START_MS) / (SPEAR_HERESY_RECALL_MID_MS - SPEAR_HERESY_RECALL_START_MS)) : 0;
-      fx.active = true; fx.mode = inDissolve ? 'dissolving' : 'pinned'; fx.x = this.pinGeom.torsoTargetX; fx.y = this.pinGeom.torsoTargetY;
-      fx.angleRad = this.pinGeom.pinAngleRad; fx.twangAngleRad = twang.angleOffsetRad; fx.twangIntensity = twang.motionBlurIntensity;
-      fx.hangGlowIntensity = 0; fx.diveIntensity = 0;
-      fx.entryX = this.pinGeom.entryX; fx.floorY = ARENA_FLOOR_Y; fx.slitHalfWidthPx = 4; fx.showBurialSlit = true;
-      fx.shaftOpacity = 1 - dissolveU; fx.shaftLengthScale = this.pinGeom.shaftLengthScale;
-    } else {
+      this.syncPinnedFxVisual(t, hTier);
+    } else if (t < SPEAR_HERESY_THROW_RELEASE_MS || t >= SPEAR_HERESY_RECALL_MID_MS) {
       fx.active = false; fx.mode = 'none'; fx.showBurialSlit = false; fx.shaftOpacity = 0;
     }
     if (t >= SPEAR_HERESY_RECALL_START_MS && t < SPEAR_HERESY_RECALL_END_MS && this.pinGeom) {
@@ -468,6 +461,70 @@ export class SpearHeresyRuntime {
     }
   }
 
+  private syncPinnedFxVisual(t: number, hTier: HeresyVisualTier): void {
+    const geom = this.pinGeom;
+    if (!geom) return;
+    const fx = this.fxScratch;
+    const twang = samplePinnedShaftTwang(
+      { mode: 'floor_pin', durationMs: SPEAR_HERESY_PIN_DWELL_MS + 40, initialAmplitudeRad: 0.22, dampingRatio: 0.18, angularFreqRadS: 54, hangingMassKg: this.pinMassKg },
+      Math.max(0, t - SPEAR_HERESY_HIT4_ABS_MS), this.twangScratch,
+    );
+    const inDissolve = t >= SPEAR_HERESY_RECALL_START_MS;
+    const dissolveU = inDissolve ? clamp01((t - SPEAR_HERESY_RECALL_START_MS) / (SPEAR_HERESY_RECALL_MID_MS - SPEAR_HERESY_RECALL_START_MS)) : 0;
+    fx.active = true; fx.mode = inDissolve ? 'dissolving' : 'pinned'; fx.tier = hTier; fx.simTimeMs = t;
+    fx.x = geom.torsoTargetX; fx.y = geom.torsoTargetY;
+    fx.angleRad = geom.pinAngleRad; fx.twangAngleRad = twang.angleOffsetRad; fx.twangIntensity = twang.motionBlurIntensity;
+    fx.hangGlowIntensity = 0; fx.diveIntensity = 0;
+    fx.entryX = geom.entryX; fx.floorY = ARENA_FLOOR_Y; fx.slitHalfWidthPx = 4; fx.showBurialSlit = true;
+    fx.shaftOpacity = 1 - dissolveU; fx.shaftLengthScale = geom.shaftLengthScale;
+  }
+
+  private applyPinnedDefenderPose(t: number, defenderRig: SkeletonRig, idleIdx: number): void {
+    const geom = this.pinGeom;
+    if (!geom) return;
+    const arch = defenderRig.getArchetypeId();
+    const spec = ARCHETYPE_SPECS[arch];
+    const dwellMs = Math.max(0, t - SPEAR_HERESY_HIT4_ABS_MS);
+    const dwellU = clamp01(dwellMs / Math.max(1, SPEAR_HERESY_PIN_DWELL_MS));
+    const sag = smoothstep01(Math.min(1, dwellMs / 260));
+    const twangNorm = Math.max(-1, Math.min(1, this.twangScratch.angleOffsetRad / 0.22));
+    const microX = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_PX;
+    const microRad = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_RAD;
+    const base = evaluateDefenderReactionPose(arch, 'death_supine_buckle', idleIdx);
+
+    defenderRig.setAirborneLiftPx(0);
+    defenderRig.setCollapseProgress(0);
+    const isCaster = arch === 'FloatingCaster'; const isBrute = arch === 'HeavyBrute'; const isColossal = arch === 'ColossalPinnacle';
+    const pelvisDrop = isCaster ? 0 : isBrute ? 6.2 + sag : isColossal ? 4.0 + sag * 0.9 : (arch === 'Humanoid' ? 4.4 : 5.2) + sag * 1.1;
+    const rootOx = (isColossal ? -2.4 : isBrute ? -2.0 : isCaster ? -1.4 : -1.6) + microX;
+    const lean = (arch === 'Humanoid' ? -0.37 : arch === 'ClockworkConstruct' ? -0.33 : -0.34) + microRad;
+    const fSh = (isColossal ? -0.58 : isBrute ? -0.62 : isCaster ? -0.64 : -0.68) - sag * 0.05 + microRad;
+    defenderRig.setCustomPose({
+      ...base, rootOffsetX: rootOx, pelvisDropPx: pelvisDrop,
+      hoverOffsetPx: isCaster ? -(spec.hoverBasePx - 0.6) - sag * 0.4 : 0,
+      torsoLeanRad: lean, headNodRad: -0.3 + microRad * 0.5,
+      frontShoulderRad: fSh, frontElbowFlexRad: (isColossal ? 0.16 : 0.13) + sag * 0.04,
+      backShoulderRad: 0.2, backElbowFlexRad: 0.09 + sag * 0.04,
+      frontFootOffsetX: !isCaster && !isBrute && !isColossal ? -spec.stanceSpreadPx - 1.2 : base.frontFootOffsetX,
+      backFootOffsetX: !isCaster && !isBrute && !isColossal ? spec.stanceSpreadPx + 2.4 : base.backFootOffsetX,
+      clothSwayBias: isBrute || isColossal ? 1.2 : 1.4,
+    }, 0);
+    if (isBrute) {
+      this.pinLegScratch.singleKneeDrop = 0.72 * smoothstep01(Math.min(1, dwellMs / 65));
+      defenderRig.setLegOverride(this.pinLegScratch);
+    } else { defenderRig.setLegOverride(null); }
+    const f = defenderRig.getSolvedFrame();
+    const defFacing = defenderRig.getFacing();
+    this.pinIkScratch.handOff.worldX = f.rootX + (f.chestLocalX - spec.torsoHalfWidthTopPx * 0.85 - sag * 1.2) * defFacing;
+    this.pinIkScratch.handOff.worldY = Math.min(ARENA_FLOOR_Y - 3, f.floorY + f.chestLocalY + (spec.upperArmLengthPx + spec.foreArmLengthPx) * 0.86);
+    defenderRig.setIKOverride(this.pinIkScratch);
+
+    const cv = this.cueVisualScratch;
+    cv.active = true; cv.kind = 'air_flail_catch'; cv.normalizedT = dwellU;
+    cv.archetypeAdapter = arch === 'FloatingCaster' ? 'hover_ward_pane' : arch === 'ColossalPinnacle' ? 'colossal_single_knee_brace' : arch === 'ClockworkConstruct' ? 'clockwork_shield_plate' : 'physical_martial';
+    cv.contactX = geom.torsoTargetX; cv.contactY = geom.torsoTargetY; cv.tremorPx = Math.abs(microX);
+  }
+
   private stepPinAndPlop(
     t: number,
     input: {
@@ -487,45 +544,7 @@ export class SpearHeresyRuntime {
     if (this.pinPhase === 'pinned') {
       if (t >= SPEAR_HERESY_RECALL_MID_MS) { this.pinPhase = 'hang'; this.pinPhaseElapsedMs = 0; }
       else {
-        const dwellMs = Math.max(0, t - SPEAR_HERESY_HIT4_ABS_MS);
-        const dwellU = clamp01(dwellMs / Math.max(1, SPEAR_HERESY_PIN_DWELL_MS));
-        const sag = smoothstep01(Math.min(1, dwellMs / 260));
-        const twangNorm = Math.max(-1, Math.min(1, this.twangScratch.angleOffsetRad / 0.22));
-        const microX = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_PX;
-        const microRad = twangNorm * SPEAR_HERESY_PIN_MAX_TREMOR_RAD;
-        const base = evaluateDefenderReactionPose(arch, 'death_supine_buckle', input.idleIdx);
-
-        input.defenderRig.setAirborneLiftPx(0);
-        input.defenderRig.setCollapseProgress(0);
-        const isCaster = arch === 'FloatingCaster'; const isBrute = arch === 'HeavyBrute'; const isColossal = arch === 'ColossalPinnacle';
-        const pelvisDrop = isCaster ? 0 : isBrute ? 6.2 + sag : isColossal ? 4.0 + sag * 0.9 : (arch === 'Humanoid' ? 4.4 : 5.2) + sag * 1.1;
-        const rootOx = (isColossal ? -2.4 : isBrute ? -2.0 : isCaster ? -1.4 : -1.6) + microX;
-        const lean = (arch === 'Humanoid' ? -0.37 : arch === 'ClockworkConstruct' ? -0.33 : -0.34) + microRad;
-        const fSh = (isColossal ? -0.58 : isBrute ? -0.62 : isCaster ? -0.64 : -0.68) - sag * 0.05 + microRad;
-        input.defenderRig.setCustomPose({
-          ...base, rootOffsetX: rootOx, pelvisDropPx: pelvisDrop,
-          hoverOffsetPx: isCaster ? -(spec.hoverBasePx - 0.6) - sag * 0.4 : 0,
-          torsoLeanRad: lean, headNodRad: -0.3 + microRad * 0.5,
-          frontShoulderRad: fSh, frontElbowFlexRad: (isColossal ? 0.16 : 0.13) + sag * 0.04,
-          backShoulderRad: 0.2, backElbowFlexRad: 0.09 + sag * 0.04,
-          frontFootOffsetX: !isCaster && !isBrute && !isColossal ? -spec.stanceSpreadPx - 1.2 : base.frontFootOffsetX,
-          backFootOffsetX: !isCaster && !isBrute && !isColossal ? spec.stanceSpreadPx + 2.4 : base.backFootOffsetX,
-          clothSwayBias: isBrute || isColossal ? 1.2 : 1.4,
-        }, 0);
-        if (isBrute) {
-          this.pinLegScratch.singleKneeDrop = 0.72 * smoothstep01(Math.min(1, dwellMs / 65));
-          input.defenderRig.setLegOverride(this.pinLegScratch);
-        } else { input.defenderRig.setLegOverride(null); }
-        const f = input.defenderRig.getSolvedFrame();
-        const defFacing = input.defenderRig.getFacing();
-        this.pinIkScratch.handOff.worldX = f.rootX + (f.chestLocalX - spec.torsoHalfWidthTopPx * 0.85 - sag * 1.2) * defFacing;
-        this.pinIkScratch.handOff.worldY = Math.min(ARENA_FLOOR_Y - 3, f.floorY + f.chestLocalY + (spec.upperArmLengthPx + spec.foreArmLengthPx) * 0.86);
-        input.defenderRig.setIKOverride(this.pinIkScratch);
-
-        const cv = this.cueVisualScratch;
-        cv.active = true; cv.kind = 'air_flail_catch'; cv.normalizedT = dwellU;
-        cv.archetypeAdapter = arch === 'FloatingCaster' ? 'hover_ward_pane' : arch === 'ColossalPinnacle' ? 'colossal_single_knee_brace' : arch === 'ClockworkConstruct' ? 'clockwork_shield_plate' : 'physical_martial';
-        cv.contactX = geom.torsoTargetX; cv.contactY = geom.torsoTargetY; cv.tremorPx = Math.abs(microX);
+        this.applyPinnedDefenderPose(t, input.defenderRig, input.idleIdx);
         return;
       }
     }

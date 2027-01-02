@@ -612,6 +612,62 @@ const GAUNTLETS_CRIT: ActionScript = {
   ],
 };
 
+export const GAUNTLETS_HERESY_CRIT: ActionScript = {
+  id: 'gauntlets_heresy_crit',
+  windupMs: 160,
+  dashMs: 200,
+  activeMs: 2720,
+  recoveryMs: 660,
+  isContinuousRanged: false,
+  hits: [
+    {
+      t: 90,
+      freezeMs: 90,
+      shakePx: 2,
+      impactFlash: false,
+      dmgWeight: 0.1,
+      vfxId: 'gauntlet_punch',
+      sfxId: 'gauntlet_punch',
+    },
+    {
+      t: 310,
+      freezeMs: 90,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.12,
+      vfxId: 'gauntlet_punch',
+      sfxId: 'gauntlet_punch',
+    },
+    {
+      t: 530,
+      freezeMs: 90,
+      shakePx: 3,
+      impactFlash: false,
+      dmgWeight: 0.12,
+      vfxId: 'gauntlet_punch',
+      sfxId: 'gauntlet_punch',
+    },
+    {
+      t: 980,
+      freezeMs: 220,
+      shakePx: 5,
+      impactFlash: false,
+      dmgWeight: 0.22,
+      vfxId: 'gauntlet_uppercut',
+      sfxId: 'gauntlet_punch',
+    },
+    {
+      t: 1810,
+      freezeMs: 260,
+      shakePx: 7,
+      impactFlash: true,
+      dmgWeight: 0.44,
+      vfxId: 'gauntlet_uppercut',
+      sfxId: 'impact_crit',
+    },
+  ],
+};
+
 const GAUNTLETS_GRAZE: ActionScript = {
   id: 'gauntlets_graze',
   windupMs: 170,
@@ -1213,6 +1269,7 @@ export const WEAPONS: readonly WeaponDefinition[] = [
     hasCritOutline2px: false,
     normalScript: GAUNTLETS_NORMAL,
     critScript: GAUNTLETS_CRIT,
+    heresyCritScript: GAUNTLETS_HERESY_CRIT,
     grazeScript: GAUNTLETS_GRAZE,
     whiffScript: GAUNTLETS_WHIFF,
     backlashScript: SHARED_BACKLASH,

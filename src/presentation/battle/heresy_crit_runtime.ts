@@ -8,35 +8,16 @@ import {
   type WeaponClipRegistrySlot,
   verdictToClipSlot,
 } from '../render/clips/clip_registry.ts';
-import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
+import type { GauntletsHeresyFxVisual } from '../render/gauntlets_heresy_fx.ts';
 import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
+import { type HeresyVisualTier, isHeresyActive } from '../render/heresy_vfx.ts';
 import type { EclipseWarpVisualState, startEclipseWarpPreview } from '../render/heresy_warp.ts';
 import type { RenderPools } from '../render/pools.ts';
 import { isRangedWeaponId } from '../render/ranged_renderer.ts';
 import { ARCHETYPE_SPECS, type CollapseOrientation, type SkeletonRig } from '../render/skeletons.ts';
 import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
 import { computeMeleeAimAngle } from '../render/weapon_renderer.ts';
-import {
-  AXE_HERESY_CLASH_DURATION_MS,
-  AXE_HERESY_CLASH_START_MS,
-  AXE_HERESY_COLOSSAL_STEP_IN_PX,
-  AXE_HERESY_HIT2_BLAST_DESKTOP_PX,
-  AXE_HERESY_HIT2_BLAST_PORTRAIT_PX,
-  AXE_HERESY_HIT4_ABS_MS,
-  AXE_HERESY_HOOK_CATCH_MS,
-  AXE_HERESY_STEP_START_MS,
-  AXE_HERESY_TUG_START_MS,
-  AXE_HERESY_YANK_DURATION_MS,
-  AXE_HERESY_YANK_HIT_MS,
-  AXE_HERESY_YANK_PULL_PX,
-  AXE_HERESY_YANK_SETTLE_MS,
-  AxeHeresyRuntime,
-  type AxeHeresyYankPlan,
-  computeAxeHeresyHit2BlastDistancePx,
-  computeAxeHeresyYankPlan,
-  spawnAxeHeresyFloorCrushShockwave,
-  spawnBootPlowFrictionSparks,
-} from './axe_heresy_runtime.ts';
+import { AxeHeresyRuntime } from './axe_heresy_runtime.ts';
 import type { DefenderCueVisualState, GlintEffectState, LanePreset, MeleeActionRequest, MeleeVerdict } from './battle_types.ts';
 import {
   type FlinchTracker,
@@ -51,149 +32,27 @@ import {
 import type { DefenderCueTracker } from './defender_cue_runner.ts';
 import type { DefenderSkidTracker } from './defender_recovery.ts';
 import {
-  GREATSWORD_HERESY_BOUNCE_TRAVEL_FRAC,
-  GREATSWORD_HERESY_CATCH_FOOTING_MS,
-  GREATSWORD_HERESY_MIN_STEPBACK_DESKTOP_PX,
-  GREATSWORD_HERESY_MIN_STEPBACK_PORTRAIT_PX,
-  GREATSWORD_HERESY_SKID_TARGET_DESKTOP_PX,
-  GREATSWORD_HERESY_SKID_TARGET_PORTRAIT_PX,
-  GREATSWORD_HERESY_SKIP_PEAK_DESKTOP_PX,
-  GREATSWORD_HERESY_SKIP_PEAK_PORTRAIT_PX,
-  GREATSWORD_HERESY_STANDOFF_GAP_DESKTOP_PX,
-  GREATSWORD_HERESY_STANDOFF_GAP_PORTRAIT_PX,
-  GREATSWORD_HERESY_WAVE_DURATION_MS,
-  GreatswordHeresyRuntime,
-  type GreatswordHeresySkidPlan,
-  type GreatswordHeresySkipSample,
-  computeGreatswordHeresySkidPlan,
-  computeGreatswordHeresyStandoffX,
-  sampleGreatswordHeresySkipSkid,
-} from './greatsword_heresy_runtime.ts';
-import {
   type ActiveSlashEntry,
   resolveActionDashX,
   resolveFinisherGlintAnchor,
   snapOffBladeLockedSlashEntries,
 } from './equip_and_arcs.ts';
+import { GauntletsHeresyRuntime } from './gauntlets_heresy_runtime.ts';
+import { GreatswordHeresyRuntime } from './greatsword_heresy_runtime.ts';
 import { computeRangedAimAngle, resolveRangedDefaultDamageType } from './ranged_runner.ts';
 import type { SecondaryMotionRuntime } from './secondary_motion_runtime.ts';
+import { SpearHeresyRuntime } from './spear_heresy_runtime.ts';
 import {
-  SPEAR_HERESY_APEX_HANG_SPLIT_U,
-  SPEAR_HERESY_BURIAL_TAIL_MARGIN_DESKTOP_PX,
-  SPEAR_HERESY_BURIAL_TAIL_MARGIN_PORTRAIT_PX,
-  SPEAR_HERESY_CATCH_DIP_PEAK_PX,
-  SPEAR_HERESY_HANG_MS,
-  SPEAR_HERESY_PIN_DWELL_MS,
-  SPEAR_HERESY_PIN_MAX_TREMOR_PX,
-  SPEAR_HERESY_PIN_MAX_TREMOR_RAD,
-  SPEAR_HERESY_PLOP_FALL_MS,
-  SPEAR_HERESY_PLOP_GROUND_PAUSE_MS,
-  SPEAR_HERESY_PLOP_RISE_MS,
-  SPEAR_HERESY_SKID_DURATION_MS,
-  SPEAR_HERESY_SKID_TARGET_DESKTOP_PX,
-  SPEAR_HERESY_SKID_TARGET_PORTRAIT_PX,
-  type SpearHeresyHit3SkidPlan,
-  type SpearHeresyPinGeometry,
-  SpearHeresyRuntime,
-  type StylizedJavelinFlightParams,
-  type StylizedJavelinFlightSample,
-  computeSpearHeresyHit3SkidPlan,
-  computeSpearHeresyPinGeometry,
-  createStylizedJavelinFlightSample,
-  sampleSpearHeresyCatchDipPx,
-  sampleStylizedJavelinFlight,
-  solveStylizedJavelinFlightParams,
-} from './spear_heresy_runtime.ts';
-import {
-  type CrossupLandingInput,
-  type CrossupLandingResult,
-  DESKTOP_CROSSUP_CLEARANCE_PX,
-  DESKTOP_CROSSUP_MAX_X,
-  type LiveWarpStepInput,
   type LiveWarpStepResult,
-  PORTRAIT_CROSSUP_CLEARANCE_PX,
-  PORTRAIT_CROSSUP_MAX_X,
   SwordWarpRuntime,
-  computeCrossupLandingX,
-  computeSafeForwardShoveMaxPx,
-  computeShoveImpulseForTargetDistance,
-  getCrossupBounds,
   triggerClipShoveIfPresent,
 } from './sword_heresy_runtime.ts';
 
-export {
-  AXE_HERESY_CLASH_DURATION_MS,
-  AXE_HERESY_CLASH_START_MS,
-  AXE_HERESY_COLOSSAL_STEP_IN_PX,
-  AXE_HERESY_HIT2_BLAST_DESKTOP_PX,
-  AXE_HERESY_HIT2_BLAST_PORTRAIT_PX,
-  AXE_HERESY_HIT4_ABS_MS,
-  AXE_HERESY_HOOK_CATCH_MS,
-  AXE_HERESY_STEP_START_MS,
-  AXE_HERESY_TUG_START_MS,
-  AXE_HERESY_YANK_DURATION_MS,
-  AXE_HERESY_YANK_HIT_MS,
-  AXE_HERESY_YANK_PULL_PX,
-  AXE_HERESY_YANK_SETTLE_MS,
-  type AxeHeresyYankPlan,
-  type CrossupLandingInput,
-  type CrossupLandingResult,
-  DESKTOP_CROSSUP_CLEARANCE_PX,
-  DESKTOP_CROSSUP_MAX_X,
-  type LiveWarpStepInput,
-  type LiveWarpStepResult,
-  PORTRAIT_CROSSUP_CLEARANCE_PX,
-  PORTRAIT_CROSSUP_MAX_X,
-  computeAxeHeresyHit2BlastDistancePx,
-  computeAxeHeresyYankPlan,
-  computeCrossupLandingX,
-  computeGreatswordHeresySkidPlan,
-  computeGreatswordHeresyStandoffX,
-  computeSafeForwardShoveMaxPx,
-  computeShoveImpulseForTargetDistance,
-  getCrossupBounds,
-  GREATSWORD_HERESY_BOUNCE_TRAVEL_FRAC,
-  GREATSWORD_HERESY_CATCH_FOOTING_MS,
-  GREATSWORD_HERESY_MIN_STEPBACK_DESKTOP_PX,
-  GREATSWORD_HERESY_MIN_STEPBACK_PORTRAIT_PX,
-  GREATSWORD_HERESY_SKID_TARGET_DESKTOP_PX,
-  GREATSWORD_HERESY_SKID_TARGET_PORTRAIT_PX,
-  GREATSWORD_HERESY_SKIP_PEAK_DESKTOP_PX,
-  GREATSWORD_HERESY_SKIP_PEAK_PORTRAIT_PX,
-  GREATSWORD_HERESY_STANDOFF_GAP_DESKTOP_PX,
-  GREATSWORD_HERESY_STANDOFF_GAP_PORTRAIT_PX,
-  GREATSWORD_HERESY_WAVE_DURATION_MS,
-  type GreatswordHeresySkidPlan,
-  type GreatswordHeresySkipSample,
-  sampleGreatswordHeresySkipSkid,
-  spawnAxeHeresyFloorCrushShockwave,
-  spawnBootPlowFrictionSparks,
-  SPEAR_HERESY_APEX_HANG_SPLIT_U,
-  SPEAR_HERESY_BURIAL_TAIL_MARGIN_DESKTOP_PX,
-  SPEAR_HERESY_BURIAL_TAIL_MARGIN_PORTRAIT_PX,
-  SPEAR_HERESY_CATCH_DIP_PEAK_PX,
-  SPEAR_HERESY_HANG_MS,
-  SPEAR_HERESY_PIN_DWELL_MS,
-  SPEAR_HERESY_PIN_MAX_TREMOR_PX,
-  SPEAR_HERESY_PIN_MAX_TREMOR_RAD,
-  SPEAR_HERESY_PLOP_FALL_MS,
-  SPEAR_HERESY_PLOP_GROUND_PAUSE_MS,
-  SPEAR_HERESY_PLOP_RISE_MS,
-  SPEAR_HERESY_SKID_DURATION_MS,
-  SPEAR_HERESY_SKID_TARGET_DESKTOP_PX,
-  SPEAR_HERESY_SKID_TARGET_PORTRAIT_PX,
-  type SpearHeresyHit3SkidPlan,
-  type SpearHeresyPinGeometry,
-  type StylizedJavelinFlightParams,
-  type StylizedJavelinFlightSample,
-  computeSpearHeresyHit3SkidPlan,
-  computeSpearHeresyPinGeometry,
-  createStylizedJavelinFlightSample,
-  sampleSpearHeresyCatchDipPx,
-  sampleStylizedJavelinFlight,
-  solveStylizedJavelinFlightParams,
-  triggerClipShoveIfPresent,
-};
+export * from './axe_heresy_runtime.ts';
+export * from './gauntlets_heresy_runtime.ts';
+export * from './greatsword_heresy_runtime.ts';
+export * from './spear_heresy_runtime.ts';
+export * from './sword_heresy_runtime.ts';
 
 export interface ResolvedActionDispatch {
   readonly script: ActionScript;
@@ -218,6 +77,45 @@ export interface ActionGlintStepInput {
   readonly onLegacyGlintPose: (lastHitIndex: number) => void;
 }
 
+export interface HeresyHitGateInput {
+  readonly clip: WeaponAnimClip | null;
+  readonly hitIndex: number;
+  readonly triggerLethalNow: boolean;
+  readonly attackerHomeX: number;
+  readonly dashX: number;
+  readonly defenderHomeX: number;
+  readonly lanePreset: LanePreset;
+  readonly attackerRig: SkeletonRig;
+  readonly defenderRig: SkeletonRig;
+  readonly defenderWeapon: WeaponId | null;
+  readonly defenderCue: DefenderCueTracker;
+  readonly defenderFlinch: FlinchTracker;
+  readonly defenderSkid: DefenderSkidTracker;
+  readonly idleIdx: number;
+  readonly pools: RenderPools;
+  readonly rng: SeededRng;
+  readonly heresyTier: HeresyVisualTier;
+}
+
+export interface HeresyLiveStepInput {
+  readonly act: LiveActionState;
+  readonly attackerHomeX: number;
+  readonly defenderHomeX: number;
+  readonly simDtMs: number;
+  readonly idleIdx: number;
+  readonly pools: RenderPools;
+  readonly rng: SeededRng;
+  readonly attackerRig: SkeletonRig;
+  readonly defenderRig: SkeletonRig;
+  readonly defenderSkid: DefenderSkidTracker;
+  readonly defenderWeapon: WeaponId | null;
+  readonly secondaryMotion: SecondaryMotionRuntime;
+  readonly lanePreset: LanePreset;
+  readonly defaultHeresyTier: HeresyVisualTier;
+  readonly onCameraShake: (ampPx: number, durationMs: number) => void;
+  readonly onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
+}
+
 export function resolveActionScriptAndClip(
   weaponId: WeaponId,
   verdict: MeleeVerdict,
@@ -228,12 +126,7 @@ export function resolveActionScriptAndClip(
     const heresyClip = clipRegistry.getClip(weaponId, 'heresy_crit');
     const heresyScript = getWeaponById(weaponId).heresyCritScript;
     if (heresyClip && heresyScript) {
-      return {
-        script: heresyScript,
-        clipSlot: 'heresy_crit',
-        clip: heresyClip,
-        isBespokeHeresyCrit: true,
-      };
+      return { script: heresyScript, clipSlot: 'heresy_crit', clip: heresyClip, isBespokeHeresyCrit: true };
     }
   }
   const slot = verdictToClipSlot(verdict);
@@ -370,23 +263,39 @@ export class HeresyCritRuntime {
   private readonly axeHeresy = new AxeHeresyRuntime();
   private readonly greatswordHeresy = new GreatswordHeresyRuntime();
   private readonly spearHeresy = new SpearHeresyRuntime();
+  private readonly gauntletsHeresy = new GauntletsHeresyRuntime();
+  private stepInputScratch: {
+    clipId: string | null; elapsedMs: number; simDtMs: number;
+    attackerHomeX: number; dashX: number; defenderHomeX: number;
+    lanePreset: LanePreset; attackerRig: SkeletonRig; defenderRig: SkeletonRig;
+    defenderSkid: DefenderSkidTracker; defenderWeapon: WeaponId | null; idleIdx: number;
+    pools: RenderPools; rng: SeededRng; heresyTier: HeresyVisualTier;
+    onCameraShake: (ampPx: number, durationMs: number) => void;
+    onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
+  } | null = null;
 
   reset(): void {
     this.swordWarp.reset();
     this.axeHeresy.reset();
     this.greatswordHeresy.reset();
     this.spearHeresy.reset();
+    this.gauntletsHeresy.reset();
   }
 
-  getAttackerAlpha(): number { return this.swordWarp.getAttackerAlpha(); }
+  getAttackerAlpha(): number { return Math.min(this.swordWarp.getAttackerAlpha(), this.gauntletsHeresy.getAttackerAlpha()); }
   setAttackerAlpha(alpha: number): void { this.swordWarp.setAttackerAlpha(alpha); }
   isPreviewRunning(): boolean { return this.swordWarp.isPreviewRunning(); }
   isAttackerWeaponHidden(): boolean { return this.spearHeresy.isAttackerWeaponHidden(); }
   getActiveCatchDipPx(): number { return this.spearHeresy.getActiveCatchDipPx(); }
-  getActiveDefenderCueVisual(): DefenderCueVisualState | null { return this.spearHeresy.getActiveDefenderCueVisual(); }
-  getActiveWarpVisual(): EclipseWarpVisualState | null { return this.swordWarp.getActiveWarpVisual() ?? this.spearHeresy.getActiveWarpVisual(); }
+  getActiveDefenderCueVisual(): DefenderCueVisualState | null {
+    return this.spearHeresy.getActiveDefenderCueVisual() ?? this.gauntletsHeresy.getActiveDefenderCueVisual();
+  }
+  getActiveWarpVisual(): EclipseWarpVisualState | null {
+    return this.swordWarp.getActiveWarpVisual() ?? this.spearHeresy.getActiveWarpVisual() ?? this.gauntletsHeresy.getActiveWarpVisual();
+  }
   getActiveCrescentWave(): GreatswordCrescentWaveVisual | null { return this.greatswordHeresy.getActiveCrescentWave(); }
   getActiveSpearHeresyFx(): SpearHeresyFxVisual | null { return this.spearHeresy.getActiveSpearHeresyFx(); }
+  getActiveGauntletsHeresyFx(): GauntletsHeresyFxVisual | null { return this.gauntletsHeresy.getActiveGauntletsHeresyFx(); }
   hasReturnWarp(clip: WeaponAnimClip | null): boolean { return this.swordWarp.hasReturnWarp(clip); }
   hasGroundedRetreat(clip: WeaponAnimClip | null): boolean {
     return clip?.id === 'greatsword_heresy_crit' || clip?.id === 'spear_heresy_crit';
@@ -402,199 +311,93 @@ export class HeresyCritRuntime {
     return this.swordWarp.applyPreviewStep(simDtMs, attackerRig, secondaryMotion);
   }
 
-  onHitGate(input: {
-    readonly clip: WeaponAnimClip | null;
-    readonly hitIndex: number;
-    readonly triggerLethalNow: boolean;
-    readonly attackerHomeX: number;
-    readonly dashX: number;
-    readonly defenderHomeX: number;
-    readonly lanePreset: LanePreset;
-    readonly defenderRig: SkeletonRig;
-    readonly defenderWeapon: WeaponId | null;
-    readonly defenderCue: DefenderCueTracker;
-    readonly defenderFlinch: FlinchTracker;
-    readonly defenderSkid: DefenderSkidTracker;
-    readonly idleIdx: number;
-    readonly pools: RenderPools;
-    readonly rng: SeededRng;
-    readonly heresyTier: HeresyVisualTier;
-  }): boolean {
-    if (input.clip?.id === 'spear_heresy_crit') {
-      return this.spearHeresy.onHitGate({
-        clipId: input.clip.id,
-        hitIndex: input.hitIndex,
-        triggerLethalNow: input.triggerLethalNow,
-        defenderHomeX: input.defenderHomeX,
-        lanePreset: input.lanePreset,
-        defenderRig: input.defenderRig,
-        defenderWeapon: input.defenderWeapon,
-        defenderCue: input.defenderCue,
-        defenderFlinch: input.defenderFlinch,
-        defenderSkid: input.defenderSkid,
-        idleIdx: input.idleIdx,
-        pools: input.pools,
-        rng: input.rng,
-        heresyTier: input.heresyTier,
-      });
-    }
-    if (input.clip?.id === 'greatsword_heresy_crit') {
-      return this.greatswordHeresy.onHitGate({
-        clipId: input.clip.id,
-        hitIndex: input.hitIndex,
-        triggerLethalNow: input.triggerLethalNow,
-        defenderHomeX: input.defenderHomeX,
-        lanePreset: input.lanePreset,
-        defenderRig: input.defenderRig,
-        defenderWeapon: input.defenderWeapon,
-        defenderCue: input.defenderCue,
-        defenderFlinch: input.defenderFlinch,
-        defenderSkid: input.defenderSkid,
-        idleIdx: input.idleIdx,
-        pools: input.pools,
-        rng: input.rng,
-        heresyTier: input.heresyTier,
-      });
-    }
-    if (input.clip?.id === 'axe_heresy_crit') {
-      return this.axeHeresy.onHitGate({
-        clipId: input.clip.id,
-        hitIndex: input.hitIndex,
-        triggerLethalNow: input.triggerLethalNow,
-        attackerHomeX: input.attackerHomeX,
-        dashX: input.dashX,
-        defenderHomeX: input.defenderHomeX,
-        lanePreset: input.lanePreset,
-        defenderRig: input.defenderRig,
-        defenderWeapon: input.defenderWeapon,
-        defenderSkid: input.defenderSkid,
-        pools: input.pools,
-        rng: input.rng,
-        heresyTier: input.heresyTier,
-      });
-    }
+  onHitGate(input: HeresyHitGateInput): boolean {
+    const clipId = input.clip?.id;
+    if (clipId === 'gauntlets_heresy_crit') return this.gauntletsHeresy.onHitGate({ ...input, clipId });
+    if (clipId === 'spear_heresy_crit') return this.spearHeresy.onHitGate({ ...input, clipId });
+    if (clipId === 'greatsword_heresy_crit') return this.greatswordHeresy.onHitGate({ ...input, clipId });
+    if (clipId === 'axe_heresy_crit') return this.axeHeresy.onHitGate({ ...input, clipId });
     return triggerClipShoveIfPresent(
-      input.clip,
-      input.hitIndex,
-      input.triggerLethalNow,
-      input.defenderSkid,
-      input.defenderRig,
-      input.defenderHomeX,
-      input.lanePreset,
-      input.defenderWeapon,
+      input.clip, input.hitIndex, input.triggerLethalNow, input.defenderSkid,
+      input.defenderRig, input.defenderHomeX, input.lanePreset, input.defenderWeapon,
     );
   }
 
-  applyLiveActionWarp(input: {
-    readonly act: LiveActionState;
-    readonly attackerHomeX: number;
-    readonly defenderHomeX: number;
-    readonly simDtMs: number;
-    readonly idleIdx: number;
-    readonly pools: RenderPools;
-    readonly rng: SeededRng;
-    readonly attackerRig: SkeletonRig;
-    readonly defenderRig: SkeletonRig;
-    readonly defenderSkid: DefenderSkidTracker;
-    readonly defenderWeapon: WeaponId | null;
-    readonly secondaryMotion: SecondaryMotionRuntime;
-    readonly lanePreset: LanePreset;
-    readonly defaultHeresyTier: HeresyVisualTier;
-    readonly onCameraShake: (ampPx: number, durationMs: number) => void;
-    readonly onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
-  }): LiveWarpStepResult {
+  applyLiveActionWarp(input: HeresyLiveStepInput): LiveWarpStepResult {
     const defSettledX = input.defenderSkid.active && input.defenderSkid.params && input.defenderSkid.params.direction > 0
       ? input.defenderSkid.startX + input.defenderSkid.params.totalDistancePx
       : input.defenderRig.getRootX();
     const atkHb = input.attackerRig.getSockets().hurtbox;
     const hTier = input.act.request.heresyTier ?? input.defaultHeresyTier;
+    const clipId = input.act.resolvedClip?.id ?? null;
+
     const res = this.swordWarp.stepLiveActionWarp({
       clip: input.act.resolvedClip, elapsedMs: input.act.elapsedMs, attackerHomeX: input.attackerHomeX, dashX: input.act.dashX,
       defenderX: input.defenderRig.getRootX(), defenderSettledX: defSettledX,
       defenderBodyHalfW: ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx,
       attackerBodyHalfW: ARCHETYPE_SPECS[input.attackerRig.getArchetypeId()].hurtboxHalfWidthPx,
-      bodyWidthPx: atkHb.width, bodyHeightPx: atkHb.height, lanePreset: input.lanePreset,
-      heresyTier: hTier,
+      bodyWidthPx: atkHb.width, bodyHeightPx: atkHb.height, lanePreset: input.lanePreset, heresyTier: hTier,
     });
     if (res.overrideX !== null) {
-      input.attackerRig.setRootX(res.overrideX);
-      input.attackerRig.setFacing(res.facing);
-      input.attackerRig.setAirborneLiftPx(0);
-      input.attackerRig.setLegOverride(null);
+      input.attackerRig.setRootX(res.overrideX); input.attackerRig.setFacing(res.facing);
+      input.attackerRig.setAirborneLiftPx(0); input.attackerRig.setLegOverride(null);
       if (res.snappedToDest) input.secondaryMotion.snapFighterToRig(0, input.attackerRig);
       return res;
     }
-    const spearRes = this.spearHeresy.stepLiveAction({
-      clipId: input.act.resolvedClip?.id ?? null,
-      elapsedMs: input.act.elapsedMs,
-      simDtMs: input.simDtMs,
-      attackerHomeX: input.attackerHomeX,
-      dashX: input.act.dashX,
-      defenderHomeX: input.defenderHomeX,
-      lanePreset: input.lanePreset,
-      attackerRig: input.attackerRig,
-      defenderRig: input.defenderRig,
-      defenderSkid: input.defenderSkid,
-      defenderWeapon: input.defenderWeapon,
-      idleIdx: input.idleIdx,
-      pools: input.pools,
-      rng: input.rng,
-      heresyTier: hTier,
-      onCameraShake: input.onCameraShake,
-      onStartCollapse: input.onStartCollapse,
-    });
-    if (spearRes.overrideHeroX !== null) {
-      res.overrideX = spearRes.overrideHeroX;
-      res.recoveryStartX = spearRes.recoveryStartX;
-      res.returnedHome = spearRes.returnedHome;
+
+    if (
+      clipId !== 'gauntlets_heresy_crit' &&
+      clipId !== 'spear_heresy_crit' &&
+      clipId !== 'greatsword_heresy_crit' &&
+      clipId !== 'axe_heresy_crit'
+    ) {
       return res;
     }
-    const gsRes = this.greatswordHeresy.stepLiveAction({
-      clipId: input.act.resolvedClip?.id ?? null,
-      elapsedMs: input.act.elapsedMs,
-      simDtMs: input.simDtMs,
-      attackerHomeX: input.attackerHomeX,
-      dashX: input.act.dashX,
-      defenderHomeX: input.defenderHomeX,
-      lanePreset: input.lanePreset,
-      attackerRig: input.attackerRig,
-      defenderRig: input.defenderRig,
-      defenderSkid: input.defenderSkid,
-      defenderWeapon: input.defenderWeapon,
-      idleIdx: input.idleIdx,
-      pools: input.pools,
-      rng: input.rng,
-      heresyTier: hTier,
-      onCameraShake: input.onCameraShake,
-      onStartCollapse: input.onStartCollapse,
-    });
-    if (gsRes.overrideHeroX !== null) {
-      res.overrideX = gsRes.overrideHeroX;
-      res.recoveryStartX = gsRes.recoveryStartX;
-      res.returnedHome = gsRes.returnedHome;
+
+    let common = this.stepInputScratch;
+    if (!common) {
+      common = {
+        clipId, elapsedMs: input.act.elapsedMs, simDtMs: input.simDtMs,
+        attackerHomeX: input.attackerHomeX, dashX: input.act.dashX, defenderHomeX: input.defenderHomeX,
+        lanePreset: input.lanePreset, attackerRig: input.attackerRig, defenderRig: input.defenderRig,
+        defenderSkid: input.defenderSkid, defenderWeapon: input.defenderWeapon, idleIdx: input.idleIdx,
+        pools: input.pools, rng: input.rng, heresyTier: hTier,
+        onCameraShake: input.onCameraShake, onStartCollapse: input.onStartCollapse,
+      };
+      this.stepInputScratch = common;
+    } else {
+      common.clipId = clipId; common.elapsedMs = input.act.elapsedMs; common.simDtMs = input.simDtMs;
+      common.attackerHomeX = input.attackerHomeX; common.dashX = input.act.dashX; common.defenderHomeX = input.defenderHomeX;
+      common.lanePreset = input.lanePreset; common.attackerRig = input.attackerRig; common.defenderRig = input.defenderRig;
+      common.defenderSkid = input.defenderSkid; common.defenderWeapon = input.defenderWeapon; common.idleIdx = input.idleIdx;
+      common.pools = input.pools; common.rng = input.rng; common.heresyTier = hTier;
+      common.onCameraShake = input.onCameraShake; common.onStartCollapse = input.onStartCollapse;
+    }
+
+    if (clipId === 'gauntlets_heresy_crit') {
+      const gRes = this.gauntletsHeresy.stepLiveAction(common);
+      res.overrideX = gRes.overrideHeroX; res.recoveryStartX = gRes.recoveryStartX;
+      res.attackerAlpha = gRes.attackerAlpha; res.snappedToDest = gRes.snappedToDest; res.returnedHome = gRes.returnedHome;
+      if (gRes.snappedToDest) input.secondaryMotion.snapFighterToRig(0, input.attackerRig);
       return res;
     }
-    const axeRes = this.axeHeresy.stepLiveAction({
-      clipId: input.act.resolvedClip?.id ?? null,
-      elapsedMs: input.act.elapsedMs,
-      simDtMs: input.simDtMs,
-      attackerHomeX: input.attackerHomeX,
-      dashX: input.act.dashX,
-      defenderHomeX: input.defenderHomeX,
-      lanePreset: input.lanePreset,
-      attackerRig: input.attackerRig,
-      defenderRig: input.defenderRig,
-      defenderSkid: input.defenderSkid,
-      idleIdx: input.idleIdx,
-      pools: input.pools,
-      rng: input.rng,
-      heresyTier: hTier,
-    });
-    if (axeRes.overrideHeroX !== null) {
-      res.overrideX = axeRes.overrideHeroX;
-      res.recoveryStartX = axeRes.recoveryStartX;
-      if (input.act.elapsedMs < input.act.script.windupMs + input.act.script.dashMs + input.act.script.activeMs) {
-        input.attackerRig.setRootX(axeRes.overrideHeroX);
+    if (clipId === 'spear_heresy_crit') {
+      const sRes = this.spearHeresy.stepLiveAction(common);
+      res.overrideX = sRes.overrideHeroX; res.recoveryStartX = sRes.recoveryStartX; res.returnedHome = sRes.returnedHome;
+      return res;
+    }
+    if (clipId === 'greatsword_heresy_crit') {
+      const gsRes = this.greatswordHeresy.stepLiveAction(common);
+      res.overrideX = gsRes.overrideHeroX; res.recoveryStartX = gsRes.recoveryStartX; res.returnedHome = gsRes.returnedHome;
+      return res;
+    }
+    if (clipId === 'axe_heresy_crit') {
+      const axeRes = this.axeHeresy.stepLiveAction(common);
+      if (axeRes.overrideHeroX !== null) {
+        res.overrideX = axeRes.overrideHeroX; res.recoveryStartX = axeRes.recoveryStartX;
+        if (input.act.elapsedMs < input.act.script.windupMs + input.act.script.dashMs + input.act.script.activeMs) {
+          input.attackerRig.setRootX(axeRes.overrideHeroX);
+        }
       }
     }
     return res;

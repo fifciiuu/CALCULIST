@@ -350,7 +350,7 @@ export class BattleChoreographer {
       activeDefenderCue: this.defenderCue.visual ?? this.heresyRuntime.getActiveDefenderCueVisual(), defenderSkidDistancePx: this.defenderSkid.peakDistancePx,
       defenderPancakePhase: this.defenderCue.pancake.phase, floorBurial: this.surrender.isActive() ? null : this.floorBurial.visual, pinnedWorldWeapon: this.surrender.getPinnedWeapon() ?? this.floorBurial.pinnedWeapon,
       slashArcs: this.slashArcs, activeGlint: this.activeGlint, equipGlint: this.equipGlint,
-      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.heresyRuntime.getActiveWarpVisual(), greatswordCrescent: this.heresyRuntime.getActiveCrescentWave(), spearHeresy: this.heresyRuntime.getActiveSpearHeresyFx(), heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
+      ranged: buildRangedSceneSnapshot(this.ranged, this.attackerWeapon), secondaryMotion: this.secondaryMotion.getSnapshot(), eclipseWarp: this.heresyRuntime.getActiveWarpVisual(), greatswordCrescent: this.heresyRuntime.getActiveCrescentWave(), spearHeresy: this.heresyRuntime.getActiveSpearHeresyFx(), gauntletsHeresy: this.heresyRuntime.getActiveGauntletsHeresyFx(), heresyBursts: snapshotHeresyImpactBursts(this.heresyBursts),
       defenderHp: this.defenderHp, defenderMaxHp: this.defenderMaxHp, defenderDodge: this.defenderDodge,
       deathBeat: this.lethalFreezePending ? 'freeze' : this.defenderCollapse.beat,
       defenderFlinchActive: this.defenderFlinch.remainingMs > 0, defenderFlinchCount: this.defenderFlinch.triggerCount, triggeredGates: this.triggeredGates,
@@ -614,7 +614,7 @@ export class BattleChoreographer {
         lanePreset: this.lanePreset, defenderWeapon: this.defenderWeapon, skidTracker: this.defenderSkid, pools: this.pools, rng: this.rng,
       });
     }
-    const handledClipShove = this.heresyRuntime.onHitGate({ clip: act.resolvedClip, hitIndex, triggerLethalNow, attackerHomeX: this.attackerHomeX, dashX: act.dashX, defenderHomeX: this.defenderHomeX, lanePreset: this.lanePreset, defenderRig: this.defenderRig, defenderWeapon: this.defenderWeapon, defenderCue: this.defenderCue, defenderFlinch: this.defenderFlinch, defenderSkid: this.defenderSkid, idleIdx, pools: this.pools, rng: this.rng, heresyTier: hTier });
+    const handledClipShove = this.heresyRuntime.onHitGate({ clip: act.resolvedClip, hitIndex, triggerLethalNow, attackerHomeX: this.attackerHomeX, dashX: act.dashX, defenderHomeX: this.defenderHomeX, lanePreset: this.lanePreset, attackerRig: this.attackerRig, defenderRig: this.defenderRig, defenderWeapon: this.defenderWeapon, defenderCue: this.defenderCue, defenderFlinch: this.defenderFlinch, defenderSkid: this.defenderSkid, idleIdx, pools: this.pools, rng: this.rng, heresyTier: hTier });
     if (applyDefenderHitReaction(this.defenderRig, this.defenderHomeX, this.defenderWeapon, request.weaponId, request.verdict, hitIndex, script.hits.length, isFinalHit, willBeDead, triggerLethalNow, hitDodged, idleIdx, this.defenderFlinch, this.defenderLaunch, strikeDir)) {
       this.lethalFreezePending = true; this.lethalCollapseDir = strikeDir;
     } else if (!handledClipShove) {

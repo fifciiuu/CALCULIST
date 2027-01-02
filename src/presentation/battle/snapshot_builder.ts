@@ -10,6 +10,7 @@ import { computeLandingKineticEnergy, computeTotalMassKg } from '../physics/kine
 import type { DefenderReactionKind } from '../render/melee_poses.ts';
 import { type HeresyImpactBurstVisual, type HeresyVisualTier, computeHeresySteelInfusionAlpha } from '../render/heresy_vfx.ts';
 import type { GreatswordCrescentWaveVisual } from '../render/greatsword_heresy_fx.ts';
+import type { GauntletsHeresyFxVisual } from '../render/gauntlets_heresy_fx.ts';
 import type { SpearHeresyFxVisual } from '../render/spear_heresy_fx.ts';
 import type { EclipseWarpVisualState } from '../render/heresy_warp.ts';
 import type { RangedSceneSnapshot } from '../render/ranged_renderer.ts';
@@ -90,6 +91,7 @@ export interface SnapshotBuildParams {
   readonly eclipseWarp?: EclipseWarpVisualState | null | undefined;
   readonly greatswordCrescent?: GreatswordCrescentWaveVisual | null | undefined;
   readonly spearHeresy?: SpearHeresyFxVisual | null | undefined;
+  readonly gauntletsHeresy?: GauntletsHeresyFxVisual | null | undefined;
   readonly heresyBursts?: readonly HeresyImpactBurstVisual[] | undefined;
   readonly defenderHp: number;
   readonly defenderMaxHp: number;
@@ -303,6 +305,7 @@ export function buildBattleSceneSnapshot(p: SnapshotBuildParams): BattleSceneSna
     eclipseWarp: p.eclipseWarp ?? null,
     greatswordCrescent: p.greatswordCrescent ?? null,
     spearHeresy: p.spearHeresy ?? null,
+    gauntletsHeresy: p.gauntletsHeresy ?? null,
     heresyBursts: p.heresyBursts,
     defenderHp: p.defenderHp,
     defenderMaxHp: p.defenderMaxHp,

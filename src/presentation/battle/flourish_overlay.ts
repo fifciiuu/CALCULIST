@@ -12,6 +12,7 @@ import { renderBowFlourishFx } from '../render/bow_fx.ts';
 import { renderDefenderBootCracks, renderHeroClashSurgeAura } from '../render/clash_fx.ts';
 import { renderDaggersFlourishFx } from '../render/daggers_fx.ts';
 import { renderGauntletFlourishFx } from '../render/gauntlet_fx.ts';
+import { renderGauntletsHeresyFx } from '../render/gauntlets_heresy_fx.ts';
 import { renderGreatswordCrescentWave } from '../render/greatsword_heresy_fx.ts';
 import { renderSpearHeresyFx } from '../render/spear_heresy_fx.ts';
 import {
@@ -378,6 +379,9 @@ export function renderBattleHeresyOverlay(
   }
   if (snapshot.greatswordCrescent?.active) {
     renderGreatswordCrescentWave(compositor, snapshot.greatswordCrescent, ox, oy);
+  }
+  if (snapshot.gauntletsHeresy?.active) {
+    renderGauntletsHeresyFx(compositor, snapshot.gauntletsHeresy, ox, oy);
   }
   const bursts = snapshot.heresyBursts;
   if (bursts) {

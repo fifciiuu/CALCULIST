@@ -138,7 +138,7 @@ describe('Pass 2B-H4b — 1. Registration, Prefix Law & Delayed Rise Pacing', ()
 
     for (const weaponId of WEAPON_IDS as readonly WeaponId[]) {
       const res = resolveActionScriptAndClip(weaponId, 'Crit', 'heresy', DEFAULT_WEAPON_CLIP_REGISTRY);
-      const isBespoke = weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear';
+      const isBespoke = weaponId === 'sword' || weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'spear' || weaponId === 'gauntlets';
       expect(res.isBespokeHeresyCrit, weaponId).toBe(isBespoke);
       expect(res.clipSlot, weaponId).toBe(isBespoke ? 'heresy_crit' : 'crit');
     }

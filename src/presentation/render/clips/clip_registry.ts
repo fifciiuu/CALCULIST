@@ -36,6 +36,7 @@ import {
   verdictToClipSlot,
 } from './clip_playback.ts';
 import { GAUNTLETS_BACKLASH_CLIP, GAUNTLETS_CLIP_SET } from './gauntlets_clips.ts';
+import { GAUNTLETS_HERESY_CRIT_CLIP } from './gauntlets_heresy_clip.ts';
 import { GREATSWORD_BACKLASH_CLIP, GREATSWORD_CLIP_SET } from './greatsword_clips.ts';
 import { GREATSWORD_HERESY_CRIT_CLIP } from './greatsword_heresy_clip.ts';
 import { MELEE_SURRENDER_CLIPS } from './melee_surrender_clips.ts';
@@ -196,6 +197,7 @@ DEFAULT_WEAPON_CLIP_REGISTRY.register('spear', {
 DEFAULT_WEAPON_CLIP_REGISTRY.register('gauntlets', {
   ...GAUNTLETS_CLIP_SET,
   backlash: GAUNTLETS_BACKLASH_CLIP,
+  heresy_crit: GAUNTLETS_HERESY_CRIT_CLIP,
   surrender: MELEE_SURRENDER_CLIPS.gauntlets,
 });
 DEFAULT_WEAPON_CLIP_REGISTRY.register('wand', {

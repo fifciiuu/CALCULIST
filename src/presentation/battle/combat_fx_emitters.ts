@@ -332,7 +332,7 @@ export function emitHitFeedbackFx(
   const risingBias =
     (weaponId === 'greatsword' && verdict === 'Crit' && hitIndex === 0) ||
     (weaponId === 'axe' && verdict === 'Crit' && hitIndex === 1) ||
-    (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex >= 3);
+    (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex === 3);
   pools.bloodPool.spawnSpray(rng, {
     weaponId,
     verdict,

@@ -472,7 +472,7 @@ export function applyDefenderHitReaction(
   const defArch = defenderRig.getArchetypeId();
   const defMassKg = computeTotalMassKg(defArch, 'medium', defenderWeapon ?? undefined);
 
-  if (weaponId === 'gauntlets' && verdict === 'Crit' && hitIndex === 3) {
+  if (weaponId === 'gauntlets' && verdict === 'Crit' && totalHits === 4 && hitIndex === 3) {
     const airParams = solveGauntletVerticalLaunchParams(defArch, defMassKg);
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
@@ -491,7 +491,7 @@ export function applyDefenderHitReaction(
     defenderRig.setCustomPose(evaluateDefenderReactionPose(defArch, 'launch_air', idleIdx), 40);
     return false;
   }
-  if ((weaponId === 'greatsword' || weaponId === 'axe' || (weaponId === 'spear' && totalHits === 4)) && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
+  if ((weaponId === 'greatsword' || weaponId === 'axe' || (weaponId === 'spear' && totalHits === 4) || (weaponId === 'gauntlets' && totalHits === 5)) && verdict === 'Crit' && isFinalHit && triggerLethalNow) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
     defenderRig.setLegOverride(null);
@@ -506,12 +506,13 @@ export function applyDefenderHitReaction(
     return true;
   }
 
-  // Dedicated finisher knockdowns/buckles, Axe Hit-3 yank, Greatsword Heresy Hit-2 slam & Spear Heresy Hits 3-4 own defender reaction directly
+  // Dedicated finisher knockdowns/buckles, Axe Hit-3 yank, Greatsword Heresy Hit-2, Spear Heresy Hits 3-4 & Gauntlets Heresy Hits 4-5 own defender reaction directly
   if (
     (verdict === 'Crit' && isFinalHit && (weaponId === 'axe' || weaponId === 'greatsword' || weaponId === 'astral_orb')) ||
     (weaponId === 'axe' && verdict === 'Crit' && totalHits === 4 && hitIndex === 2) ||
     (weaponId === 'greatsword' && verdict === 'Crit' && totalHits === 3 && hitIndex === 1) ||
-    (weaponId === 'spear' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 2)
+    (weaponId === 'spear' && verdict === 'Crit' && totalHits === 4 && hitIndex >= 2) ||
+    (weaponId === 'gauntlets' && verdict === 'Crit' && totalHits === 5 && hitIndex >= 3)
   ) {
     clearFlinchTracker(flinch);
     flinch.triggerCount += 1;
