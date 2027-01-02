@@ -8,14 +8,16 @@ import { type BallisticProjectileParams, type BallisticProjectileSample, type Bo
 import { BOW_BRACE_OFFSET_PX, BOW_HALF_SPAN_PX, BOW_LIMB_FLEX_K_PX, BOW_SUMMON_CONDENSE_MS, type BowWeaponVisual } from '../render/bow_fx.ts';
 import { BOW_HERESY_NUKE_ARROW_SCALE, BOW_HERESY_RAIN_ARROW_COUNT, type BowHeresyArrowVisual, type BowHeresyFxVisual, type BowHeresyGroundTickVisual } from '../render/bow_heresy_fx.ts';
 import {
-  BOW_HERESY_ARROW1_LAUNCH_MS, BOW_HERESY_ARROW2_LAUNCH_MS, BOW_HERESY_BLAST_DURATION_MS, BOW_HERESY_BOUNCE_TRAVEL_FRAC,
-  BOW_HERESY_CATCH_FOOTING_MS, BOW_HERESY_COMPRESS_END_MS, BOW_HERESY_CRATER_DURATION_MS, BOW_HERESY_CROUCH_START_MS,
-  BOW_HERESY_DROP_START_MS, BOW_HERESY_GLINT_END_MS, BOW_HERESY_GLINT_START_MS, BOW_HERESY_HIT1_ABS_MS, BOW_HERESY_HIT2_ABS_MS,
-  BOW_HERESY_HIT2_SNAP_DESKTOP_PX, BOW_HERESY_HIT2_SNAP_PORTRAIT_PX, BOW_HERESY_HIT4_ABS_MS, BOW_HERESY_HOVER_LIFT_DESKTOP_PX,
+  BOW_HERESY_ARROW1_LAUNCH_MS, BOW_HERESY_ARROW2_LAUNCH_MS, BOW_HERESY_BACKHOP_END_MS, BOW_HERESY_BACKHOP_START_MS,
+  BOW_HERESY_BLAST_DURATION_MS, BOW_HERESY_BOUNCE_TRAVEL_FRAC, BOW_HERESY_CATCH_FOOTING_MS, BOW_HERESY_COMPRESS_END_MS,
+  BOW_HERESY_CRATER_DURATION_MS, BOW_HERESY_CROUCH_START_MS, BOW_HERESY_DROP_START_MS, BOW_HERESY_GLINT_END_MS,
+  BOW_HERESY_GLINT_START_MS, BOW_HERESY_HIT1_ABS_MS, BOW_HERESY_HIT2_ABS_MS, BOW_HERESY_HIT2_SNAP_DESKTOP_PX,
+  BOW_HERESY_HIT2_SNAP_PORTRAIT_PX, BOW_HERESY_HIT4_ABS_MS, BOW_HERESY_HOME_COMPRESS_END_MS, BOW_HERESY_HOVER_LIFT_DESKTOP_PX,
   BOW_HERESY_HOVER_LIFT_PORTRAIT_PX, BOW_HERESY_HOVER_START_MS, BOW_HERESY_LAND_MS, BOW_HERESY_LEAP_START_MS,
-  BOW_HERESY_NUKE_RELEASE_MS, BOW_HERESY_OVERDRAW_START_MS, BOW_HERESY_RAIN_LAST_LAND_MS, BOW_HERESY_RAIN_PUSH_DESKTOP_PX,
-  BOW_HERESY_RAIN_PUSH_PORTRAIT_PX, BOW_HERESY_RAIN_SPLIT_MS, BOW_HERESY_SKID_TARGET_DESKTOP_PX, BOW_HERESY_SKID_TARGET_PORTRAIT_PX,
-  BOW_HERESY_SKIP_PEAK_DESKTOP_PX, BOW_HERESY_SKIP_PEAK_PORTRAIT_PX, BOW_HERESY_TRISHOT_DRAW_START_MS, BOW_HERESY_TRISHOT_RELEASE_MS,
+  BOW_HERESY_NUKE_FLIGHT_MS, BOW_HERESY_NUKE_RELEASE_MS, BOW_HERESY_OVERDRAW_START_MS, BOW_HERESY_RAIN_FIRST_LAND_MS,
+  BOW_HERESY_RAIN_LAST_LAND_MS, BOW_HERESY_RAIN_PUSH_DESKTOP_PX, BOW_HERESY_RAIN_PUSH_PORTRAIT_PX, BOW_HERESY_RAIN_SPLIT_MS,
+  BOW_HERESY_SKID_TARGET_DESKTOP_PX, BOW_HERESY_SKID_TARGET_PORTRAIT_PX, BOW_HERESY_SKIP_PEAK_DESKTOP_PX,
+  BOW_HERESY_SKIP_PEAK_PORTRAIT_PX, BOW_HERESY_TRISHOT_DRAW_START_MS, BOW_HERESY_TRISHOT_RELEASE_MS,
   type BowHeresyHoverPlan, type BowHeresyNukeCurveSample, type BowHeresyRainWaveEntry,
   computeBowHeresyHoverPlan, computeBowHeresyRainWaveSchedule, sampleBowHeresyLeapProgress, sampleBowHeresyNukeCurve,
 } from '../render/clips/bow_heresy_clip.ts';
@@ -59,7 +61,8 @@ export interface BowHeresyStepInput {
 }
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 interface ArrowPoolSlot {
-  active: boolean; launched: boolean; arrived: boolean; elapsedMs: number; startX: number; startY: number; targetX: number; targetY: number; flightMs: number;
+  active: boolean; launched: boolean; arrived: boolean; hitsBody: boolean; launchAbsMs: number; elapsedMs: number;
+  startX: number; startY: number; ctrlX: number; ctrlY: number; targetX: number; targetY: number; flightMs: number;
   params: BallisticProjectileParams | null; readonly sample: BallisticProjectileSample; readonly visual: Mutable<BowHeresyArrowVisual>;
 }
 interface GroundTickSlot { active: boolean; elapsedMs: number; durationMs: number; readonly visual: Mutable<BowHeresyGroundTickVisual>; }
@@ -108,16 +111,17 @@ export class BowHeresyRuntime {
   private readonly weaponVisualScratch: Mutable<BowWeaponVisual> = { gripX: 0, gripY: 0, handMainX: 0, handMainY: 0, aimAngleRad: 0, draw: 0, drawPx: 0, stringHooked: false, limbFlexPx: 0, upperTipX: 0, upperTipY: 0, lowerTipX: 0, lowerTipY: 0, nockX: 0, nockY: 0, releaseActive: false, releaseWaveOffsetPx: 0, releaseEnvelopePx: 0, isSnapped: false, nockedArrowVisible: false, summonProgress: 0, isCritOverdrive: true, isHeavyCritArrow: false, broadheadGlintProgress: 0 };
   private readonly arrowSlots: readonly ArrowPoolSlot[]; private readonly tickSlots: readonly GroundTickSlot[];
   private readonly activeArrowsScratch: BowHeresyArrowVisual[] = []; private readonly activeTicksScratch: BowHeresyGroundTickVisual[] = [];
-  private readonly leapWakeScratch: Mutable<BowHeresyFxVisual['leapWake']> = { active: false, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: -0.5, trailDirY: 0.86 };
+  private readonly leapWakeScratch: Mutable<BowHeresyFxVisual['leapWake']> = { active: false, takeoffX: 0, takeoffY: ARENA_FLOOR_Y, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: -0.5, trailDirY: 0.86 };
   private readonly skyNukeScratch: Mutable<BowHeresyFxVisual['skyNuke']> = { active: false, nocked: false, x: 0, y: 0, tailX: 0, tailY: 0, angleRad: 0, progress: 0, posProgress: 0, isHanging: false, summonProgress: 0, glintActive: false, glintProgress: 0, echo1X: 0, echo1Y: 0, echo2X: 0, echo2Y: 0 };
   private readonly craterScratch: Mutable<BowHeresyFxVisual['crater']> = { active: false, x: 0, floorY: ARENA_FLOOR_Y, blastProgress: 1, craterProgress: 1, radiusScale: 1 };
   private readonly fxScratch: Mutable<BowHeresyFxVisual>;
 
   private hoverPlan: BowHeresyHoverPlan | null = null; private defPlan: BowHeresyDefenderSkidPlan | null = null;
   private activeClipRunning = false; private lastElapsedMs = 0; private bowReleaseElapsedMs = -1; private bowReleaseDraw = 0;
-  private leapDustFired = false; private landDustFired = false; private heroLegActive = false;
+  private leapDustFired = false; private landDustFired = false; private backhopDustFired = false; private homeDustFired = false; private heroLegActive = false;
   private leapSparkAccumMs = 0; private glintPullAccumMs = 0; private nextTickCursor = 0;
-  private nukeLaunched = false; private nukeElapsedMs = 0; private nukeStartX = 0; private nukeStartY = 0;
+  private rainSplitCenterX = 300; private rainSplitCenterY = 72; private firstRainContactOccurred = false; private lastRainImpactMs = -999;
+  private nukeLaunched = false; private nukeStartX = 0; private nukeStartY = 0;
   private nukeTargetX = 0; private nukeTargetY = 0; private nukeAngleRad = 0.56;
   private lastNockedTipX = 0; private lastNockedTipY = 0; private hasLastNockedTip = false;
   private blastElapsedMs = -1; private craterElapsedMs = -1;
@@ -129,7 +133,7 @@ export class BowHeresyRuntime {
     const slots: ArrowPoolSlot[] = [];
     for (let i = 0; i < TOTAL_ARROW_SLOTS; i += 1) {
       const kind: 'prefix' | 'skyward' | 'rain' = i < 2 ? 'prefix' : i < 5 ? 'skyward' : 'rain';
-      slots.push({ active: false, launched: false, arrived: false, elapsedMs: 0, startX: 0, startY: 0, targetX: 0, targetY: 0, flightMs: 220, params: null, sample: { x: 0, y: 0, vx: 0, vy: 0, speedPxS: 0, angleRad: 0, progress: 0, motionBlurStreakPx: 0, arrived: false }, visual: { active: false, kind, x: 0, y: 0, angleRad: 0, lengthPx: kind === 'rain' ? 11.5 : 15, alpha: 1, progress: 0 } });
+      slots.push({ active: false, launched: false, arrived: false, hitsBody: true, launchAbsMs: 0, elapsedMs: 0, startX: 0, startY: 0, ctrlX: 0, ctrlY: 0, targetX: 0, targetY: 0, flightMs: 210, params: null, sample: { x: 0, y: 0, vx: 0, vy: 0, speedPxS: 0, angleRad: 0, progress: 0, motionBlurStreakPx: 0, arrived: false }, visual: { active: false, kind, x: 0, y: 0, angleRad: 0, lengthPx: kind === 'rain' ? 11.5 : 15, alpha: 1, progress: 0 } });
     }
     this.arrowSlots = slots;
     const ticks: GroundTickSlot[] = [];
@@ -140,11 +144,13 @@ export class BowHeresyRuntime {
 
   reset(): void {
     this.hoverPlan = null; this.defPlan = null; this.activeClipRunning = false; this.lastElapsedMs = 0; this.bowReleaseElapsedMs = -1; this.bowReleaseDraw = 0;
-    this.leapDustFired = false; this.landDustFired = false; this.heroLegActive = false; this.leapSparkAccumMs = 0; this.glintPullAccumMs = 0; this.nextTickCursor = 0;
-    this.nukeLaunched = false; this.nukeElapsedMs = 0; this.hasLastNockedTip = false; this.blastElapsedMs = -1; this.craterElapsedMs = -1;
+    this.leapDustFired = false; this.landDustFired = false; this.backhopDustFired = false; this.homeDustFired = false; this.heroLegActive = false;
+    this.leapSparkAccumMs = 0; this.glintPullAccumMs = 0; this.nextTickCursor = 0;
+    this.rainSplitCenterX = 300; this.rainSplitCenterY = 72; this.firstRainContactOccurred = false; this.lastRainImpactMs = -999;
+    this.nukeLaunched = false; this.hasLastNockedTip = false; this.blastElapsedMs = -1; this.craterElapsedMs = -1;
     this.hit2SnapActive = false; this.hit2SnapElapsedMs = 0; this.hit2TargetOffsetPx = 0; this.rainTargetOffsetPx = 0; this.lastBackpedalStepIdx = -1;
     this.defSkidActive = false; this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0; this.defSkidStartX = 0; this.defSkidLethal = false; this.defBounceDustFired = false; this.defDustAccumMs = 0; this.defStartPose = null;
-    for (let i = 0; i < TOTAL_ARROW_SLOTS; i += 1) { const s = this.arrowSlots[i]!; s.active = false; s.launched = false; s.arrived = false; s.elapsedMs = 0; s.params = null; s.visual.active = false; }
+    for (let i = 0; i < TOTAL_ARROW_SLOTS; i += 1) { const s = this.arrowSlots[i]!; s.active = false; s.launched = false; s.arrived = false; s.hitsBody = true; s.launchAbsMs = 0; s.elapsedMs = 0; s.params = null; s.visual.active = false; }
     for (let i = 0; i < GROUND_TICK_SLOTS; i += 1) { const gt = this.tickSlots[i]!; gt.active = false; gt.elapsedMs = 0; gt.visual.active = false; }
     this.activeArrowsScratch.length = 0; this.activeTicksScratch.length = 0; this.cueVisualScratch.active = false; this.leapWakeScratch.active = false;
     this.skyNukeScratch.active = false; this.craterScratch.active = false; this.fxScratch.active = false; this.fxScratch.weaponVisual = null; this.fxScratch.nockedArrowActive = false;
@@ -169,10 +175,10 @@ export class BowHeresyRuntime {
     if (t >= BOW_HERESY_TRISHOT_DRAW_START_MS - 60 && t < BOW_HERESY_CROUCH_START_MS) {
       const upU = t < BOW_HERESY_TRISHOT_DRAW_START_MS + 160 ? smoothstep01((t - (BOW_HERESY_TRISHOT_DRAW_START_MS - 60)) / 220) : t > BOW_HERESY_TRISHOT_RELEASE_MS + 160 ? 1 - smoothstep01((t - (BOW_HERESY_TRISHOT_RELEASE_MS + 160)) / 260) : 1;
       const baseAim = Math.atan2(defHb.centerY - gripY, Math.max(12, (defHb.centerX - gripX) * facing));
-      const local = baseAim + (-1.04 - baseAim) * upU;
+      const local = baseAim + (-1.08 - baseAim) * upU;
       return facing === 1 ? local : Math.PI - local;
     }
-    if (t >= BOW_HERESY_HOVER_START_MS - 80 && t < BOW_HERESY_DROP_START_MS + 80) {
+    if (t >= BOW_HERESY_HOVER_START_MS - 60 && t < BOW_HERESY_DROP_START_MS + 60) {
       const raw = Math.atan2(Math.min(ARENA_FLOOR_Y - 8, defHb.centerY + 3) - gripY, Math.max(12, (defHb.centerX - gripX) * facing));
       const local = raw < 0.46 ? 0.46 : raw > 0.74 ? 0.74 : raw;
       return facing === 1 ? local : Math.PI - local;
@@ -209,10 +215,12 @@ export class BowHeresyRuntime {
     wv.isSnapped = false; wv.nockedArrowVisible = false; wv.summonProgress = env.summon; wv.isCritOverdrive = true; wv.isHeavyCritArrow = env.isSkyNuke; wv.broadheadGlintProgress = 0;
     this.fxScratch.weaponVisual = wv;
     if (env.isSkyNuke && liveDraw > 0.04 && !this.nukeLaunched) {
-      const len = Math.max(Math.hypot(gripX - wv.nockX, gripY - wv.nockY) + 7.5, 18 * BOW_HERESY_NUKE_ARROW_SCALE);
+      const dx = gripX - wv.nockX; const dy = gripY - wv.nockY; const d = Math.hypot(dx, dy);
+      const shaftAng = d > 2 ? Math.atan2(dy, dx) : bowWorldAim;
+      const len = Math.max(d + 8.0, 18 * BOW_HERESY_NUKE_ARROW_SCALE);
       const sn = this.skyNukeScratch;
       sn.active = true; sn.nocked = true; sn.isHanging = false; sn.tailX = wv.nockX; sn.tailY = wv.nockY;
-      sn.x = wv.nockX + cosA * len; sn.y = wv.nockY + sinA * len; sn.angleRad = bowWorldAim;
+      sn.x = wv.nockX + Math.cos(shaftAng) * len; sn.y = wv.nockY + Math.sin(shaftAng) * len; sn.angleRad = shaftAng;
       this.lastNockedTipX = sn.x; this.lastNockedTipY = sn.y; this.hasLastNockedTip = true;
       sn.progress = 0; sn.posProgress = 0; sn.summonProgress = env.summon; sn.glintActive = t >= BOW_HERESY_GLINT_START_MS && t < BOW_HERESY_GLINT_END_MS;
       sn.glintProgress = sn.glintActive ? clamp01((t - BOW_HERESY_GLINT_START_MS) / (BOW_HERESY_GLINT_END_MS - BOW_HERESY_GLINT_START_MS)) : 0;
@@ -239,7 +247,8 @@ export class BowHeresyRuntime {
       spawnGroundDustFx(input.pools, input.rng, input.defenderRig.getRootX(), ARENA_FLOOR_Y, 4, '#9b93a8'); return true;
     }
     if (input.hitIndex === 2) {
-      clearFlinchTracker(input.defenderFlinch); spawnArrowImpactSparks(input.pools, input.rng, defHb.centerX, defHb.centerY, hTier, 10);
+      clearFlinchTracker(input.defenderFlinch); this.firstRainContactOccurred = true; this.lastRainImpactMs = this.lastElapsedMs;
+      spawnArrowImpactSparks(input.pools, input.rng, defHb.centerX, defHb.centerY, hTier, 10);
       spawnGroundDustFx(input.pools, input.rng, input.defenderRig.getRootX(), ARENA_FLOOR_Y, 6, '#c6d4e1'); return true;
     }
     if (input.hitIndex === 3) {
@@ -287,6 +296,7 @@ export class BowHeresyRuntime {
 
   private stepHeroLeapAndLanding(t: number, input: BowHeresyStepInput, out: BowHeresyStepResult): void {
     const plan = this.hoverPlan!; const rig = input.attackerRig; const arch = rig.getArchetypeId();
+    const isFloating = ARCHETYPE_SPECS[arch].isFloating; const hoverX = input.attackerHomeX + plan.hoverOffsetX;
     rig.setFacing(1); out.recoveryStartX = input.attackerHomeX;
     if (t < BOW_HERESY_CROUCH_START_MS) { rig.setRootX(input.attackerHomeX); rig.setAirborneLiftPx(0); out.overrideHeroX = input.attackerHomeX; return; }
     if (t < BOW_HERESY_LEAP_START_MS) {
@@ -300,109 +310,150 @@ export class BowHeresyRuntime {
       rig.setRootX(hx); rig.setAirborneLiftPx(lift); out.overrideHeroX = hx;
       if (u < 0.25) this.setHeroPhaseLeg(rig, 'toe_off', u / 0.25); else this.setHeroAerialArcherLegs(rig, clamp01((u - 0.2) / 0.55));
       const s = rig.getSockets(); const lw = this.leapWakeScratch; const len = Math.max(1, Math.hypot(plan.hoverOffsetX, plan.hoverLiftPx));
-      lw.active = true; lw.heroX = hx; lw.liftPx = lift; lw.progress = u; lw.headX = s.head.x; lw.headY = s.head.y; lw.torsoX = s.torso.x; lw.torsoY = s.torso.y; lw.footY = ARENA_FLOOR_Y - lift;
+      lw.active = true; lw.takeoffX = input.attackerHomeX; lw.takeoffY = ARENA_FLOOR_Y; lw.heroX = hx; lw.liftPx = lift; lw.progress = u;
+      lw.headX = s.head.x; lw.headY = s.head.y; lw.torsoX = s.torso.x; lw.torsoY = s.torso.y; lw.footY = ARENA_FLOOR_Y - lift;
       lw.trailDirX = -plan.hoverOffsetX / len; lw.trailDirY = plan.hoverLiftPx / len; this.leapSparkAccumMs += input.simDtMs;
-      while (this.leapSparkAccumMs >= 36) { this.leapSparkAccumMs -= 36; spawnArrowImpactSparks(input.pools, input.rng, s.torso.x - 4, s.torso.y + 4, this.fxScratch.tier, 2); }
+      while (this.leapSparkAccumMs >= 38) { this.leapSparkAccumMs -= 38; spawnArrowImpactSparks(input.pools, input.rng, s.torso.x - 4, s.torso.y + 4, this.fxScratch.tier, 2); }
       return;
     }
     this.leapWakeScratch.active = false;
     if (t < BOW_HERESY_NUKE_RELEASE_MS) {
-      const lift = Math.min(plan.maxSafeLiftPx, plan.hoverLiftPx + Math.sin((t - BOW_HERESY_HOVER_START_MS) * 0.01) * 1.3);
-      const hx = input.attackerHomeX + plan.hoverOffsetX; rig.setRootX(hx); rig.setAirborneLiftPx(lift); this.setHeroAerialArcherLegs(rig, 1.0); out.overrideHeroX = hx;
+      const lift = Math.min(plan.maxSafeLiftPx, plan.hoverLiftPx + Math.sin((t - BOW_HERESY_HOVER_START_MS) * 0.01) * 1.2);
+      rig.setRootX(hoverX); rig.setAirborneLiftPx(lift); this.setHeroAerialArcherLegs(rig, 1.0); out.overrideHeroX = hoverX;
       if (t >= BOW_HERESY_GLINT_START_MS && t < BOW_HERESY_GLINT_END_MS) {
         this.glintPullAccumMs += input.simDtMs;
         while (this.glintPullAccumMs >= 38) { this.glintPullAccumMs -= 38; const h = rig.getSockets().hand_off; spawnAirPullParticle(input.pools, input.rng, h.x + 8, h.y + 5, this.fxScratch.tier); }
       }
       return;
     }
-    const recoilBackPx = input.lanePreset === 'portrait' ? 18 : 34;
     if (t < BOW_HERESY_DROP_START_MS) {
-      const recU = smoothstep01((t - BOW_HERESY_NUKE_RELEASE_MS) / 260); const hx = input.attackerHomeX + plan.hoverOffsetX - recoilBackPx * recU;
-      rig.setRootX(hx); rig.setAirborneLiftPx(Math.min(plan.maxSafeLiftPx, plan.hoverLiftPx + Math.sin(recU * Math.PI) * 3.0)); this.setHeroAerialArcherLegs(rig, 0.85); out.overrideHeroX = hx; return;
+      rig.setRootX(hoverX); rig.setAirborneLiftPx(Math.min(plan.maxSafeLiftPx, plan.hoverLiftPx)); this.setHeroAerialArcherLegs(rig, 0.9); out.overrideHeroX = hoverX; return;
     }
     if (t < BOW_HERESY_LAND_MS) {
       const du = clamp01((t - BOW_HERESY_DROP_START_MS) / (BOW_HERESY_LAND_MS - BOW_HERESY_DROP_START_MS));
-      const dropStartX = input.attackerHomeX + plan.hoverOffsetX - recoilBackPx; const hx = dropStartX + (input.attackerHomeX - dropStartX) * smoothstep01(du);
-      rig.setRootX(hx); rig.setAirborneLiftPx(Math.max(0, plan.hoverLiftPx * (1 - du * du))); this.setHeroPhaseLeg(rig, 'landing_reach', du); out.overrideHeroX = hx; return;
+      const fallFrac = 0.35 * du + 0.65 * du * du;
+      rig.setRootX(hoverX); rig.setAirborneLiftPx(Math.max(0, plan.hoverLiftPx * (1 - fallFrac))); this.setHeroPhaseLeg(rig, 'landing_reach', du); out.overrideHeroX = hoverX; return;
+    }
+    if (t < BOW_HERESY_COMPRESS_END_MS) {
+      rig.setRootX(hoverX); rig.setAirborneLiftPx(0); out.overrideHeroX = hoverX;
+      if (!this.landDustFired) { this.landDustFired = true; if (!isFloating) spawnGroundDustFx(input.pools, input.rng, hoverX, ARENA_FLOOR_Y, 8, '#c6d4e1'); }
+      const ek = computeLandingKineticEnergy(computeTotalMassKg(arch, 'medium', 'bow'), Math.sqrt(2 * HEROIC_GRAVITY_PX_S2 * Math.max(12, plan.hoverLiftPx)));
+      this.setHeroPhaseLeg(rig, 'landing_compress', clamp01((t - BOW_HERESY_LAND_MS) / (BOW_HERESY_COMPRESS_END_MS - BOW_HERESY_LAND_MS)), ek); return;
+    }
+    if (t < BOW_HERESY_BACKHOP_END_MS) {
+      const bu = clamp01((t - BOW_HERESY_BACKHOP_START_MS) / (BOW_HERESY_BACKHOP_END_MS - BOW_HERESY_BACKHOP_START_MS));
+      if (!this.backhopDustFired) { this.backhopDustFired = true; if (!isFloating) spawnGroundDustFx(input.pools, input.rng, hoverX, ARENA_FLOOR_Y, 7, '#c6d4e1'); }
+      const hx = hoverX + (input.attackerHomeX - hoverX) * (1 - Math.pow(1 - bu, 2.2));
+      const hopPeak = input.lanePreset === 'portrait' ? 10 : 14;
+      rig.setRootX(hx); rig.setAirborneLiftPx(Math.sin(bu * Math.PI) * hopPeak); out.overrideHeroX = hx;
+      if (bu < 0.22) this.setHeroPhaseLeg(rig, 'toe_off', bu / 0.22);
+      else if (bu < 0.74) this.setHeroPhaseLeg(rig, 'air_tuck', (bu - 0.22) / 0.52);
+      else this.setHeroPhaseLeg(rig, 'landing_reach', (bu - 0.74) / 0.26);
+      return;
     }
     rig.setRootX(input.attackerHomeX); rig.setAirborneLiftPx(0); out.overrideHeroX = input.attackerHomeX; out.returnedHome = true;
-    if (!this.landDustFired) { this.landDustFired = true; if (!ARCHETYPE_SPECS[arch].isFloating) spawnGroundDustFx(input.pools, input.rng, input.attackerHomeX, ARENA_FLOOR_Y, 8, '#c6d4e1'); }
-    if (t < BOW_HERESY_COMPRESS_END_MS) {
-      const ek = computeLandingKineticEnergy(computeTotalMassKg(arch, 'medium', 'bow'), Math.sqrt(2 * HEROIC_GRAVITY_PX_S2 * Math.max(12, plan.hoverLiftPx)));
-      this.setHeroPhaseLeg(rig, 'landing_compress', clamp01((t - BOW_HERESY_LAND_MS) / (BOW_HERESY_COMPRESS_END_MS - BOW_HERESY_LAND_MS)), ek);
+    if (!this.homeDustFired) { this.homeDustFired = true; if (!isFloating) spawnGroundDustFx(input.pools, input.rng, input.attackerHomeX, ARENA_FLOOR_Y, 7, '#9b93a8'); }
+    if (t < BOW_HERESY_HOME_COMPRESS_END_MS) {
+      const ek = computeLandingKineticEnergy(computeTotalMassKg(arch, 'medium', 'bow'), 120);
+      this.setHeroPhaseLeg(rig, 'landing_compress', clamp01((t - BOW_HERESY_BACKHOP_END_MS) / (BOW_HERESY_HOME_COMPRESS_END_MS - BOW_HERESY_BACKHOP_END_MS)), ek);
     } else if (this.heroLegActive) { this.heroLegActive = false; rig.setLegOverride(null); }
   }
 
   private stepArrowsAndSkyNuke(t: number, input: BowHeresyStepInput, hTier: HeresyVisualTier): void {
-    const atkGrip = input.attackerRig.getSockets().hand_off; const defHb = input.defenderRig.getSockets().hurtbox; const safeCeil = getSafeCeilingY(input.lanePreset);
+    const atkGrip = input.attackerRig.getSockets().hand_off; const defHb = input.defenderRig.getSockets().hurtbox;
+    const safeCeil = getSafeCeilingY(input.lanePreset); const isPortrait = input.lanePreset === 'portrait';
     const pLaunch: readonly [number, number] = [BOW_HERESY_ARROW1_LAUNCH_MS, BOW_HERESY_ARROW2_LAUNCH_MS];
     const pHits: readonly [number, number] = [BOW_HERESY_HIT1_ABS_MS, BOW_HERESY_HIT2_ABS_MS];
     for (let i = 0; i < 2; i += 1) {
       const s = this.arrowSlots[i]!;
       if (!s.launched && t >= pLaunch[i]!) {
-        s.launched = true; s.active = true; s.elapsedMs = Math.max(0, t - pLaunch[i]!); this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 0.92;
-        s.params = solveBallisticProjectileParams({ startX: atkGrip.x + 5, startY: atkGrip.y, targetX: defHb.centerX, targetY: i === 0 ? defHb.centerY - 2 : input.defenderRig.getSockets().head.y + 1, flightMs: pHits[i]! - pLaunch[i]!, mode: 'tangent', arcHeightPx: 6, floorY: ARENA_FLOOR_Y });
+        s.launched = true; s.active = true; s.arrived = false; s.launchAbsMs = pLaunch[i]!; s.flightMs = pHits[i]! - pLaunch[i]!;
+        this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 0.92;
+        s.params = solveBallisticProjectileParams({ startX: atkGrip.x + 5, startY: atkGrip.y, targetX: defHb.centerX, targetY: i === 0 ? defHb.centerY - 2 : input.defenderRig.getSockets().head.y + 1, flightMs: s.flightMs, mode: 'tangent', arcHeightPx: 6, floorY: ARENA_FLOOR_Y });
       }
     }
     if (!this.arrowSlots[2]!.launched && t >= BOW_HERESY_TRISHOT_RELEASE_MS) {
       this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 0.98;
-      const spreadX = input.lanePreset === 'portrait' ? 22 : 36; const midX = (atkGrip.x + input.defenderRig.getRootX()) * 0.56;
+      const defRootX = input.defenderRig.getRootX();
+      const splitCenterX = isPortrait ? Math.max(atkGrip.x + 36, defRootX - 42) : Math.max(atkGrip.x + 110, defRootX - 78);
+      const splitCenterY = safeCeil + (isPortrait ? 32 : 28);
+      this.rainSplitCenterX = splitCenterX; this.rainSplitCenterY = splitCenterY;
+      const spreadX = isPortrait ? 12 : 22;
       for (let k = 0; k < 3; k += 1) {
-        const s = this.arrowSlots[2 + k]!; s.launched = true; s.active = true; s.elapsedMs = Math.max(0, t - BOW_HERESY_TRISHOT_RELEASE_MS);
-        s.startX = atkGrip.x + 4; s.startY = atkGrip.y - 4; s.targetX = midX + (k - 1) * spreadX; s.targetY = safeCeil + 8 + k * 2.5;
-        s.flightMs = BOW_HERESY_RAIN_SPLIT_MS - BOW_HERESY_TRISHOT_RELEASE_MS;
+        const s = this.arrowSlots[2 + k]!; s.launched = true; s.active = true; s.arrived = false; s.launchAbsMs = BOW_HERESY_TRISHOT_RELEASE_MS;
+        s.startX = atkGrip.x + 4; s.startY = atkGrip.y - 4; s.targetX = splitCenterX + (k - 1) * spreadX; s.targetY = splitCenterY + (k - 1) * 2.5;
+        const ctrlY = safeCeil - (isPortrait ? 18 : 42);
+        const targetTan = Math.tan(1.08 - (k - 1) * 0.045);
+        const idealCtrlX = s.startX + (s.startY - ctrlY) / targetTan;
+        s.ctrlX = isPortrait ? Math.min(s.targetX - 10, s.startX + 34 + (k - 1) * 4) : Math.min(s.targetX - 38, idealCtrlX);
+        s.ctrlY = ctrlY; s.flightMs = BOW_HERESY_RAIN_SPLIT_MS - BOW_HERESY_TRISHOT_RELEASE_MS;
       }
     }
-    const spreadSpan = input.lanePreset === 'portrait' ? 24 : 38; const defBaseX = input.defenderRig.getRootX();
+    const defBaseX = input.defenderRig.getRootX(); const defHalfW = ARCHETYPE_SPECS[input.defenderRig.getArchetypeId()].hurtboxHalfWidthPx;
+    const floorSpread = isPortrait ? 20 : 32; const rightBound = getArenaRightBound(input.lanePreset) - 8;
     for (let i = 0; i < RAIN_SCHEDULE.length; i += 1) {
       const e = RAIN_SCHEDULE[i]!; const s = this.arrowSlots[5 + i]!;
       if (!s.launched && t >= e.launchMs) {
-        s.launched = true; s.active = true; s.elapsedMs = Math.max(0, t - e.launchMs);
-        s.targetX = Math.min(getArenaRightBound(input.lanePreset) - 8, defBaseX + e.laneFrac * spreadSpan + 4);
-        s.targetY = e.hitsBody ? Math.min(ARENA_FLOOR_Y - 6, defHb.centerY + ((i % 3) - 1) * 7) : ARENA_FLOOR_Y - 1;
-        s.startX = s.targetX - (input.lanePreset === 'portrait' ? 46 : 68) - (i % 3) * 8; s.startY = safeCeil + 5 + (i % 3) * 3; s.flightMs = e.flightMs;
+        s.launched = true; s.active = true; s.arrived = false; s.hitsBody = e.hitsBody; s.launchAbsMs = e.launchMs; s.flightMs = e.flightMs;
+        if (i === 0) {
+          s.targetX = defHb.centerX; s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY);
+          s.startX = this.rainSplitCenterX; s.startY = this.rainSplitCenterY;
+        } else if (e.hitsBody) {
+          s.targetX = Math.min(rightBound, defHb.centerX + e.laneFrac * Math.min(10, defHalfW * 0.65));
+          s.targetY = Math.min(ARENA_FLOOR_Y - 6, defHb.centerY + ((i % 3) - 1) * 6);
+          s.startX = s.targetX - (isPortrait ? 44 : 74) - (i % 3) * 6; s.startY = this.rainSplitCenterY - 6 + (i % 3) * 4;
+        } else {
+          s.targetX = Math.min(rightBound, defBaseX + e.laneFrac * floorSpread); s.targetY = ARENA_FLOOR_Y - 1;
+          s.startX = s.targetX - (isPortrait ? 46 : 78) - (i % 3) * 6; s.startY = this.rainSplitCenterY - 4 + (i % 3) * 4;
+        }
       }
     }
     for (let i = 0; i < TOTAL_ARROW_SLOTS; i += 1) {
       const s = this.arrowSlots[i]!; if (!s.active) continue;
-      s.elapsedMs += input.simDtMs; let arrived = false;
+      s.elapsedMs = Math.max(0, t - s.launchAbsMs); let reached = false;
       if (s.visual.kind === 'prefix' && s.params) {
         sampleBallisticProjectile(s.params, s.elapsedMs, s.sample); s.visual.x = s.sample.x; s.visual.y = Math.max(safeCeil + 2, Math.min(ARENA_FLOOR_Y - 1, s.sample.y));
-        s.visual.angleRad = s.sample.angleRad; s.visual.progress = s.sample.progress; arrived = s.sample.arrived;
+        s.visual.angleRad = s.sample.angleRad; s.visual.progress = s.sample.progress; reached = s.sample.arrived;
       } else if (s.visual.kind === 'skyward') {
-        const u = clamp01(s.elapsedMs / Math.max(1, s.flightMs)); const riseU = u < 0.58 ? 1 - Math.pow(1 - u / 0.58, 3.2) : 1; const fanU = u < 0.58 ? 0 : (u - 0.58) / 0.42;
-        s.visual.x = s.startX + (s.targetX - s.startX) * riseU + (i - 3) * 14 * fanU;
-        s.visual.y = Math.max(safeCeil + 4, s.startY + (s.targetY - s.startY) * riseU - Math.sin(riseU * Math.PI) * 10);
-        s.visual.angleRad = Math.atan2(s.targetY - s.startY, s.targetX - s.startX) + fanU * (0.45 + (i - 3) * 0.12); s.visual.progress = u; arrived = u >= 1;
+        const u = clamp01(s.elapsedMs / Math.max(1, s.flightMs)); const om = 1 - u;
+        const bx = om * om * s.startX + 2 * om * u * s.ctrlX + u * u * s.targetX;
+        const by = om * om * s.startY + 2 * om * u * s.ctrlY + u * u * s.targetY;
+        const tx = 2 * om * (s.ctrlX - s.startX) + 2 * u * (s.targetX - s.ctrlX);
+        const ty = 2 * om * (s.ctrlY - s.startY) + 2 * u * (s.targetY - s.ctrlY);
+        s.visual.x = bx; s.visual.y = Math.max(safeCeil + 4, by);
+        s.visual.angleRad = Math.atan2(ty, tx); s.visual.progress = u; reached = u >= 1;
       } else {
-        const u = clamp01(s.elapsedMs / Math.max(1, s.flightMs)); const diveU = 0.16 * u + 0.84 * u * u * u;
+        const u = clamp01(s.elapsedMs / Math.max(1, s.flightMs)); const diveU = 0.72 * u + 0.28 * u * u;
         s.visual.x = s.startX + (s.targetX - s.startX) * diveU; s.visual.y = Math.max(safeCeil + 2, Math.min(ARENA_FLOOR_Y - 1, s.startY + (s.targetY - s.startY) * diveU));
-        s.visual.angleRad = Math.atan2(s.targetY - s.startY, s.targetX - s.startX); s.visual.progress = u; arrived = u >= 1;
+        s.visual.angleRad = Math.atan2(s.targetY - s.startY, s.targetX - s.startX); s.visual.progress = u; reached = u >= 1;
       }
       s.visual.active = true; s.visual.alpha = 1;
-      if (arrived) {
-        s.active = false; s.arrived = true; s.visual.active = false; spawnArrowImpactSparks(input.pools, input.rng, s.visual.x, s.visual.y, hTier, s.visual.kind === 'skyward' ? 6 : 3);
-        if (s.visual.kind === 'rain' && s.visual.y >= ARENA_FLOOR_Y - 4) {
-          const gt = this.tickSlots[this.nextTickCursor++ % GROUND_TICK_SLOTS]!;
-          gt.active = true; gt.elapsedMs = 0; gt.visual.active = true; gt.visual.x = s.visual.x; gt.visual.y = ARENA_FLOOR_Y; gt.visual.angleRad = s.visual.angleRad; gt.visual.alpha = 1;
+      if (reached && !s.arrived) {
+        s.arrived = true; spawnArrowImpactSparks(input.pools, input.rng, s.visual.x, s.visual.y, hTier, s.visual.kind === 'skyward' ? 6 : 3);
+        if (s.visual.kind === 'rain') {
+          if (s.hitsBody) { this.firstRainContactOccurred = true; this.lastRainImpactMs = t; }
+          else if (s.visual.y >= ARENA_FLOOR_Y - 4) {
+            const gt = this.tickSlots[this.nextTickCursor++ % GROUND_TICK_SLOTS]!;
+            gt.active = true; gt.elapsedMs = 0; gt.visual.active = true; gt.visual.x = s.visual.x; gt.visual.y = ARENA_FLOOR_Y; gt.visual.angleRad = s.visual.angleRad; gt.visual.alpha = 1;
+          }
         }
       }
+      if (reached && (s.visual.kind !== 'rain' || i !== 5 || s.elapsedMs > s.flightMs + 16)) { s.active = false; s.visual.active = false; }
     }
     if (!this.nukeLaunched && t >= BOW_HERESY_NUKE_RELEASE_MS) {
-      this.nukeLaunched = true; this.nukeElapsedMs = Math.max(0, t - BOW_HERESY_NUKE_RELEASE_MS); this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 1.0;
+      this.nukeLaunched = true; this.bowReleaseElapsedMs = 0; this.bowReleaseDraw = 1.0;
       const tgtY = Math.min(ARENA_FLOOR_Y - 8, defHb.centerY + 3); const roughAng = Math.atan2(tgtY - atkGrip.y, Math.max(12, defHb.centerX - atkGrip.x));
       this.nukeStartX = this.hasLastNockedTip ? this.lastNockedTipX : atkGrip.x + Math.cos(roughAng) * 14;
       this.nukeStartY = this.hasLastNockedTip ? this.lastNockedTipY : atkGrip.y + Math.sin(roughAng) * 14;
       this.nukeTargetX = defHb.centerX; this.nukeTargetY = tgtY; this.nukeAngleRad = Math.atan2(this.nukeTargetY - this.nukeStartY, Math.max(12, this.nukeTargetX - this.nukeStartX));
     }
     if (this.nukeLaunched && t < BOW_HERESY_HIT4_ABS_MS) {
-      this.nukeElapsedMs += input.simDtMs; const u = clamp01(this.nukeElapsedMs / Math.max(1, BOW_HERESY_HIT4_ABS_MS - BOW_HERESY_NUKE_RELEASE_MS));
+      const u = clamp01((t - BOW_HERESY_NUKE_RELEASE_MS) / Math.max(1, BOW_HERESY_NUKE_FLIGHT_MS));
       const curve = sampleBowHeresyNukeCurve(u); const nx = this.nukeStartX + (this.nukeTargetX - this.nukeStartX) * curve.posU; const ny = this.nukeStartY + (this.nukeTargetY - this.nukeStartY) * curve.posU;
       const cosA = Math.cos(this.nukeAngleRad); const sinA = Math.sin(this.nukeAngleRad); const sn = this.skyNukeScratch;
       sn.active = true; sn.nocked = false; sn.x = nx; sn.y = ny; sn.tailX = nx - cosA * 28; sn.tailY = ny - sinA * 28;
-      sn.angleRad = this.nukeAngleRad; sn.progress = u; sn.posProgress = curve.posU; sn.isHanging = curve.isHanging;
-      sn.glintActive = curve.isHanging; sn.glintProgress = curve.isHanging ? clamp01((u - 0.08) / 0.2) : 0;
-      sn.echo1X = nx - cosA * 12; sn.echo1Y = ny - sinA * 12; sn.echo2X = nx - cosA * 24; sn.echo2Y = ny - sinA * 24;
+      sn.angleRad = this.nukeAngleRad; sn.progress = u; sn.posProgress = curve.posU; sn.isHanging = false;
+      sn.glintActive = false; sn.glintProgress = 0; sn.echo1X = nx; sn.echo1Y = ny; sn.echo2X = nx; sn.echo2Y = ny;
     }
   }
 
@@ -410,14 +461,14 @@ export class BowHeresyRuntime {
     const rig = input.defenderRig; const arch = rig.getArchetypeId(); const spec = ARCHETYPE_SPECS[arch];
     const adapter = arch === 'ColossalPinnacle' ? 'colossal_single_knee_brace' : arch === 'FloatingCaster' ? 'hover_ward_pane' : arch === 'ClockworkConstruct' ? 'clockwork_shield_plate' : 'physical_martial';
     if (this.defSkidActive && this.defPlan) { this.stepDefenderBlastSkid(input, hTier); return; }
-    if (this.hit2SnapActive && t >= BOW_HERESY_HIT2_ABS_MS && t < 2040) {
+    if (this.hit2SnapActive && t >= BOW_HERESY_HIT2_ABS_MS && (!this.firstRainContactOccurred || t < BOW_HERESY_RAIN_FIRST_LAND_MS)) {
       this.hit2SnapElapsedMs += input.simDtMs; rig.setRootX(input.defenderHomeX + this.hit2TargetOffsetPx * smoothstep01(clamp01(this.hit2SnapElapsedMs / 190)));
       rig.setIKOverride(null); rig.setLegOverride(null);
       const stand = resolveDefenderStandingPose(arch, input.defenderWeapon, input.idleIdx); const daze = evaluateDefenderReactionPose(arch, 'flinch2', input.idleIdx);
-      rig.setCustomPose(lerpJointPoseRaw(daze, stand, clamp01((t - (BOW_HERESY_HIT2_ABS_MS + 200)) / 360) * 0.55, arch), 0); return;
+      rig.setCustomPose(lerpJointPoseRaw(daze, stand, clamp01((t - (BOW_HERESY_HIT2_ABS_MS + 200)) / 420) * 0.72, arch), 0); return;
     }
-    if (t >= 2040 && t < BOW_HERESY_RAIN_LAST_LAND_MS) {
-      this.ensureDefenderTargets(arch, input.defenderHomeX, input.lanePreset); const u = clamp01((t - 2040) / (BOW_HERESY_RAIN_LAST_LAND_MS - 2040));
+    if (this.firstRainContactOccurred && t >= BOW_HERESY_RAIN_FIRST_LAND_MS && t < BOW_HERESY_RAIN_LAST_LAND_MS) {
+      this.ensureDefenderTargets(arch, input.defenderHomeX, input.lanePreset); const u = clamp01((t - BOW_HERESY_RAIN_FIRST_LAND_MS) / (BOW_HERESY_RAIN_LAST_LAND_MS - BOW_HERESY_RAIN_FIRST_LAND_MS));
       rig.setRootX(input.defenderHomeX + this.hit2TargetOffsetPx + (this.rainTargetOffsetPx - this.hit2TargetOffsetPx) * smoothstep01(u)); rig.setIKOverride(null);
       if (!spec.isFloating) {
         const stride = solveGroundedStrideLegOverride(arch, -1, u, Math.max(4, Math.abs(this.rainTargetOffsetPx - this.hit2TargetOffsetPx)), this.strideScratch);
@@ -425,10 +476,12 @@ export class BowHeresyRuntime {
         this.defLegScratch.frontBootOffsetDeltaX = stride.frontBootOffsetDeltaX; this.defLegScratch.rearBootOffsetDeltaX = stride.rearBootOffsetDeltaX; rig.setLegOverride(this.defLegScratch);
         if (stride.stepIndex !== this.lastBackpedalStepIdx && stride.stepIndex >= 0) { this.lastBackpedalStepIdx = stride.stepIndex; spawnGroundDustFx(input.pools, input.rng, rig.getRootX(), ARENA_FLOOR_Y, 3, '#9b93a8'); }
       }
-      const flinchPulse = Math.abs(Math.sin(t * 0.031)); const base = evaluateDefenderReactionPose(arch, flinchPulse > 0.55 ? 'flinch2' : 'flinch1', input.idleIdx);
-      rig.setCustomPose(clampJointPose({ ...base, pelvisDropPx: base.pelvisDropPx + (arch === 'ColossalPinnacle' ? 1.8 : 2.6) * flinchPulse, torsoLeanRad: -0.14 - 0.08 * flinchPulse, headNodRad: -0.06 + 0.14 * flinchPulse, frontShoulderRad: 0.72 + 0.42 * flinchPulse, frontElbowFlexRad: 1.08, backShoulderRad: 0.62 + 0.36 * flinchPulse, backElbowFlexRad: 1.15, clothSwayBias: 2.3 }, spec), 0);
+      const sinceHit = Math.max(0, t - this.lastRainImpactMs);
+      const flinchPulse = sinceHit < 110 ? Math.pow(1 - sinceHit / 110, 1.25) : 0;
+      const base = evaluateDefenderReactionPose(arch, flinchPulse > 0.45 ? 'flinch2' : 'flinch1', input.idleIdx);
+      rig.setCustomPose(clampJointPose({ ...base, pelvisDropPx: base.pelvisDropPx + (arch === 'ColossalPinnacle' ? 1.8 : 2.6) * flinchPulse, torsoLeanRad: -0.14 - 0.1 * flinchPulse, headNodRad: -0.06 + 0.16 * flinchPulse, frontShoulderRad: 0.72 + 0.44 * flinchPulse, frontElbowFlexRad: 1.08, backShoulderRad: 0.62 + 0.36 * flinchPulse, backElbowFlexRad: 1.15, clothSwayBias: 2.3 }, spec), 0);
       const s = rig.getSockets(); const cv = this.cueVisualScratch; cv.active = true; cv.kind = 'panic_backpedal'; cv.archetypeAdapter = adapter; cv.guardBroken = false; cv.normalizedT = u;
-      cv.emitsRawSparks = false; cv.emitsCrackingWardPane = false; cv.emitsSilverDome = false; cv.emitsSilverGhosts = false; cv.contactX = s.torso.x; cv.contactY = s.torso.y; cv.tremorPx = 0.9; return;
+      cv.emitsRawSparks = false; cv.emitsCrackingWardPane = false; cv.emitsSilverDome = false; cv.emitsSilverGhosts = false; cv.contactX = s.torso.x; cv.contactY = s.torso.y; cv.tremorPx = 0.85 * flinchPulse; return;
     }
     if (t >= BOW_HERESY_RAIN_LAST_LAND_MS && t < BOW_HERESY_HIT4_ABS_MS) {
       this.ensureDefenderTargets(arch, input.defenderHomeX, input.lanePreset); const u = clamp01((t - BOW_HERESY_RAIN_LAST_LAND_MS) / (BOW_HERESY_HIT4_ABS_MS - BOW_HERESY_RAIN_LAST_LAND_MS));

@@ -333,8 +333,8 @@ export const BOW_HERESY_CRIT: ActionScript = {
   id: 'bow_heresy_crit',
   windupMs: 420,
   dashMs: 0,
-  activeMs: 4920,
-  recoveryMs: 1380,
+  activeMs: 4080,
+  recoveryMs: 1100,
   isContinuousRanged: false,
   hits: [
     {
@@ -356,7 +356,7 @@ export const BOW_HERESY_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 1940,
+      t: 1670,
       freezeMs: 110,
       shakePx: 4,
       impactFlash: false,
@@ -365,7 +365,7 @@ export const BOW_HERESY_CRIT: ActionScript = {
       sfxId: 'bow_loose',
     },
     {
-      t: 3200,
+      t: 2960,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

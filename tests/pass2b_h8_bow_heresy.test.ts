@@ -31,7 +31,11 @@ import {
 } from '../src/presentation/render/bow_heresy_fx.ts';
 import { BOW_CRIT_CLIP } from '../src/presentation/render/clips/bow_clips.ts';
 import {
+  BOW_HERESY_BACKHOP_END_MS,
+  BOW_HERESY_BACKHOP_START_MS,
+  BOW_HERESY_COMPRESS_END_MS,
   BOW_HERESY_CRIT_CLIP,
+  BOW_HERESY_DROP_START_MS,
   BOW_HERESY_DURATION_MS,
   BOW_HERESY_GLINT_END_MS,
   BOW_HERESY_GLINT_START_MS,
@@ -40,9 +44,12 @@ import {
   BOW_HERESY_HIT3_ABS_MS,
   BOW_HERESY_HIT4_ABS_MS,
   BOW_HERESY_HOVER_START_MS,
+  BOW_HERESY_LAND_MS,
   BOW_HERESY_LEAP_START_MS,
+  BOW_HERESY_NUKE_FLIGHT_MS,
   BOW_HERESY_NUKE_RELEASE_MS,
   BOW_HERESY_PREFIX_END_MS,
+  BOW_HERESY_RAIN_FIRST_LAND_MS,
   BOW_HERESY_RAIN_LAST_LAND_MS,
 } from '../src/presentation/render/clips/bow_heresy_clip.ts';
 import { getSafeCeilingY } from '../src/presentation/render/clips/clip_contracts.ts';
@@ -101,8 +108,8 @@ function countRegionPixels(comp: DualBufferCompositor, bgAbgr: number, wx0: numb
   return count;
 }
 
-describe('Pass 2B-H8 — 1. Registration, Universal Prefix Law & Ranged 2B-H9..H10 Fallback', () => {
-  it('registers bow_heresy_crit (4 hits 0.10/0.10/0.25/0.55, ~6.8-7.4s real, verbatim prefix) and preserves Daggers/Astral Orb fallback', () => {
+describe('Pass 2B-H8b — 1. Registration, Exact Hit-3 Contact Sync, Fast Nuke & Ranged 2B-H9..H10 Fallback', () => {
+  it('registers bow_heresy_crit (4 hits 0.10/0.10/0.25/0.55, exact Hit-3 rain contact, fast 160ms linear nuke) and preserves Daggers/Astral Orb fallback', () => {
     expect(WEAPON_ACTION_REGISTRY.get('bow_heresy_crit')).toBe(BOW_HERESY_CRIT);
     expect(getWeaponById('bow').heresyCritScript).toBe(BOW_HERESY_CRIT);
     expect(validateActionScript(BOW_HERESY_CRIT).valid).toBe(true);
@@ -120,15 +127,19 @@ describe('Pass 2B-H8 — 1. Registration, Universal Prefix Law & Ranged 2B-H9..H
     expect(getHitAbsoluteTimeMs(BOW_HERESY_CRIT, 0)).toBe(BOW_HERESY_HIT1_ABS_MS);
     expect(getHitAbsoluteTimeMs(BOW_HERESY_CRIT, 1)).toBe(BOW_HERESY_HIT2_ABS_MS);
     expect(getHitAbsoluteTimeMs(BOW_HERESY_CRIT, 2)).toBe(BOW_HERESY_HIT3_ABS_MS);
+    expect(BOW_HERESY_HIT3_ABS_MS).toBeGreaterThanOrEqual(BOW_HERESY_RAIN_FIRST_LAND_MS);
     expect(getHitAbsoluteTimeMs(BOW_HERESY_CRIT, 3)).toBe(BOW_HERESY_HIT4_ABS_MS);
+    expect(BOW_HERESY_HIT4_ABS_MS - BOW_HERESY_NUKE_RELEASE_MS).toBe(BOW_HERESY_NUKE_FLIGHT_MS);
+    expect(BOW_HERESY_NUKE_FLIGHT_MS).toBeGreaterThanOrEqual(140);
+    expect(BOW_HERESY_NUKE_FLIGHT_MS).toBeLessThanOrEqual(185);
+    expect(BOW_HERESY_DROP_START_MS - BOW_HERESY_NUKE_RELEASE_MS).toBeLessThanOrEqual(120);
     expect(BOW_HERESY_CRIT.hits[3]!.freezeMs).toBe(260);
 
     const simMs = getActionTotalDurationMs(BOW_HERESY_CRIT);
     const freezeMs = BOW_HERESY_CRIT.hits.reduce((s, h) => s + h.freezeMs, 0);
-    const realMs = simMs + freezeMs;
     expect(simMs).toBe(BOW_HERESY_DURATION_MS);
-    expect(realMs).toBeGreaterThanOrEqual(6600);
-    expect(realMs).toBeLessThanOrEqual(7600);
+    expect(simMs + freezeMs).toBeGreaterThanOrEqual(5600);
+    expect(simMs + freezeMs).toBeLessThanOrEqual(6600);
 
     expect(DEFAULT_WEAPON_CLIP_REGISTRY.getClip('bow', 'heresy_crit')).toBe(BOW_HERESY_CRIT_CLIP);
     expect(BOW_HERESY_CRIT_CLIP.durationMs).toBe(simMs);
@@ -147,8 +158,8 @@ describe('Pass 2B-H8 — 1. Registration, Universal Prefix Law & Ranged 2B-H9..H
   });
 });
 
-describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging Leap Wake & 0 Sub-Floor / Void Washout', () => {
-  it('enforces VIOL 0 (<= 0.42 rad Bow wrist cap) across all 5 skeletons & upward/downward aim angles at 4ms, 0 NaN', () => {
+describe('Pass 2B-H8b — 2. 4ms VIOL 0, Full-Arm Behind-Torso Overdraw, Continuous Leap Chain & Sleek Slipstream Wake', () => {
+  it('enforces VIOL 0 across all 5 skeletons & aims [-0.46, +0.24] at 4ms AND pulls draw elbow clearly behind & above draw shoulder during aerial overdraw', () => {
     expect(WEAPON_PHYSICS_PROFILES.bow.wristLockCapRad).toBe(0.42);
     for (const arch of SKELETON_ARCHETYPE_IDS) {
       const rig = new SkeletonRig({ archetypeId: arch, rootX: DESKTOP_HERO_X, floorY: ARENA_FLOOR_Y, facing: 1 });
@@ -166,12 +177,19 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
           expect(Number.isFinite(f.sockets.hand_off.x) && Number.isFinite(f.sockets.hand_off.y)).toBe(true);
           expect(f.sockets.hand_main.y, `${arch}@${t}ms hand_main floor`).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2);
           expect(f.sockets.hand_off.y, `${arch}@${t}ms hand_off floor`).toBeLessThanOrEqual(ARENA_FLOOR_Y - 2);
+          // Full-arm behind-torso aerial overdraw: draw arm (frontArmLocal -> hand_main) pulls elbow & hand behind and above shoulder
+          if (t >= 2960 && t <= BOW_HERESY_GLINT_END_MS && aimRad >= 0) {
+            const drawArm = f.frontArmLocal;
+            expect(drawArm.elbowX - drawArm.shoulderX, `${arch} aim=${aimRad} t=${t} draw elbow behind shoulder`).toBeLessThan(-3.5);
+            expect(drawArm.elbowY - drawArm.shoulderY, `${arch} aim=${aimRad} t=${t} draw elbow above shoulder`).toBeLessThan(-1.5);
+            expect(drawArm.handX - drawArm.shoulderX, `${arch} aim=${aimRad} t=${t} draw hand extended behind shoulder`).toBeLessThan(-8.0);
+          }
         }
       }
     }
   }, 20_000);
 
-  it('clamps peak hover strictly below getSafeCeilingY and renders 100% unclipped Hero silhouette (head/torso/legs) on Desktop & Portrait', () => {
+  it('clamps peak hover strictly below getSafeCeilingY and renders 100% unclipped Hero silhouette on Desktop & Portrait', () => {
     const biome = BIOMES[0]!;
     for (const preset of ['desktop', 'portrait'] as const) {
       const safeCeil = getSafeCeilingY(preset);
@@ -205,7 +223,7 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
     }
   }, 20_000);
 
-  it('renders V-notched feather fletching on 1.5x & standard arrows, full-body clinging leap arcs (0 detached floor wire), and unwashed crater with 0 sub-floor pixels', () => {
+  it('renders V-fletching + sleek tapered slipstream wake (0 void washout), continuous ground-to-body leap lightning chain (0 sub-floor), and unwashed crater', () => {
     const bgHex = '#100e18';
     const bgAbgr = hexToAbgr(bgHex);
     const comp = new DualBufferCompositor({ preset: 'desktop', createCanvas: null });
@@ -213,31 +231,26 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
     for (const nocked of [true, false]) {
       comp.clear(bgHex);
       const ang = 0.56;
-      const tipX = 260;
-      const tipY = 128;
-      const len = 18 * BOW_HERESY_NUKE_ARROW_SCALE;
+      const tipX = 280;
+      const tipY = 148;
+      const len = 18.5 * BOW_HERESY_NUKE_ARROW_SCALE;
       const tailX = tipX - Math.cos(ang) * len;
       const tailY = tipY - Math.sin(ang) * len;
       renderBowHeresyFx(comp, {
         active: true, weaponVisual: null, nockedArrowActive: false, nockedTipX: 0, nockedTipY: 0, nockedAngleRad: 0, nockedLengthPx: 15, nockedSummonProgress: 0,
         arrows: [], groundTicks: [],
-        leapWake: { active: false, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: 0, trailDirY: 1 },
+        leapWake: { active: false, takeoffX: DESKTOP_HERO_X, takeoffY: ARENA_FLOOR_Y, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: 0, trailDirY: 1 },
         skyNuke: {
-          active: true, nocked, x: tipX, y: tipY, tailX, tailY, angleRad: ang, progress: nocked ? 0 : 0.4,
-          posProgress: nocked ? 0 : 0.12, isHanging: !nocked, summonProgress: 1, glintActive: false, glintProgress: 0,
-          echo1X: tipX - 12, echo1Y: tipY - 8, echo2X: tipX - 24, echo2Y: tipY - 16,
+          active: true, nocked, x: tipX, y: tipY, tailX, tailY, angleRad: ang, progress: nocked ? 0 : 0.5,
+          posProgress: nocked ? 0 : 0.48, isHanging: false, summonProgress: 1, glintActive: false, glintProgress: 0,
+          echo1X: tipX, echo1Y: tipY, echo2X: tipX, echo2Y: tipY,
         },
         crater: { active: false, x: 0, floorY: ARENA_FLOOR_Y, blastProgress: 1, craterProgress: 1, radiusScale: 1 },
-        tier: 'heresy', simTimeMs: 3000, seed: 0xb008,
+        tier: 'heresy', simTimeMs: 3300, seed: 0xb008,
       });
-      const cosA = Math.cos(ang);
-      const sinA = Math.sin(ang);
-      const perpX = -sinA;
-      const perpY = cosA;
-      const tailPxX = toPx(tailX) - comp.bufferOriginX;
-      const tailPxY = toPx(tailY) - comp.bufferOriginY;
-      let upperVanePx = 0;
-      let lowerVanePx = 0;
+      const cosA = Math.cos(ang); const sinA = Math.sin(ang); const perpX = -sinA; const perpY = cosA;
+      const tailPxX = toPx(tailX) - comp.bufferOriginX; const tailPxY = toPx(tailY) - comp.bufferOriginY;
+      let upperVanePx = 0; let lowerVanePx = 0;
       for (let along = -12; along <= -1; along += 1) {
         for (let perp = 3; perp <= 10; perp += 1) {
           const ux = Math.floor(tailPxX + cosA * along + perpX * perp);
@@ -250,6 +263,13 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
       }
       expect(upperVanePx, `1.5x arrow nocked=${nocked} upper V-vane`).toBeGreaterThanOrEqual(8);
       expect(lowerVanePx, `1.5x arrow nocked=${nocked} lower V-vane`).toBeGreaterThanOrEqual(8);
+      const midShaftX = toPx((tipX + tailX) * 0.5) - comp.bufferOriginX;
+      const midShaftY = toPx((tipY + tailY) * 0.5) - comp.bufferOriginY;
+      expect(comp.lightPixels[midShaftY * comp.width + midShaftX], `nocked=${nocked} 0 void shaft light washout`).toBe(0);
+      if (!nocked) {
+        const wakeX = tailX - Math.cos(ang) * 18; const wakeY = tailY - Math.sin(ang) * 18;
+        expect(countRegionPixels(comp, bgAbgr, wakeX - 10, wakeY - 10, wakeX + 10, wakeY + 10), 'sleek slipstream wake behind fletching').toBeGreaterThan(20);
+      }
     }
 
     comp.clear(bgHex);
@@ -268,28 +288,30 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
     }
     expect(stdFletchPx, 'standard bow_fx compact V-notched fletching').toBeGreaterThanOrEqual(4);
 
-    // 2. Full-body clinging leap electricity — zero detached foot-to-floor vertical wire
+    // Continuous surging ground-to-body leap lightning chain spanning takeoff floor -> mid-arc -> rising body (0 sub-floor bleed)
     comp.clear(bgHex);
     renderBowHeresyFx(comp, {
       active: true, weaponVisual: null, nockedArrowActive: false, nockedTipX: 0, nockedTipY: 0, nockedAngleRad: 0, nockedLengthPx: 15, nockedSummonProgress: 0,
       arrows: [], groundTicks: [],
-      leapWake: { active: true, heroX: 192, liftPx: 88, progress: 0.45, headX: 194, headY: 94, torsoX: 192, torsoY: 108, footY: 128, trailDirX: -0.64, trailDirY: 0.77 },
+      leapWake: { active: true, takeoffX: DESKTOP_HERO_X, takeoffY: ARENA_FLOOR_Y, heroX: 176, liftPx: 88, progress: 0.32, headX: 178, headY: 94, torsoX: 176, torsoY: 108, footY: 128, trailDirX: -0.58, trailDirY: 0.81 },
       skyNuke: { active: false, nocked: false, x: 0, y: 0, tailX: 0, tailY: 0, angleRad: 0, progress: 0, posProgress: 0, isHanging: false, summonProgress: 0, glintActive: false, glintProgress: 0, echo1X: 0, echo1Y: 0, echo2X: 0, echo2Y: 0 },
       crater: { active: false, x: 0, floorY: ARENA_FLOOR_Y, blastProgress: 1, craterProgress: 1, radiusScale: 1 },
       tier: 'heresy', simTimeMs: 2260, seed: 0xb008,
     });
-    expect(countRegionPixels(comp, bgAbgr, 174, 90, 206, 134), 'body-clinging leap arcs around torso/head/legs').toBeGreaterThan(80);
-    expect(countRegionPixels(comp, bgAbgr, 184, 158, 200, 208), '0 detached vertical floor wire below airborne boots').toBe(0);
+    expect(countSubFloorPixels(comp, bgAbgr), 'leap chain 0 sub-floor bleed').toEqual({ color: 0, light: 0 });
+    expect(countRegionPixels(comp, bgAbgr, DESKTOP_HERO_X - 14, ARENA_FLOOR_Y - 18, DESKTOP_HERO_X + 16, ARENA_FLOOR_Y), 'takeoff ground-burst sparks').toBeGreaterThan(24);
+    expect(countRegionPixels(comp, bgAbgr, 126, 142, 168, 196), 'continuous mid-air chain between floor and Hero').toBeGreaterThan(36);
+    expect(countRegionPixels(comp, bgAbgr, 158, 90, 192, 134), 'upper chain clinging around rising torso/head/legs').toBeGreaterThan(60);
 
-    // 3. Jagged crater blast: 0 sub-floor pixels & unwashed #08070d void core
+    // Jagged crater blast: 0 sub-floor pixels & unwashed #08070d void core
     comp.clear(bgHex);
     renderBowHeresyFx(comp, {
       active: true, weaponVisual: null, nockedArrowActive: false, nockedTipX: 0, nockedTipY: 0, nockedAngleRad: 0, nockedLengthPx: 15, nockedSummonProgress: 0,
       arrows: [], groundTicks: [],
-      leapWake: { active: false, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: 0, trailDirY: 1 },
+      leapWake: { active: false, takeoffX: DESKTOP_HERO_X, takeoffY: ARENA_FLOOR_Y, heroX: 0, liftPx: 0, progress: 0, headX: 0, headY: 0, torsoX: 0, torsoY: 0, footY: ARENA_FLOOR_Y, trailDirX: 0, trailDirY: 1 },
       skyNuke: { active: false, nocked: false, x: 0, y: 0, tailX: 0, tailY: 0, angleRad: 0, progress: 0, posProgress: 0, isHanging: false, summonProgress: 0, glintActive: false, glintProgress: 0, echo1X: 0, echo1Y: 0, echo2X: 0, echo2Y: 0 },
       crater: { active: true, x: DESKTOP_ENEMY_X, floorY: ARENA_FLOOR_Y, blastProgress: 0.3, craterProgress: 0.2, radiusScale: 1.1 },
-      tier: 'heresy', simTimeMs: 3720, seed: 0xb008,
+      tier: 'heresy', simTimeMs: 3480, seed: 0xb008,
     });
     expect(countSubFloorPixels(comp, bgAbgr)).toEqual({ color: 0, light: 0 });
     const ccx = toPx(DESKTOP_ENEMY_X) - comp.bufferOriginX;
@@ -300,17 +322,21 @@ describe('Pass 2B-H8 — 2. 4ms VIOL 0 Sweep, Safe Ceiling, Fletching, Clinging 
   });
 });
 
-describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades Across All 5 Skeletons (Desktop & Portrait)', () => {
-  it('enforces 24-28 staggered overlapping rain arrows through u ~ 0.30 of Hit-4 straight-line hang-then-accelerate dive', () => {
+describe('Pass 2B-H8b — 3. Steep Skyward->Rain Sync, Fast Linear Nuke & Straight-Down Drop -> Coiled Dash Home Across All 5 Skeletons', () => {
+  it('enforces 26-arrow rain synced to Hit-3 first arrival through u ~ 0.30 of fast linear Sky-Nuke (speed variance < 1.35x, 0 hang stall)', () => {
     expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeGreaterThanOrEqual(24);
     expect(BOW_HERESY_RAIN_ARROW_COUNT).toBeLessThanOrEqual(28);
     const sched = computeBowHeresyRainWaveSchedule(BOW_HERESY_RAIN_ARROW_COUNT);
     expect(sched).toHaveLength(BOW_HERESY_RAIN_ARROW_COUNT);
+    expect(sched[0]!.hitsBody).toBe(true);
+    expect(sched[0]!.arrivalMs).toBe(BOW_HERESY_HIT3_ABS_MS);
     const firstArrival = Math.min(...sched.map((e) => e.arrivalMs));
     const lastArrival = Math.max(...sched.map((e) => e.arrivalMs));
-    expect(lastArrival - firstArrival).toBeGreaterThanOrEqual(1200);
+    expect(firstArrival).toBe(BOW_HERESY_RAIN_FIRST_LAND_MS);
     expect(lastArrival).toBe(BOW_HERESY_RAIN_LAST_LAND_MS);
-    const nukeUAtRainEnd = (BOW_HERESY_RAIN_LAST_LAND_MS - BOW_HERESY_NUKE_RELEASE_MS) / (BOW_HERESY_HIT4_ABS_MS - BOW_HERESY_NUKE_RELEASE_MS);
+    expect(lastArrival - firstArrival).toBeGreaterThanOrEqual(1100);
+
+    const nukeUAtRainEnd = (BOW_HERESY_RAIN_LAST_LAND_MS - BOW_HERESY_NUKE_RELEASE_MS) / BOW_HERESY_NUKE_FLIGHT_MS;
     const nukePosAtRainEnd = sampleBowHeresyNukeCurve(nukeUAtRainEnd).posU;
     expect(nukePosAtRainEnd).toBeGreaterThanOrEqual(0.24);
     expect(nukePosAtRainEnd).toBeLessThanOrEqual(0.38);
@@ -318,18 +344,23 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
     expect(sampleBowHeresyLeapProgress(0.25)).toBeGreaterThan(0.65);
     expect(1 - sampleBowHeresyLeapProgress(0.75)).toBeLessThan(0.01);
 
-    // Sky-Nuke hang-then-accelerate curve: diveSpeed > hangSpeed * 2.0
-    const hangSample = sampleBowHeresyNukeCurve(0.18);
-    const diveSample = sampleBowHeresyNukeCurve(0.86);
-    expect(hangSample.isHanging).toBe(true);
-    expect(diveSample.isHanging).toBe(false);
-    expect(diveSample.speedRatio).toBeGreaterThan(hangSample.speedRatio * 2.0);
+    let minSpd = Infinity;
+    let maxSpd = -Infinity;
+    for (let u = 0; u <= 1.0001; u += 0.05) {
+      const s = sampleBowHeresyNukeCurve(Math.min(1, u));
+      expect(s.isHanging).toBe(false);
+      if (s.speedRatio < minSpd) minSpd = s.speedRatio;
+      if (s.speedRatio > maxSpd) maxSpd = s.speedRatio;
+    }
+    expect(maxSpd / minSpd).toBeLessThan(1.35);
   });
 
   for (const preset of ['desktop', 'portrait'] as const) {
-    it(`executes downward aerial overdraw, continuous 26-arrow rain, straight-line sky-nuke, crater blast & Hero landing on ${preset}`, () => {
+    it(`executes steep skyward split -> exact contact Hit-3 -> fast linear nuke -> straight-down hover-X drop -> coiled back-hop home on ${preset}`, () => {
       const heroHomeX = preset === 'portrait' ? PORTRAIT_HERO_X : DESKTOP_HERO_X;
       const enemyHomeX = preset === 'portrait' ? PORTRAIT_ENEMY_X : DESKTOP_ENEMY_X;
+      const hoverPlan = computeBowHeresyHoverPlan({ attackerArchetype: 'Humanoid', lanePreset: preset });
+      const hoverX = heroHomeX + hoverPlan.hoverOffsetX;
 
       for (const arch of SKELETON_ARCHETYPE_IDS) {
         const clock = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
@@ -340,7 +371,10 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
         const script = choreo.playMeleeAction({ weaponId: 'bow', verdict: 'Crit', targetHp: 600, targetMaxHp: 600 });
         expect(script.id).toBe('bow_heresy_crit');
 
-        let sawSkywardTriShot = false;
+        let sawSteepSkywardLaunch = false;
+        let sawSkywardTurnDown = false;
+        let sawPreContactRainCue = false;
+        let sawPreContactHit3Flash = false;
         let sawSimultaneousRainAndLeap = false;
         let sawRainDuringNukeLaunch = false;
         let sawEarlyBlindedCue = false;
@@ -348,6 +382,10 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
         let sawLateUpwardGuard = false;
         let sawGlint = false;
         let sawCrater = false;
+        let sawHoverXTouchdown = false;
+        let sawBackHopMidAir = false;
+        let maxDropXDrift = 0;
+        let flippedBackward = false;
         let maxHeroLift = 0;
         let minHoverBowAngle = Infinity;
         let maxHoverLegAsym = 0;
@@ -357,20 +395,37 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
         let maxDefX = enemyHomeX;
         const nukeFlightPts: { x: number; y: number }[] = [];
 
-        step(7600, 12, (s) => {
+        step(6400, 12, (s) => {
           maxCamAbs = Math.max(maxCamAbs, Math.abs(s.camera.x));
           const t = s.actionElapsedMs;
           const bh = s.bowHeresy;
+          if (s.attacker.facing !== 1) flippedBackward = true;
           if (s.attacker.airborneLiftPx > maxHeroLift) maxHeroLift = s.attacker.airborneLiftPx;
           if (s.defender.x > maxDefX) maxDefX = s.defender.x;
-          if (t >= BOW_HERESY_HIT2_ABS_MS && t < 2040) maxHit2Snap = Math.max(maxHit2Snap, s.defender.x - enemyHomeX);
-          if (t >= 2040 && t < BOW_HERESY_HIT4_ABS_MS) maxRainPush = Math.max(maxRainPush, s.defender.x - enemyHomeX);
+          if (t >= BOW_HERESY_HIT2_ABS_MS && t < BOW_HERESY_RAIN_FIRST_LAND_MS) maxHit2Snap = Math.max(maxHit2Snap, s.defender.x - enemyHomeX);
+          if (t >= BOW_HERESY_RAIN_FIRST_LAND_MS && t < BOW_HERESY_HIT4_ABS_MS) maxRainPush = Math.max(maxRainPush, s.defender.x - enemyHomeX);
+
+          if (t >= BOW_HERESY_HIT2_ABS_MS + 250 && t < BOW_HERESY_RAIN_FIRST_LAND_MS - 4) {
+            if (s.activeDefenderCue?.active && s.activeDefenderCue.kind === 'panic_backpedal') sawPreContactRainCue = true;
+            if (s.defender.hitFlashHex === '#ffffff') sawPreContactHit3Flash = true;
+          }
+          if (t >= BOW_HERESY_DROP_START_MS && t <= BOW_HERESY_COMPRESS_END_MS - 12) {
+            maxDropXDrift = Math.max(maxDropXDrift, Math.abs(s.attacker.x - hoverX));
+          }
+          if (t >= BOW_HERESY_LAND_MS && t < BOW_HERESY_COMPRESS_END_MS && Math.abs(s.attacker.x - hoverX) <= 1.0 && s.attacker.airborneLiftPx === 0) {
+            sawHoverXTouchdown = true;
+          }
+          if (t >= BOW_HERESY_BACKHOP_START_MS + 40 && t <= BOW_HERESY_BACKHOP_END_MS - 40 && s.attacker.x < hoverX - 4 && s.attacker.x > heroHomeX + 4 && s.attacker.airborneLiftPx > 2) {
+            sawBackHopMidAir = true;
+          }
 
           if (bh) {
-            if (bh.arrows.filter((a) => a.kind === 'skyward').length === 3) sawSkywardTriShot = true;
+            const sky = bh.arrows.filter((a) => a.kind === 'skyward');
+            if (sky.length === 3 && sky.every((a) => a.progress < 0.25 && a.angleRad <= -0.85)) sawSteepSkywardLaunch = true;
+            if (sky.length === 3 && sky.every((a) => a.progress > 0.82 && a.angleRad > 0.35)) sawSkywardTurnDown = true;
             const rainActive = bh.arrows.some((a) => a.kind === 'rain');
             if (rainActive && t >= BOW_HERESY_LEAP_START_MS + 40 && s.attacker.airborneLiftPx > 20) sawSimultaneousRainAndLeap = true;
-            if (rainActive && t >= BOW_HERESY_NUKE_RELEASE_MS + 40 && t < BOW_HERESY_RAIN_LAST_LAND_MS) sawRainDuringNukeLaunch = true;
+            if (rainActive && t >= BOW_HERESY_NUKE_RELEASE_MS + 12 && t < BOW_HERESY_RAIN_LAST_LAND_MS) sawRainDuringNukeLaunch = true;
             if (t >= BOW_HERESY_HOVER_START_MS + 100 && t < BOW_HERESY_NUKE_RELEASE_MS - 40 && bh.weaponVisual) {
               minHoverBowAngle = Math.min(minHoverBowAngle, bh.weaponVisual.aimAngleRad);
               const f = s.attacker.frame;
@@ -397,20 +452,26 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
         });
 
         expect(maxCamAbs, `${preset}/${arch} anchored camera`).toBeLessThanOrEqual(0.01);
-        expect(sawSkywardTriShot, `${preset}/${arch} skyward tri-shot`).toBe(true);
+        expect(flippedBackward, `${preset}/${arch} facing=+1 throughout`).toBe(false);
+        expect(sawSteepSkywardLaunch, `${preset}/${arch} steep skyward tri-shot <= -0.85 rad`).toBe(true);
+        expect(sawSkywardTurnDown, `${preset}/${arch} skyward arc curves down into rain`).toBe(true);
+        expect(sawPreContactRainCue, `${preset}/${arch} 0 pre-contact rain flinch`).toBe(false);
+        expect(sawPreContactHit3Flash, `${preset}/${arch} 0 pre-contact Hit-3 white flash`).toBe(false);
         expect(sawSimultaneousRainAndLeap, `${preset}/${arch} rain overlaps leap`).toBe(true);
-        expect(sawRainDuringNukeLaunch, `${preset}/${arch} rain overlaps nuke dive`).toBe(true);
+        expect(sawRainDuringNukeLaunch, `${preset}/${arch} rain overlaps fast nuke launch`).toBe(true);
         expect(sawEarlyBlindedCue, `${preset}/${arch} zero early blinded stand-around`).toBe(false);
         expect(sawPanicBackpedal, `${preset}/${arch} continuous rain panic_backpedal`).toBe(true);
         expect(sawLateUpwardGuard, `${preset}/${arch} split-second upward guard`).toBe(true);
         expect(sawGlint, `${preset}/${arch} tip-locked 340ms glint`).toBe(true);
         expect(sawCrater, `${preset}/${arch} crater shockwave`).toBe(true);
+        expect(maxDropXDrift, `${preset}/${arch} straight-down vertical drop at hoverX`).toBeLessThanOrEqual(1.0);
+        expect(sawHoverXTouchdown, `${preset}/${arch} touchdown beneath hoverX`).toBe(true);
+        expect(sawBackHopMidAir, `${preset}/${arch} coiled back-hop home`).toBe(true);
         expect(maxHeroLift, `${preset}/${arch} sky-hover altitude`).toBeGreaterThanOrEqual(preset === 'portrait' ? 84 : 104);
         expect(minHoverBowAngle, `${preset}/${arch} downward hover bow angle >= +0.42 rad`).toBeGreaterThanOrEqual(0.42);
         expect(maxHoverLegAsym, `${preset}/${arch} asymmetric aerial legs`).toBeGreaterThanOrEqual(4.0);
 
-        // Straight-line 1.5x Sky-Nuke trajectory (0 perpendicular deviation from start->target chord)
-        expect(nukeFlightPts.length, `${preset}/${arch} sky-nuke flight samples`).toBeGreaterThanOrEqual(10);
+        expect(nukeFlightPts.length, `${preset}/${arch} fast linear sky-nuke flight samples`).toBeGreaterThanOrEqual(8);
         const p0 = nukeFlightPts[0]!;
         const pN = nukeFlightPts[nukeFlightPts.length - 1]!;
         const chordLen = Math.max(1, Math.hypot(pN.x - p0.x, pN.y - p0.y));
@@ -431,6 +492,7 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
 
         const end = choreo.getSnapshot();
         expect(end.triggeredGates).toHaveLength(4);
+        expect(end.triggeredGates[2]!.firedAtActionMs, `${preset}/${arch} Hit-3 on or after first rain arrow contact`).toBeGreaterThanOrEqual(BOW_HERESY_RAIN_FIRST_LAND_MS);
         expect(end.attacker.x).toBeCloseTo(heroHomeX, 1);
         expect(end.attacker.airborneLiftPx).toBe(0);
         expect(Math.abs(end.defender.x - enemyHomeX)).toBeLessThanOrEqual(2);
@@ -439,8 +501,8 @@ describe('Pass 2B-H8 — 3. Eclipse Sky-Hover Live Choreography & All 5 Upgrades
   }
 });
 
-describe('Pass 2B-H8 — 4. Undodgeable Parity, Layer 4 #ffffff PHYSICAL Flash, [L] Lethal Lock & [S] Surrender', () => {
-  it('enforces undodgeable Bow Heresy vs dodgeable Standard bow_crit, Layer 4 #ffffff flash, [L] lethal stop collapse & [S] pendingSurrender landing wait', () => {
+describe('Pass 2B-H8b — 4. Undodgeable Parity, Layer 4 #ffffff PHYSICAL Flash, [L] Lethal Lock & [S] Surrender', () => {
+  it('enforces undodgeable Bow Heresy vs dodgeable Standard bow_crit, Layer 4 #ffffff flash, [L] lethal stop collapse & [S] pendingSurrender home wait', () => {
     const c1 = new MasterClock({ initialPhase: 'ACTION_CINEMATIC', timeScale: 1 });
     const hChoreo = new BattleChoreographer({ clock: c1, pools: createRenderPools(), attackerWeapon: 'bow' });
     hChoreo.setHeresyTier('heresy');
@@ -449,7 +511,7 @@ describe('Pass 2B-H8 — 4. Undodgeable Parity, Layer 4 #ffffff PHYSICAL Flash, 
 
     let sawWhitePhysicalFlash = false;
     let sawDodgeGhost = false;
-    stepH(7600, 12, (s) => {
+    stepH(6400, 12, (s) => {
       if (s.defender.hitFlashHex === '#ffffff') sawWhitePhysicalFlash = true;
       if (s.defender.dodgeGhosts.length > 0) sawDodgeGhost = true;
     });
@@ -471,7 +533,7 @@ describe('Pass 2B-H8 — 4. Undodgeable Parity, Layer 4 #ffffff PHYSICAL Flash, 
     const stepL = createStepper(c3, lethalChoreo);
     lethalChoreo.playMeleeAction({ weaponId: 'bow', verdict: 'Crit', forceLethal: true, targetHp: 80, targetMaxHp: 180 });
     let collapsedMidAir = false;
-    stepL(7600, 12, (s) => {
+    stepL(6400, 12, (s) => {
       if (s.deathBeat === 'flat' && s.defender.airborneLiftPx > 2) collapsedMidAir = true;
     });
     const lEnd = lethalChoreo.getSnapshot();
@@ -490,7 +552,7 @@ describe('Pass 2B-H8 — 4. Undodgeable Parity, Layer 4 #ffffff PHYSICAL Flash, 
     expect(surrChoreo.requestSurrender()).toBe('queued');
     expect(surrChoreo.isPendingSurrender()).toBe(true);
     let startedEarly = false;
-    stepS(8000, 16, (s) => {
+    stepS(7200, 16, (s) => {
       if (s.surrenderRunning && (s.actionRunning || s.attacker.airborneLiftPx > 0.5 || Math.abs(s.attacker.x - DESKTOP_HERO_X) > 1.5)) {
         startedEarly = true;
       }
