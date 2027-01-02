@@ -10,6 +10,8 @@ import { BattleChoreographer } from '../src/presentation/battle/choreographer.ts
 import {
   GAUNTLETS_HERESY_APEX_LIFT_PX,
   GAUNTLETS_HERESY_CRATER_DURATION_MS,
+  GAUNTLETS_HERESY_CRATER_HOLD_MS,
+  GAUNTLETS_HERESY_CRATER_RISE_MS,
   computeGauntletsHeresyOverheadPlan,
   resolveActionScriptAndClip,
 } from '../src/presentation/battle/heresy_crit_runtime.ts';
@@ -172,6 +174,64 @@ describe('Pass 2B-H5 — 2. Full 4ms VIOL 0 Sweep, Clasped Fists, Safe Ceiling &
       expect(comp.lightPixels[midLy * comp.width + centerLx], `${preset} 0 void-core light washout`).toBe(0);
     }
   });
+
+  it('renders 100% intact airborne Hero silhouette (raised fists, head, torso, and legs) with 0 scratch/top clipping post-warp on Desktop & Portrait across all 5 skeletons', () => {
+    const bgHex = '#100e18';
+    const bgAbgr = hexToAbgr(bgHex);
+    const countNonBgBox = (comp: DualBufferCompositor, wx: number, wy: number, halfPx = 7): number => {
+      const cx = toPx(wx) - comp.bufferOriginX;
+      const cy = toPx(wy) - comp.bufferOriginY;
+      let count = 0;
+      for (let y = Math.max(0, cy - halfPx); y <= Math.min(comp.height - 1, cy + halfPx); y += 1) {
+        const row = y * comp.width;
+        for (let x = Math.max(0, cx - halfPx); x <= Math.min(comp.width - 1, cx + halfPx); x += 1) {
+          if ((comp.colorPixels[row + x] ?? bgAbgr) !== bgAbgr) count += 1;
+        }
+      }
+      return count;
+    };
+
+    for (const preset of ['desktop', 'portrait'] as const) {
+      const safeCeil = getSafeCeilingY(preset);
+      const topBarPx = preset === 'portrait' ? 32 : 40;
+      for (const arch of SKELETON_ARCHETYPE_IDS) {
+        const plan = computeGauntletsHeresyOverheadPlan({
+          attackerArchetype: 'Humanoid', defenderArchetype: arch,
+          attackerHomeX: preset === 'portrait' ? PORTRAIT_HERO_X : DESKTOP_HERO_X,
+          dashX: (preset === 'portrait' ? PORTRAIT_ENEMY_X : DESKTOP_ENEMY_X) - 30,
+          defenderHomeX: preset === 'portrait' ? PORTRAIT_ENEMY_X : DESKTOP_ENEMY_X,
+          lanePreset: preset,
+        });
+        const rig = new SkeletonRig({ archetypeId: 'Humanoid', rootX: plan.heroOverheadX, floorY: ARENA_FLOOR_Y, facing: 1 });
+        rig.setAirborneLiftPx(plan.heroOverheadLiftPx);
+        rig.setLegOverride({ phase: 'air_tuck', phaseProgress: 0.52 });
+        applyWeaponActionClipPlayback(rig, 'gauntlets', 'heresy_crit', 2020, 0, 0, DEFAULT_WEAPON_CLIP_REGISTRY);
+        const frame = rig.getSolvedFrame();
+        const s = frame.sockets;
+        expect(s.head.y, `${preset}/${arch} head below safeCeiling`).toBeGreaterThanOrEqual(safeCeil);
+        expect(s.hand_main.y, `${preset}/${arch} fist below safeCeiling`).toBeGreaterThanOrEqual(safeCeil);
+
+        for (const alpha of [1, 0.5] as const) {
+          const comp = new DualBufferCompositor({ preset, createCanvas: null });
+          comp.clear(bgHex);
+          rig.render(comp, { biomeRimHex: '#a3b3cc', renderAlpha: alpha });
+          const headPx = countNonBgBox(comp, s.head.x, s.head.y, 7);
+          const torsoPx = countNonBgBox(comp, s.torso.x, s.torso.y, 8);
+          const fistPx = countNonBgBox(comp, s.hand_main.x, s.hand_main.y, 6);
+          const legPx = countNonBgBox(comp, frame.rootX + frame.frontLegLocal.kneeX, frame.floorY + frame.frontLegLocal.kneeY, 7);
+          expect(headPx, `${preset}/${arch} alpha=${alpha} head pixels`).toBeGreaterThan(20);
+          expect(torsoPx, `${preset}/${arch} alpha=${alpha} torso pixels`).toBeGreaterThan(30);
+          expect(fistPx, `${preset}/${arch} alpha=${alpha} raised fist pixels`).toBeGreaterThan(10);
+          expect(legPx, `${preset}/${arch} alpha=${alpha} tucked leg pixels`).toBeGreaterThan(16);
+          let clippedAtTopBar = 0;
+          for (let x = 0; x < comp.width; x += 1) {
+            if ((comp.colorPixels[topBarPx * comp.width + x] ?? bgAbgr) !== bgAbgr) clippedAtTopBar += 1;
+          }
+          expect(clippedAtTopBar, `${preset}/${arch} alpha=${alpha} 0 top cinema-bar clip`).toBe(0);
+        }
+      }
+    }
+  });
 });
 
 describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Desktop & Portrait)', () => {
@@ -216,6 +276,9 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
         let sawHeroCraterLanded = false;
         let sawHeroBackHopLift = false;
         let sawBackwardFlip = false;
+        let craterFlatStartMs = -1;
+        let craterFlatEndMs = -1;
+        let defFlatAtBackhopStart = false;
         let maxDefDriftX = 0;
         let minHeroTopY = Infinity;
         let minDefTopY = Infinity;
@@ -262,12 +325,22 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
           if (t >= GAUNTLETS_HERESY_LAND_MS + 20 && t <= GAUNTLETS_HERESY_COMPRESS_END_MS) {
             if (snap.attacker.airborneLiftPx === 0) sawHeroCraterLanded = true;
           }
+          const downThresh = arch === 'ColossalPinnacle' ? 0.2 : arch === 'HeavyBrute' ? 0.5 : 0.85;
+          if (t > GAUNTLETS_HERESY_HIT5_ABS_MS + 40 && snap.defender.airborneLiftPx === 0 && snap.defender.collapseProgress >= downThresh) {
+            if (craterFlatStartMs < 0) craterFlatStartMs = t;
+            craterFlatEndMs = t;
+            if (t >= GAUNTLETS_HERESY_BACKHOP_START_MS) defFlatAtBackhopStart = true;
+          }
           if (t >= GAUNTLETS_HERESY_BACKHOP_START_MS + 120 && t <= GAUNTLETS_HERESY_DURATION_MS - 120) {
             if (snap.attacker.airborneLiftPx > 3) sawHeroBackHopLift = true;
           }
         });
 
         const endSnap = choreo.getSnapshot();
+        expect(GAUNTLETS_HERESY_CRATER_HOLD_MS).toBeGreaterThanOrEqual(580);
+        expect(GAUNTLETS_HERESY_CRATER_RISE_MS).toBeGreaterThanOrEqual(360);
+        expect(craterFlatEndMs - craterFlatStartMs, `${preset}/${arch} weighty crater dwell >= 540ms`).toBeGreaterThanOrEqual(540);
+        expect(defFlatAtBackhopStart, `${preset}/${arch} defender still flat when Hero starts back-hop`).toBe(true);
         expect(minHeroTopY, `${preset}/${arch} Hero strictly below safeCeilingY`).toBeGreaterThanOrEqual(safeCeil);
         expect(minDefTopY, `${preset}/${arch} Defender strictly below safeCeilingY`).toBeGreaterThanOrEqual(safeCeil);
         expect(maxDefDriftX, `${preset}/${arch} 0 horizontal knockback`).toBeLessThanOrEqual(0.5);
@@ -291,7 +364,7 @@ describe('Pass 2B-H5 — 3. Apex Spike Invariants Across All 5 Skeletons (Deskto
         expect(endSnap.defender.collapseProgress, `${preset}/${arch} Defender back in idle`).toBe(0);
         expect(endSnap.triggeredGates).toHaveLength(5);
       }
-    });
+    }, 15_000);
   }
 
   it('renders 0 connecting-line pixels between ground origin and mid-air overhead destination during 160ms eclipse_warp_strips', () => {

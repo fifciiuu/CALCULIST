@@ -134,6 +134,8 @@ export function applySampledClipToRig(
   const floorY = rig.getFloorY();
   const facing = rig.getFacing();
   const scaleY = spec.pelvisHeightPx / 18;
+  const armScale = (spec.upperArmLengthPx + spec.foreArmLengthPx) / 16.6;
+  const useShoulderRetarget = armScale < scaleY;
   const isNeutralPhase = sample.phase === 'land' || sample.phase === 'backHop';
   const swordAimRad =
     weaponId === 'sword' && !isNeutralPhase && sample.phase !== 'dashCarry'
@@ -182,9 +184,20 @@ export function applySampledClipToRig(
   const legPelvisSagY = spec.isFloating
     ? 0
     : Math.max(0, solved.pelvisLocalY - (-spec.pelvisHeightPx + sample.pelvisDropPx + extraPelvisSagPx));
-  const liftY = floorY - rig.getAirborneLiftPx();
-  const rawPivotX = rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing;
-  const rawPivotY = liftY + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY;
+  const hoverLiftY = spec.isFloating ? spec.hoverBasePx + solved.pose.hoverOffsetPx : 0;
+  const targetOriginY = floorY - rig.getAirborneLiftPx() - hoverLiftY;
+  const hChestX = sample.rootOffsetX + Math.sin(sample.torsoLeanRad) * 12;
+  const hChestY = -18 + sample.pelvisDropPx - Math.cos(sample.torsoLeanRad) * 12;
+  const hFrontShX = hChestX - 4.8;
+  const hFrontShY = hChestY + 1.2;
+  let rawPivotX = rootX + (sample.rootOffsetX + sample.weaponPivotLocalX * scaleY) * facing;
+  let rawPivotY = targetOriginY + sample.weaponPivotLocalY * scaleY + extraPelvisSagPx + legPelvisSagY;
+  if (useShoulderRetarget) {
+    const dxH = sample.rootOffsetX + sample.weaponPivotLocalX - hFrontShX;
+    const dyH = sample.weaponPivotLocalY - hFrontShY;
+    rawPivotX = rootX + (solved.frontArmLocal.shoulderX + dxH * armScale) * facing;
+    rawPivotY = floorY + solved.frontArmLocal.shoulderY + dyH * armScale;
+  }
 
   let weaponPivot = { x: rawPivotX, y: rawPivotY };
   const shoulderAimRad =
@@ -207,7 +220,7 @@ export function applySampledClipToRig(
                     : orbAimRad;
   if (Math.abs(shoulderAimRad) > 1e-4) {
     const shX = rootX + solved.frontArmLocal.shoulderX * facing;
-    const shY = liftY + solved.frontArmLocal.shoulderY;
+    const shY = floorY + solved.frontArmLocal.shoulderY;
     weaponPivot = rotatePointAroundShoulder(rawPivotX, rawPivotY, shX, shY, shoulderAimRad, facing);
   }
 
@@ -285,8 +298,28 @@ export function applySampledClipToRig(
   let offTargetWorld = grip.offTargetWorld;
   const combinedViolations: AnatomyViolation[] = [...grip.violations];
   if (hasIndependentOffHand) {
-    const rawOffX = rootX + (sample.rootOffsetX + (sample.offHandLocalX ?? 0) * scaleY) * facing;
-    const rawOffY = liftY + (sample.offHandLocalY ?? -22) * scaleY + extraPelvisSagPx + legPelvisSagY;
+    let rawOffX = rootX + (sample.rootOffsetX + (sample.offHandLocalX ?? 0) * scaleY) * facing;
+    let rawOffY = targetOriginY + (sample.offHandLocalY ?? -22) * scaleY + extraPelvisSagPx + legPelvisSagY;
+    const wandBraceDist =
+      weaponId === 'wand'
+        ? Math.hypot((sample.offHandLocalX ?? 0) - sample.weaponPivotLocalX, (sample.offHandLocalY ?? -22) - sample.weaponPivotLocalY)
+        : 99;
+    const wandBraceWeight = wandBraceDist <= 4.5 ? 1 : wandBraceDist >= 9.5 ? 0 : 1 - (wandBraceDist - 4.5) / 5.0;
+    if (useShoulderRetarget) {
+      if (weaponId === 'wand' && wandBraceWeight > 0.5) {
+        const dxM = (sample.offHandLocalX ?? 0) - sample.weaponPivotLocalX;
+        const dyM = (sample.offHandLocalY ?? -22) - sample.weaponPivotLocalY;
+        rawOffX = rawPivotX + dxM * armScale * facing;
+        rawOffY = rawPivotY + dyM * armScale;
+      } else {
+        const hBackShX = hChestX + 4.3;
+        const hBackShY = hChestY + 1.2;
+        const dxB = sample.rootOffsetX + (sample.offHandLocalX ?? 0) - hBackShX;
+        const dyB = (sample.offHandLocalY ?? -22) - hBackShY;
+        rawOffX = rootX + (solved.backArmLocal.shoulderX + dxB * armScale) * facing;
+        rawOffY = floorY + solved.backArmLocal.shoulderY + dyB * armScale;
+      }
+    }
     let offPt = { x: rawOffX, y: rawOffY };
     const offAimRad =
       weaponId === 'gauntlets'
@@ -295,13 +328,13 @@ export function applySampledClipToRig(
           ? bowAimRad
           : weaponId === 'throwing_daggers'
             ? daggersAimRad
-            : weaponId === 'wand' && Math.hypot(rawOffX - rawPivotX, rawOffY - rawPivotY) <= 6.5
-              ? wandAimRad
+            : weaponId === 'wand'
+              ? wandAimRad * wandBraceWeight
               : 0;
     if (Math.abs(offAimRad) > 1e-4) {
       const shRef = weaponId === 'wand' ? solved.frontArmLocal : solved.backArmLocal;
       const bShX = rootX + shRef.shoulderX * facing;
-      const bShY = liftY + shRef.shoulderY;
+      const bShY = floorY + shRef.shoulderY;
       offPt = rotatePointAroundShoulder(rawOffX, rawOffY, bShX, bShY, offAimRad, facing);
     }
     const backIk = solveTwoBoneIK({

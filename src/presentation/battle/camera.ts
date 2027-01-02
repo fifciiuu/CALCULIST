@@ -36,9 +36,9 @@ export function computeCameraTargetLeadX(
   isPortrait: boolean,
   isBacklash: boolean,
 ): number {
-  if (isBacklash) return 0;
+  if (isBacklash || !Number.isFinite(maxDashSpanX) || Math.abs(maxDashSpanX) < 1) return 0;
   const maxLead = isPortrait ? MAX_CAMERA_LEAD_PORTRAIT : MAX_CAMERA_LEAD_DESKTOP;
-  const span = Math.max(1, Math.abs(maxDashSpanX));
+  const span = Math.abs(maxDashSpanX);
   const ratio = clamp(dashDisplacementX / span, -1, 1);
   return ratio * maxLead;
 }

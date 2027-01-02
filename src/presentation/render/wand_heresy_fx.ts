@@ -10,6 +10,7 @@ import {
 
 export const WAND_HERESY_RAIL_PEAK_OUTER_HALF_LOGICAL_PX = 8.8;
 export const WAND_HERESY_RAIL_RING_COUNT = 3;
+export const WAND_HERESY_FIREBALL_VOID_RADII_LOGICAL_PX: readonly [number, number, number] = [4.65, 5.35, 6.1];
 
 export interface WandHeresyDartVisual {
   readonly tierIndex: 0 | 1 | 2; readonly x: number; readonly y: number;
@@ -27,6 +28,9 @@ export interface WandHeresyFxVisual {
   readonly railTargetX: number; readonly railTargetY: number; readonly railExitX: number; readonly railExitY: number;
   readonly railProgress: number;
   readonly smokeActive: boolean; readonly smokeX: number; readonly smokeY: number; readonly smokeProgress: number;
+  readonly conductorTrailXY?: Float32Array | undefined;
+  readonly conductorTrailCount?: number | undefined;
+  readonly conductorTrailAlpha?: number | undefined;
   readonly tier: HeresyVisualTier; readonly simTimeMs: number; readonly seed: number;
 }
 export interface WandHeresyRailGeometry {
@@ -73,6 +77,45 @@ export function sampleWandHeresyRailGeometry(progress: number): WandHeresyRailGe
   return { visible, widthFactor, alpha, outerHalfPx, voidHalfPx, flareActive, flareHalfHeightPx, flareDepthPx };
 }
 
+function renderConductorTipTrail(
+  compositor: DualBufferCompositor, fx: WandHeresyFxVisual,
+  oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier,
+): void {
+  const count = fx.conductorTrailCount ?? 0;
+  const alpha = clamp01(fx.conductorTrailAlpha ?? 0);
+  const pts = fx.conductorTrailXY;
+  if (!pts || count < 2 || alpha <= 0.04) return;
+  const rimCol = resolveHeresyRimAbgr(tier);
+  const cg = tier === 'arch_heresy' ? 0 : 23; const cb = tier === 'arch_heresy' ? 40 : 43;
+  for (let i = 1; i < count; i += 1) {
+    const frac = i / Math.max(1, count - 1);
+    const segAlpha = alpha * (0.28 + 0.72 * frac);
+    const x0 = toPx(pts[(i - 1) * 2] ?? 0) + oxPx; const y0 = toPx(pts[(i - 1) * 2 + 1] ?? 0) + oyPx;
+    const x1 = toPx(pts[i * 2] ?? 0) + oxPx; const y1 = toPx(pts[i * 2 + 1] ?? 0) + oyPx;
+    const dx = x1 - x0; const dy = y1 - y0; const len = Math.max(1, Math.hypot(dx, dy));
+    const nx = -dy / len; const ny = dx / len;
+    const halfW = frac >= 0.72 ? 2 : frac >= 0.35 ? 1 : 0;
+    if (halfW >= 1) {
+      drawClampedLine(compositor, x0 + nx * (halfW + 1), y0 + ny * (halfW + 1), x1 + nx * (halfW + 1), y1 + ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segAlpha * 0.85, minY, maxY);
+      drawClampedLine(compositor, x0 - nx * (halfW + 1), y0 - ny * (halfW + 1), x1 - nx * (halfW + 1), y1 - ny * (halfW + 1), OBSIDIAN_CRIMSON_ABGR.backGlowDeep, segAlpha * 0.85, minY, maxY);
+    }
+    for (let o = -halfW; o <= halfW; o += 1) {
+      const col = o === 0 && halfW >= 2 ? OBSIDIAN_CRIMSON_ABGR.voidCore : Math.abs(o) === halfW ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      drawClampedLine(compositor, x0 + nx * o, y0 + ny * o, x1 + nx * o, y1 + ny * o, col, segAlpha, minY, maxY);
+    }
+    if (frac >= 0.55) {
+      const midPx = snapPx((x0 + x1) * 0.5 + nx * (halfW + 1.5));
+      const midPy = snapPx((y0 + y1) * 0.5 + ny * (halfW + 1.5));
+      if (midPy >= minY && midPy <= maxY) compositor.addLightPixel(midPx, midPy, 255, cg, cb, 0.36 * segAlpha);
+    }
+  }
+  const tipX = toPx(pts[(count - 1) * 2] ?? 0) + oxPx;
+  const tipY = Math.min(maxY, Math.max(minY, toPx(pts[(count - 1) * 2 + 1] ?? 0) + oyPx));
+  compositor.fillRectAlpha(tipX - 1, tipY - 1, 2, 2, OBSIDIAN_CRIMSON_ABGR.hotTip, alpha);
+  drawObsidianHotTipGlow(compositor, tipX, tipY, 0.52 * alpha, 1, maxY);
+}
+
+// Ascended-scale obsidian-crimson fireball (r = 4.65..6.1 logical void core, 0 void-core light washout, 0 sub-floor pixels)
 function renderPrimingDart(
   compositor: DualBufferCompositor, dart: WandHeresyDartVisual,
   ox: number, oy: number, oxPx: number, oyPx: number, minY: number, maxY: number, tier: HeresyVisualTier, simTimeMs: number,
@@ -80,31 +123,91 @@ function renderPrimingDart(
   const sx = toPx(dart.x) + oxPx; const sy = Math.min(maxY - 2, Math.max(minY + 2, toPx(dart.y) + oyPx));
   const cosA = Math.cos(dart.angleRad); const sinA = Math.sin(dart.angleRad);
   const perpX = -sinA; const perpY = cosA; const rimCol = resolveHeresyRimAbgr(tier);
-  const scale = dart.tierIndex === 2 ? 1.24 : dart.tierIndex === 1 ? 1.08 : 0.96;
-  const headRx = 4.6 * scale; const headRy = 3.6 * scale;
-  const wakeSteps = dart.tierIndex === 2 ? 5 : 4; const wakeSpacing = 3.9 * scale; const phase = dart.progress * 30;
+  const voidLogicalR = WAND_HERESY_FIREBALL_VOID_RADII_LOGICAL_PX[dart.tierIndex] ?? 5.35;
+  const voidRx = voidLogicalR * RENDER_SCALE;
+  const voidRy = voidRx * 0.9;
+  const coronaRx = voidRx + 3.2; const coronaRy = voidRy + 2.8;
+  const wakeSteps = dart.tierIndex === 2 ? 7 : dart.tierIndex === 1 ? 6 : 5;
+  const wakeSpacing = 4.4 + dart.tierIndex * 0.55;
+  const phase = dart.progress * 32 + simTimeMs * 0.024;
+
+  const drawClampedEllipse = (cx: number, cy: number, rx: number, ry: number, col: number): void => {
+    const x0 = Math.floor(cx - rx - 0.5); const x1 = Math.ceil(cx + rx + 0.5);
+    const y0 = Math.max(minY, Math.floor(cy - ry - 0.5)); const y1 = Math.min(maxY, Math.ceil(cy + ry + 0.5));
+    const invRx = 1 / Math.max(0.5, rx); const invRy = 1 / Math.max(0.5, ry);
+    for (let py = y0; py <= y1; py += 1) {
+      const ny = (py - cy) * invRy; const ny2 = ny * ny;
+      for (let px = x0; px <= x1; px += 1) {
+        const nx = (px - cx) * invRx;
+        if (nx * nx + ny2 <= 1) compositor.putPixel(px, py, col);
+      }
+    }
+  };
+
   for (let i = wakeSteps; i >= 1; i -= 1) {
-    const frac = i / (wakeSteps + 1); const sway = Math.sin(phase + i * 1.55) * (1.1 + frac * 1.5);
-    const r = Math.max(1.2, (headRy - 0.5) * (1 - frac * 0.72));
-    const wx = sx - cosA * (i * wakeSpacing) + perpX * sway; const wy = Math.min(maxY - 1, sy - sinA * (i * wakeSpacing) + perpY * sway);
-    compositor.fillEllipse(wx, wy, r + 0.9, r + 0.7, OBSIDIAN_CRIMSON_ABGR.backGlowDeep);
-    compositor.fillEllipse(wx, wy, r, r * 0.88, i >= wakeSteps - 1 ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : rimCol);
+    const frac = i / (wakeSteps + 1);
+    const sway = Math.sin(phase + i * 1.45) * (1.4 + frac * 2.4);
+    const r = Math.max(1.8, (coronaRy - 0.8) * (1 - frac * 0.72));
+    const wx = sx - cosA * (i * wakeSpacing) + perpX * sway;
+    const wy = Math.min(maxY - 1, sy - sinA * (i * wakeSpacing) + perpY * sway);
+    drawClampedEllipse(wx, wy, r + 1.2, r + 0.9, OBSIDIAN_CRIMSON_ABGR.backGlowDeep);
+    drawClampedEllipse(wx, wy, r + 0.2, r * 0.86, i >= wakeSteps - 1 ? OBSIDIAN_CRIMSON_ABGR.backGlowMid : OBSIDIAN_CRIMSON_ABGR.backGlowBright);
+    if (i <= wakeSteps - 2) drawClampedEllipse(wx + cosA * 0.6, wy + sinA * 0.6, Math.max(1.1, r * 0.58), Math.max(1.0, r * 0.5), i <= 2 ? OBSIDIAN_CRIMSON_ABGR.voidCore : rimCol);
   }
-  compositor.fillEllipse(sx, sy, headRx + 0.8, headRy + 0.7, OBSIDIAN_CRIMSON_ABGR.backGlowDeep);
-  compositor.fillEllipse(sx, sy, headRx, headRy, OBSIDIAN_CRIMSON_ABGR.backGlowBright);
-  compositor.fillEllipse(sx + cosA * 0.6, sy + sinA * 0.6, headRx - 1.2, headRy - 1.1, rimCol);
-  compositor.fillEllipse(sx + cosA * 0.8, sy + sinA * 0.8, Math.max(1.4, headRx - 2.4), Math.max(1.2, headRy - 2.1), OBSIDIAN_CRIMSON_ABGR.voidCore);
-  const tipX = snapPx(sx + cosA * (headRx + 1.5)); const tipY = Math.min(maxY, Math.max(minY, snapPx(sy + sinA * (headRy + 1.5))));
+
+  drawClampedEllipse(sx - cosA * 0.5, sy - sinA * 0.5, coronaRx, coronaRy, OBSIDIAN_CRIMSON_ABGR.backGlowDeep);
+  for (let l = 0; l < 4; l += 1) {
+    const side = l % 2 === 0 ? 1 : -1;
+    const lickFlicker = 0.65 + 0.35 * Math.sin(phase * 1.3 + l * 2.1);
+    const lx = sx - cosA * (1.4 + l * 1.8) + perpX * (side * (coronaRy * 0.85 + lickFlicker * 1.8));
+    const ly = sy - sinA * (1.4 + l * 1.8) + perpY * (side * (coronaRy * 0.85 + lickFlicker * 1.8));
+    drawClampedEllipse(lx, ly, 2.2 + dart.tierIndex * 0.35, 1.6 + dart.tierIndex * 0.25, l < 2 ? OBSIDIAN_CRIMSON_ABGR.backGlowBright : OBSIDIAN_CRIMSON_ABGR.backGlowMid);
+  }
+  drawClampedEllipse(sx, sy, voidRx + 2.2, voidRy + 1.9, OBSIDIAN_CRIMSON_ABGR.backGlowMid);
+  drawClampedEllipse(sx + cosA * 0.4, sy + sinA * 0.4, voidRx + 1.2, voidRy + 1.0, rimCol);
+
+  drawClampedEllipse(sx + cosA * 0.4, sy + sinA * 0.4, voidRx + 0.25, voidRy + 0.2, OBSIDIAN_CRIMSON_ABGR.voidDeep);
+  drawClampedEllipse(sx + cosA * 0.5, sy + sinA * 0.5, voidRx, voidRy, OBSIDIAN_CRIMSON_ABGR.voidCore);
+
+  const crescentSteps = 12;
+  for (let c = 0; c <= crescentSteps; c += 1) {
+    const ang = dart.angleRad + ((c / crescentSteps) - 0.5) * 1.55;
+    const fx = sx + Math.cos(ang) * (voidRx + 1.5);
+    const fy = snapPx(sy + Math.sin(ang) * (voidRy + 1.3));
+    if (fy >= minY && fy <= maxY) {
+      compositor.putPixel(fx, fy, OBSIDIAN_CRIMSON_ABGR.hotTip);
+      if (c >= 3 && c <= crescentSteps - 3) compositor.putPixel(fx + cosA, fy + sinA, OBSIDIAN_CRIMSON_ABGR.hotTip);
+    }
+  }
+  const tipX = snapPx(sx + cosA * (voidRx + 2.6)); const tipY = Math.min(maxY, Math.max(minY, snapPx(sy + sinA * (voidRy + 2.2))));
   compositor.fillRect(tipX - 1, tipY - 1, 2, 2, OBSIDIAN_CRIMSON_ABGR.hotTip);
   if (dart.tierIndex === 2) {
-    const cx = sx - cosA * 3; const cy = sy - sinA * 3;
-    drawClampedLine(compositor, cx + perpX * 5, cy + perpY * 5, tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip, 0.9, minY, maxY);
-    drawClampedLine(compositor, cx - perpX * 5, cy - perpY * 5, tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip, 0.9, minY, maxY);
+    const cx = sx - cosA * 2; const cy = sy - sinA * 2;
+    drawClampedLine(compositor, cx + perpX * (coronaRy + 2.2), cy + perpY * (coronaRy + 2.2), tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip, 0.94, minY, maxY);
+    drawClampedLine(compositor, cx - perpX * (coronaRy + 2.2), cy - perpY * (coronaRy + 2.2), tipX, tipY, OBSIDIAN_CRIMSON_ABGR.hotTip, 0.94, minY, maxY);
   }
-  drawObsidianHotTipGlow(compositor, tipX, tipY, dart.tierIndex === 2 ? 0.76 : 0.62, 1, maxY);
-  drawObsidianRimGlowRing(compositor, sx, sy, Math.max(2, headRy - 1.2), toSize(dart.tierIndex === 2 ? 12 : 9), tier, dart.tierIndex === 2 ? 0.6 : 0.46, maxY);
+
+  const sparkCount = dart.tierIndex === 2 ? 4 : 3;
+  for (let s = 0; s < sparkCount; s += 1) {
+    const side = s % 2 === 0 ? 1 : -1;
+    const drift = ((dart.progress * 3.8 + s * 0.37) % 1);
+    const distBack = coronaRx + 4 + drift * (wakeSteps * wakeSpacing * 0.85);
+    const lat = side * (coronaRy * 0.65 + drift * 5.5 + Math.sin(phase + s * 2.3) * 1.6);
+    const ex = snapPx(sx - cosA * distBack + perpX * lat);
+    const ey = snapPx(sy - sinA * distBack + perpY * lat);
+    if (ey >= minY && ey <= maxY) {
+      const col = s === 0 ? OBSIDIAN_CRIMSON_ABGR.hotTip : s % 2 === 1 ? rimCol : OBSIDIAN_CRIMSON_ABGR.backGlowBright;
+      compositor.fillRectAlpha(ex, ey, s === 0 ? 2 : 1, s === 0 ? 2 : 1, col, 1 - drift * 0.65);
+    }
+  }
+
+  drawObsidianHotTipGlow(compositor, tipX, tipY, dart.tierIndex === 2 ? 0.78 : 0.64, 1, maxY);
+  drawObsidianRimGlowRing(compositor, sx, sy, Math.max(voidRx, voidRy) + 1.5, Math.max(voidRx, voidRy) + toSize(dart.tierIndex === 2 ? 12 : dart.tierIndex === 1 ? 10 : 8.5), tier, dart.tierIndex === 2 ? 0.62 : 0.5, maxY);
+  const tailLogicalOff = (voidRx + 2.5) / RENDER_SCALE;
   renderHeresyArcCrackle(compositor, {
-    mode: 'local', originX: dart.x, originY: dart.y, targetX: dart.x - cosA * (11 * scale), targetY: dart.y - sinA * (11 * scale),
+    mode: 'local',
+    originX: dart.x - cosA * tailLogicalOff, originY: dart.y - sinA * tailLogicalOff,
+    targetX: dart.x - cosA * (tailLogicalOff + 13 + dart.tierIndex * 3), targetY: dart.y - sinA * (tailLogicalOff + 13 + dart.tierIndex * 3),
     tier, seed: 0x6d11 + dart.tierIndex * 41, simTimeMs, lifeProgress: 0.14 + dart.progress * 0.68,
     forkCount: dart.tierIndex === 2 ? 2 : 1, offsetX: ox, offsetY: oy, clampAboveFloor: true,
   });
@@ -305,6 +408,7 @@ export function renderWandHeresyFx(
   const maxY = INTERNAL_FLOOR_Y + oyPx;
   const minY = compositor.bufferOriginY + (compositor.height <= 300 ? 32 : 41) + oyPx;
   for (let i = 0; i < fx.rings.length; i += 1) { const r = fx.rings[i]; if (r) renderPrimingRing(compositor, r, oxPx, oyPx, minY, maxY, tier); }
+  renderConductorTipTrail(compositor, fx, oxPx, oyPx, minY, maxY, tier);
   if (fx.vortexActive) renderEclipseVortex(compositor, fx, ox, oy, oxPx, oyPx, minY, maxY, tier);
   for (let i = 0; i < fx.darts.length; i += 1) { const d = fx.darts[i]; if (d) renderPrimingDart(compositor, d, ox, oy, oxPx, oyPx, minY, maxY, tier, fx.simTimeMs); }
   if (fx.railActive) renderRecoilRail(compositor, fx, ox, oy, oxPx, oyPx, minY, maxY, tier);

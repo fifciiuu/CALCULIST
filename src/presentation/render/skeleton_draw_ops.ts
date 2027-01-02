@@ -33,6 +33,7 @@ const scratchNormX = new Int8Array(SCRATCH_SIZE);
 const scratchNormY = new Int8Array(SCRATCH_SIZE);
 const scratchTouched = new Int32Array(SCRATCH_SIZE);
 let scratchTouchedCount = 0;
+let scratchLiftPx = 0;
 
 export interface CompiledRamps {
   readonly ramps: readonly (readonly [number, number, number, number])[];
@@ -131,13 +132,14 @@ export function withCompositorAlphaRegion(
   }
 }
 
-export function resetScratch(): void {
+export function resetScratch(liftPx = 0): void {
   for (let i = 0; i < scratchTouchedCount; i += 1) {
     const idx = scratchTouched[i] ?? 0;
     scratchSubPart[idx] = 0;
     scratchFixedColor[idx] = 0;
   }
   scratchTouchedCount = 0;
+  scratchLiftPx = liftPx > 0 ? liftPx : 0;
 }
 
 export function plotScratchPx(
@@ -153,7 +155,7 @@ export function plotScratchPx(
 ): void {
   if (clipFloor && lyPx > 0) return;
   const gx = SCRATCH_OX + lxPx;
-  const gy = SCRATCH_OY + lyPx;
+  const gy = SCRATCH_OY + lyPx + scratchLiftPx;
   if (gx < 1 || gx >= SCRATCH_W - 1 || gy < 1 || gy >= SCRATCH_H - 1) return;
   const idx = gy * SCRATCH_W + gx;
 
@@ -328,7 +330,7 @@ export function flushScratchLayer(
   for (let i = 0; i < scratchTouchedCount; i += 1) {
     const idx = scratchTouched[i] ?? 0;
     const lx = (idx % SCRATCH_W) - SCRATCH_OX;
-    const ly = Math.floor(idx / SCRATCH_W) - SCRATCH_OY;
+    const ly = Math.floor(idx / SCRATCH_W) - SCRATCH_OY - scratchLiftPx;
     const sp = scratchSubPart[idx] ?? 0;
     const fixed = scratchFixedColor[idx] ?? 0;
     const ramp = compiled.ramps[scratchRampId[idx] ?? 0] ?? compiled.ramps[0];

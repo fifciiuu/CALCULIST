@@ -24,9 +24,9 @@ export const GAUNTLETS_HERESY_GLINT_START_MS = 1930;
 export const GAUNTLETS_HERESY_GLINT_END_MS = 2105;
 export const GAUNTLETS_HERESY_HIT5_ABS_MS = 2170;
 export const GAUNTLETS_HERESY_LAND_MS = 2480;
-export const GAUNTLETS_HERESY_COMPRESS_END_MS = 2720;
-export const GAUNTLETS_HERESY_BACKHOP_START_MS = 3080;
-export const GAUNTLETS_HERESY_DURATION_MS = 3740;
+export const GAUNTLETS_HERESY_COMPRESS_END_MS = 2700;
+export const GAUNTLETS_HERESY_BACKHOP_START_MS = 2860;
+export const GAUNTLETS_HERESY_DURATION_MS = 3650;
 
 const HUMANOID_UPPER_ARM = 8.4;
 const HUMANOID_FORE_ARM = 8.2;
@@ -189,7 +189,7 @@ const GAUNTLETS_HERESY_FINALE_KEYFRAMES: readonly WeaponAnimKeyframe[] = [
     trailActive: false, clothSwayBias: 0.9,
   }),
   heresyGauntletKf({
-    tMs: 2840, phase: 'crouch', easing: 'easeInOutCubic',
+    tMs: 2740, phase: 'crouch', easing: 'easeInOutCubic',
     rootOffsetX: 0.2, pelvisDropPx: 3.1, torsoLeanRad: 0.18, headNodRad: 0.06,
     frontShRad: 0.32, frontElRad: 1.76, backShRad: 1.0, backElRad: 1.72,
     trailActive: false, clothSwayBias: 0.3,
@@ -201,13 +201,13 @@ const GAUNTLETS_HERESY_FINALE_KEYFRAMES: readonly WeaponAnimKeyframe[] = [
     trailActive: false, clothSwayBias: 0.9,
   }),
   heresyGauntletKf({
-    tMs: 3340, phase: 'backHop', easing: 'easeOutQuad',
+    tMs: 3200, phase: 'backHop', easing: 'easeOutQuad',
     rootOffsetX: -0.8, pelvisDropPx: 2.0, torsoLeanRad: 0.1, headNodRad: 0.03,
     frontShRad: 0.3, frontElRad: 1.8, backShRad: 1.04, backElRad: 1.72,
     trailActive: false, clothSwayBias: 2.1,
   }),
   heresyGauntletKf({
-    tMs: 3580, phase: 'land', easing: 'easeInOutCubic',
+    tMs: 3490, phase: 'land', easing: 'easeInOutCubic',
     rootOffsetX: -0.2, pelvisDropPx: 2.7, torsoLeanRad: 0.16, headNodRad: 0.06,
     frontShRad: 0.34, frontElRad: 1.76, backShRad: 1.02, backElRad: 1.72,
     trailActive: false, allowFullExtension: false, clothSwayBias: 0.7,
@@ -250,7 +250,7 @@ export const GAUNTLETS_HERESY_CRIT_CLIP: WeaponAnimClip = {
       { tMs: GAUNTLETS_HERESY_HIT5_ABS_MS, laneT: 1, yOffsetPx: -90, easing: 'easeInQuad' },
       { tMs: GAUNTLETS_HERESY_LAND_MS, laneT: 1, yOffsetPx: 0, easing: 'easeInQuad' },
       { tMs: GAUNTLETS_HERESY_BACKHOP_START_MS, laneT: 1, yOffsetPx: 0, easing: 'linear' },
-      { tMs: 3600, laneT: 0, yOffsetPx: -12, easing: 'easeOutQuad' },
+      { tMs: 3500, laneT: 0, yOffsetPx: -12, easing: 'easeOutQuad' },
       { tMs: GAUNTLETS_HERESY_DURATION_MS, laneT: 0, yOffsetPx: 0, easing: 'easeInOutCubic' },
     ],
   },

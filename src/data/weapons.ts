@@ -616,8 +616,8 @@ export const GAUNTLETS_HERESY_CRIT: ActionScript = {
   id: 'gauntlets_heresy_crit',
   windupMs: 160,
   dashMs: 200,
-  activeMs: 2720,
-  recoveryMs: 660,
+  activeMs: 2500,
+  recoveryMs: 790,
   isContinuousRanged: false,
   hits: [
     {
@@ -758,14 +758,14 @@ const WAND_CRIT: ActionScript = {
 
 export const WAND_HERESY_CRIT: ActionScript = {
   id: 'wand_heresy_crit',
-  windupMs: 360,
+  windupMs: 280,
   dashMs: 0,
-  activeMs: 3500,
-  recoveryMs: 1800,
+  activeMs: 3190,
+  recoveryMs: 1790,
   isContinuousRanged: true,
   hits: [
     {
-      t: 340,
+      t: 280,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -774,7 +774,7 @@ export const WAND_HERESY_CRIT: ActionScript = {
       sfxId: 'wand_cast',
     },
     {
-      t: 740,
+      t: 580,
       freezeMs: 70,
       shakePx: 2,
       impactFlash: false,
@@ -783,7 +783,7 @@ export const WAND_HERESY_CRIT: ActionScript = {
       sfxId: 'wand_cast',
     },
     {
-      t: 1140,
+      t: 880,
       freezeMs: 90,
       shakePx: 3,
       impactFlash: false,
@@ -792,7 +792,7 @@ export const WAND_HERESY_CRIT: ActionScript = {
       sfxId: 'wand_cast',
     },
     {
-      t: 2340,
+      t: 2030,
       freezeMs: 260,
       shakePx: 7,
       impactFlash: true,

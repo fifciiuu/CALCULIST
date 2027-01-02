@@ -124,6 +124,7 @@ export interface HeresyLiveStepInput {
   readonly secondaryMotion: SecondaryMotionRuntime;
   readonly lanePreset: LanePreset;
   readonly defaultHeresyTier: HeresyVisualTier;
+  readonly attackerSwingAngleRad?: number | undefined;
   readonly onCameraShake: (ampPx: number, durationMs: number) => void;
   readonly onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
 }
@@ -283,6 +284,7 @@ export class HeresyCritRuntime {
     lanePreset: LanePreset; attackerRig: SkeletonRig; defenderRig: SkeletonRig;
     defenderSkid: DefenderSkidTracker; defenderWeapon: WeaponId | null; idleIdx: number;
     pools: RenderPools; rng: SeededRng; heresyTier: HeresyVisualTier;
+    attackerSwingAngleRad: number | undefined;
     onCameraShake: (ampPx: number, durationMs: number) => void;
     onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
   } | null = null;
@@ -380,7 +382,7 @@ export class HeresyCritRuntime {
         attackerHomeX: input.attackerHomeX, dashX: input.act.dashX, defenderHomeX: input.defenderHomeX,
         lanePreset: input.lanePreset, attackerRig: input.attackerRig, defenderRig: input.defenderRig,
         defenderSkid: input.defenderSkid, defenderWeapon: input.defenderWeapon, idleIdx: input.idleIdx,
-        pools: input.pools, rng: input.rng, heresyTier: hTier,
+        pools: input.pools, rng: input.rng, heresyTier: hTier, attackerSwingAngleRad: input.attackerSwingAngleRad,
         onCameraShake: input.onCameraShake, onStartCollapse: input.onStartCollapse,
       };
       this.stepInputScratch = common;
@@ -389,7 +391,7 @@ export class HeresyCritRuntime {
       common.attackerHomeX = input.attackerHomeX; common.dashX = input.act.dashX; common.defenderHomeX = input.defenderHomeX;
       common.lanePreset = input.lanePreset; common.attackerRig = input.attackerRig; common.defenderRig = input.defenderRig;
       common.defenderSkid = input.defenderSkid; common.defenderWeapon = input.defenderWeapon; common.idleIdx = input.idleIdx;
-      common.pools = input.pools; common.rng = input.rng; common.heresyTier = hTier;
+      common.pools = input.pools; common.rng = input.rng; common.heresyTier = hTier; common.attackerSwingAngleRad = input.attackerSwingAngleRad;
       common.onCameraShake = input.onCameraShake; common.onStartCollapse = input.onStartCollapse;
     }
 

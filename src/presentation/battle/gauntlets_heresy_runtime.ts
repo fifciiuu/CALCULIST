@@ -34,9 +34,9 @@ export const GAUNTLETS_HERESY_APEX_LIFT_PORTRAIT_PX: Readonly<Record<SkeletonArc
   Humanoid: 46, ClockworkConstruct: 44, FloatingCaster: 44, HeavyBrute: 30, ColossalPinnacle: 0,
 };
 export const GAUNTLETS_HERESY_PILLAR_DURATION_MS = 255;
-export const GAUNTLETS_HERESY_CRATER_DURATION_MS = 600;
-export const GAUNTLETS_HERESY_CRATER_HOLD_MS = 220;
-export const GAUNTLETS_HERESY_CRATER_RISE_MS = 360;
+export const GAUNTLETS_HERESY_CRATER_DURATION_MS = 1120;
+export const GAUNTLETS_HERESY_CRATER_HOLD_MS = 670;
+export const GAUNTLETS_HERESY_CRATER_RISE_MS = 400;
 export const GAUNTLETS_HERESY_ANVIL_GRAVITY_MULT = 2.6;
 export const GAUNTLETS_HERESY_SPIKE_INITIAL_VY_PX_S = 185;
 export const GAUNTLETS_HERESY_COLOSSAL_SLAM_MS = 95;
@@ -410,10 +410,23 @@ export class GauntletsHeresyRuntime {
       return;
     }
 
-    const p = clamp01(this.defPhaseElapsedMs / (arch === 'FloatingCaster' ? 240 : GAUNTLETS_HERESY_CRATER_RISE_MS));
+    const riseDurMs = arch === 'FloatingCaster' ? 360 : GAUNTLETS_HERESY_CRATER_RISE_MS;
+    const rawP = clamp01(this.defPhaseElapsedMs / riseDurMs);
+    const p = rawP >= 1 ? 1 : Math.pow(rawP, 1.12);
     const meleeDefWep = input.defenderWeapon && isMeleeWeaponId(input.defenderWeapon) ? input.defenderWeapon : null;
     const res = applyThreeBeatGetUpFrame(input.defenderRig, p, downCol, this.riseStartPose ?? downPose, meleeDefWep, input.idleIdx, downKnee);
-    if (!this.riseDustFired && p >= 0.42 && !ARCHETYPE_SPECS[arch].isFloating) {
+    if (!ARCHETYPE_SPECS[arch].isFloating && downKnee <= 0 && rawP > 0.24 && rawP < 0.78) {
+      const kneePulse = Math.sin(clamp01((rawP - 0.24) / 0.54) * Math.PI) * 0.68;
+      const baseLeg = res.sample.legOverride;
+      this.defLegScratch.phase = undefined;
+      this.defLegScratch.frontBootOffsetDeltaX = baseLeg?.frontBootOffsetDeltaX ?? 0;
+      this.defLegScratch.frontBootLiftPx = baseLeg?.frontBootLiftPx ?? 0;
+      this.defLegScratch.rearBootOffsetDeltaX = baseLeg?.rearBootOffsetDeltaX ?? 0;
+      this.defLegScratch.rearBootLiftPx = baseLeg?.rearBootLiftPx ?? 0;
+      this.defLegScratch.singleKneeDrop = kneePulse;
+      input.defenderRig.setLegOverride(this.defLegScratch);
+    }
+    if (!this.riseDustFired && rawP >= 0.42 && !ARCHETYPE_SPECS[arch].isFloating) {
       this.riseDustFired = true; spawnGroundDustFx(input.pools, input.rng, input.defenderHomeX, ARENA_FLOOR_Y, 4, '#9b93a8');
     }
     if (res.done) { this.defPhase = 'done'; this.riseStartPose = null; }

@@ -378,8 +378,9 @@ export function renderSkeletonBackCape(
 ): void {
   const compiled = buildCompiledRamps(frame, options);
   const alpha = options.renderAlpha ?? 1;
+  const liftPx = toPx(frame.airborneLiftPx);
   const paint = (): void => {
-    resetScratch();
+    resetScratch(liftPx);
     rasterizeBackCape(frame);
     flushScratchLayer(compositor, frame, compiled, true);
   };
@@ -387,7 +388,7 @@ export function renderSkeletonBackCape(
     withCompositorAlphaRegion(
       compositor,
       toPx(frame.rootX) + compiled.offsetPxX - compositor.bufferOriginX,
-      toPx(frame.floorY) + compiled.offsetPxY - compositor.bufferOriginY,
+      toPx(frame.floorY - frame.airborneLiftPx) + compiled.offsetPxY - compositor.bufferOriginY,
       118,
       185,
       32,
@@ -405,7 +406,7 @@ export function renderSkeletonFrontArm(
   options: SkeletonRenderOptions,
 ): void {
   const compiled = buildCompiledRamps(frame, options);
-  resetScratch();
+  resetScratch(toPx(frame.airborneLiftPx));
   rasterizeArm(frame, frame.frontArmLocal, false);
   flushScratchLayer(compositor, frame, compiled, true);
 }
@@ -480,9 +481,10 @@ export function renderSolvedSkeleton(
     });
   }
 
+  const liftPx = toPx(frame.airborneLiftPx);
   const paintBodyLayers = (): void => {
     const promoteBackForearm = shouldPromoteBackForearm(frame);
-    resetScratch();
+    resetScratch(liftPx);
     rasterizeArmUpper(frame, frame.backArmLocal, true);
     if (!promoteBackForearm) rasterizeArmFore(frame, frame.backArmLocal, true);
     flushScratchLayer(compositor, frame, compiled, false);
@@ -491,19 +493,19 @@ export function renderSolvedSkeleton(
     if (!promoteBackForearm) options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
     options.callbacks?.onLayerDrawn?.('backWeapon');
 
-    resetScratch();
+    resetScratch(liftPx);
     rasterizeTorsoGroup(frame, compiled, options.skipBackCape === true, options.skipStaticFrontStole === true);
     flushScratchLayer(compositor, frame, compiled, true);
     options.callbacks?.onLayerDrawn?.('torso');
 
     if (promoteBackForearm) {
-      resetScratch();
+      resetScratch(liftPx);
       rasterizeArmFore(frame, frame.backArmLocal, true);
       flushScratchLayer(compositor, frame, compiled, false);
       options.callbacks?.onDrawBackWeapon?.(compositor, frame.sockets);
     }
 
-    resetScratch();
+    resetScratch(liftPx);
     rasterizeHeadGroup(frame, compiled, options.skipStaticPlume === true);
     flushScratchLayer(compositor, frame, compiled, true);
     options.callbacks?.onLayerDrawn?.('head');
@@ -514,7 +516,7 @@ export function renderSolvedSkeleton(
     }
 
     if (options.skipFrontArm !== true) {
-      resetScratch();
+      resetScratch(liftPx);
       rasterizeArm(frame, frame.frontArmLocal, false);
       flushScratchLayer(compositor, frame, compiled, true);
       if (options.showKnuckleWrap === true) {
@@ -531,7 +533,7 @@ export function renderSolvedSkeleton(
     withCompositorAlphaRegion(
       compositor,
       toPx(frame.rootX) + compiled.offsetPxX - compositor.bufferOriginX,
-      toPx(frame.floorY) + compiled.offsetPxY - compositor.bufferOriginY,
+      toPx(frame.floorY - frame.airborneLiftPx) + compiled.offsetPxY - compositor.bufferOriginY,
       118,
       185,
       32,

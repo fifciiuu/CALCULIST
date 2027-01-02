@@ -60,6 +60,7 @@ export interface WandHeresyStepInput {
   readonly attackerRig: SkeletonRig; readonly defenderRig: SkeletonRig;
   readonly defenderSkid: DefenderSkidTracker; readonly defenderWeapon: WeaponId | null;
   readonly idleIdx: number; readonly pools: RenderPools; readonly rng: SeededRng; readonly heresyTier: HeresyVisualTier;
+  readonly attackerSwingAngleRad?: number | undefined;
   readonly onCameraShake: (ampPx: number, durationMs: number) => void;
   readonly onStartCollapse: (groundedFlat?: boolean, orientation?: CollapseOrientation) => void;
 }
@@ -76,6 +77,12 @@ const DART_FLIGHT_MS: readonly [number, number, number] = [WAND_HERESY_HIT1_ABS_
 const DART_TARGET_OFF_Y = new Float32Array([-5, 4, -1]);
 const RING_OFF_X = new Float32Array([-4, 4, 0]);
 const RING_OFF_Y = new Float32Array([-5, 4, -1]);
+const CONDUCTOR_TRAIL_CAP = 10;
+const CONDUCTOR_SWEEP_WINDOWS: readonly (readonly [number, number, number])[] = [
+  [220, WAND_HERESY_DART1_LAUNCH_MS + 10, 440],
+  [520, WAND_HERESY_DART2_LAUNCH_MS + 10, 740],
+  [840, WAND_HERESY_DART3_LAUNCH_MS + 10, 1050],
+];
 
 export function computeWandHeresyHeroSkidPlan(input: {
   readonly attackerArchetype: SkeletonArchetypeId; readonly attackerHomeX: number; readonly lanePreset: LanePreset;
@@ -145,9 +152,11 @@ export class WandHeresyRuntime {
   private readonly ringSlots: readonly [RingSlot, RingSlot, RingSlot];
   private readonly activeDartsScratch: WandHeresyDartVisual[] = [];
   private readonly activeRingsScratch: WandHeresyRingVisual[] = [];
+  private readonly conductorTrailXY = new Float32Array(CONDUCTOR_TRAIL_CAP * 2);
   private readonly fxScratch: Mutable<WandHeresyFxVisual>;
 
   private heroPlan: WandHeresyHeroSkidPlan | null = null; private defPlan: WandHeresyDefenderSkidPlan | null = null;
+  private conductorTrailCount = 0; private conductorSweepIdx = -1;
   private vortexPullAccumMs = 0; private railFired = false; private railElapsedMs = -1;
   private heroSkidDustAccumMs = 0; private hopPushDustFired = false; private hopLandDustFired = false; private heroLegActive = false;
   private defSkidActive = false; private defSkidPhase: 'skip_skid' | 'catch_footing' = 'skip_skid';
@@ -163,12 +172,15 @@ export class WandHeresyRuntime {
       active: false, darts: this.activeDartsScratch, rings: this.activeRingsScratch,
       vortexActive: false, vortexX: 0, vortexY: 0, vortexProgress: 0, glintActive: false, glintProgress: 0,
       railActive: false, railStartX: 0, railStartY: 0, railTargetX: 0, railTargetY: 0, railExitX: LOGICAL_ARENA_WIDTH + 120, railExitY: ARENA_FLOOR_Y - 22, railProgress: 0,
-      smokeActive: false, smokeX: 0, smokeY: 0, smokeProgress: 0, tier: 'heresy', simTimeMs: 0, seed: 0x6a93,
+      smokeActive: false, smokeX: 0, smokeY: 0, smokeProgress: 0,
+      conductorTrailXY: this.conductorTrailXY, conductorTrailCount: 0, conductorTrailAlpha: 0,
+      tier: 'heresy', simTimeMs: 0, seed: 0x6a93,
     };
   }
 
   reset(): void {
-    this.heroPlan = null; this.defPlan = null; this.vortexPullAccumMs = 0; this.railFired = false; this.railElapsedMs = -1;
+    this.heroPlan = null; this.defPlan = null; this.conductorTrailCount = 0; this.conductorSweepIdx = -1;
+    this.vortexPullAccumMs = 0; this.railFired = false; this.railElapsedMs = -1;
     this.heroSkidDustAccumMs = 0; this.hopPushDustFired = false; this.hopLandDustFired = false; this.heroLegActive = false;
     this.defSkidActive = false; this.defSkidPhase = 'skip_skid'; this.defSkidElapsedMs = 0; this.defSkidStartX = 0;
     this.defSkidLethal = false; this.defBounceDustFired = false; this.defDustAccumMs = 0; this.defStartPose = null;
@@ -179,6 +191,7 @@ export class WandHeresyRuntime {
     this.activeDartsScratch.length = 0; this.activeRingsScratch.length = 0;
     this.fxScratch.active = false; this.fxScratch.vortexActive = false; this.fxScratch.glintActive = false;
     this.fxScratch.railActive = false; this.fxScratch.smokeActive = false;
+    this.fxScratch.conductorTrailCount = 0; this.fxScratch.conductorTrailAlpha = 0;
   }
 
   // Welds vortex, rail start & muzzle smoke 1:1 to live post-recoil wand muzzle every tick (0.00px detachment)
@@ -192,10 +205,13 @@ export class WandHeresyRuntime {
     return this.fxScratch;
   }
 
-  private resolveAimedMuzzle(attackerRig: SkeletonRig, defenderRig: SkeletonRig): { readonly x: number; readonly y: number } {
+  private resolveAimedMuzzle(attackerRig: SkeletonRig, defenderRig: SkeletonRig, weaponAngleRad?: number): { readonly x: number; readonly y: number } {
     const facing = attackerRig.getFacing(); const hand = attackerRig.getSockets().hand_main;
     const defHb = defenderRig.getSockets().hurtbox;
-    return getWandMuzzleWorld(hand.x, hand.y, computeRangedAimAngle(hand.x, hand.y, defHb.centerX, defHb.centerY, facing), facing);
+    const ang = weaponAngleRad !== undefined && Number.isFinite(weaponAngleRad)
+      ? weaponAngleRad
+      : computeRangedAimAngle(hand.x, hand.y, defHb.centerX, defHb.centerY, facing);
+    return getWandMuzzleWorld(hand.x, hand.y, ang, facing);
   }
 
   onHitGate(input: WandHeresyHitGateInput): boolean {
@@ -263,22 +279,70 @@ export class WandHeresyRuntime {
     const hTier: HeresyVisualTier = isHeresyActive(input.heresyTier) ? input.heresyTier : 'heresy';
     this.fxScratch.tier = hTier; this.fxScratch.simTimeMs = t;
     if (!this.heroPlan) this.heroPlan = computeWandHeresyHeroSkidPlan({ attackerArchetype: input.attackerRig.getArchetypeId(), attackerHomeX: input.attackerHomeX, lanePreset: input.lanePreset });
-    const muzzle = this.resolveAimedMuzzle(input.attackerRig, input.defenderRig);
-    this.stepDartsRingsVortexRailSmoke(t, muzzle.x, muzzle.y, input, hTier);
+    const liveMuzzle = this.resolveAimedMuzzle(input.attackerRig, input.defenderRig, input.attackerSwingAngleRad);
+    const aimedMuzzle = this.resolveAimedMuzzle(input.attackerRig, input.defenderRig);
+    this.stepConductorTrail(t, liveMuzzle.x, liveMuzzle.y);
+    this.stepDartsRingsVortexRailSmoke(t, liveMuzzle.x, liveMuzzle.y, aimedMuzzle.x, aimedMuzzle.y, input, hTier);
     this.stepHeroSkidAndForwardHop(t, input, hTier, out);
     if (this.defSkidActive && this.defPlan) this.stepDefenderSkipSkid(input, hTier);
     this.syncFxActiveFlag();
     return out;
   }
 
-  private stepDartsRingsVortexRailSmoke(t: number, mx: number, my: number, input: WandHeresyStepInput, hTier: HeresyVisualTier): void {
+  private stepConductorTrail(t: number, mx: number, my: number): void {
+    let activeWin = -1;
+    let trailAlpha = 0;
+    let recordPt = false;
+    for (let i = 0; i < CONDUCTOR_SWEEP_WINDOWS.length; i += 1) {
+      const win = CONDUCTOR_SWEEP_WINDOWS[i]!;
+      if (t >= win[0] && t <= win[2]) {
+        activeWin = i;
+        recordPt = t <= win[1];
+        trailAlpha = t <= win[1]
+          ? clamp01((t - win[0]) / Math.max(1, (win[1] - win[0]) * 0.45))
+          : clamp01(1 - (t - win[1]) / Math.max(1, win[2] - win[1]));
+        break;
+      }
+    }
+    if (activeWin < 0 || this.railFired) {
+      this.conductorSweepIdx = -1; this.conductorTrailCount = 0;
+      this.fxScratch.conductorTrailCount = 0; this.fxScratch.conductorTrailAlpha = 0;
+      return;
+    }
+    if (activeWin !== this.conductorSweepIdx) {
+      this.conductorSweepIdx = activeWin; this.conductorTrailCount = 0;
+    }
+    if (recordPt) {
+      const prevCount = this.conductorTrailCount;
+      const lastX = prevCount > 0 ? this.conductorTrailXY[(prevCount - 1) * 2]! : -9999;
+      const lastY = prevCount > 0 ? this.conductorTrailXY[(prevCount - 1) * 2 + 1]! : -9999;
+      if (prevCount === 0 || Math.hypot(mx - lastX, my - lastY) >= 1.2) {
+        if (prevCount < CONDUCTOR_TRAIL_CAP) {
+          this.conductorTrailXY[prevCount * 2] = mx;
+          this.conductorTrailXY[prevCount * 2 + 1] = my;
+          this.conductorTrailCount = prevCount + 1;
+        } else {
+          for (let k = 0; k < CONDUCTOR_TRAIL_CAP - 1; k += 1) {
+            this.conductorTrailXY[k * 2] = this.conductorTrailXY[(k + 1) * 2]!;
+            this.conductorTrailXY[k * 2 + 1] = this.conductorTrailXY[(k + 1) * 2 + 1]!;
+          }
+          this.conductorTrailXY[(CONDUCTOR_TRAIL_CAP - 1) * 2] = mx;
+          this.conductorTrailXY[(CONDUCTOR_TRAIL_CAP - 1) * 2 + 1] = my;
+        }
+      }
+    }
+    this.fxScratch.conductorTrailCount = this.conductorTrailCount;
+    this.fxScratch.conductorTrailAlpha = trailAlpha;
+  }
+
+  private stepDartsRingsVortexRailSmoke(t: number, liveMx: number, liveMy: number, mx: number, my: number, input: WandHeresyStepInput, hTier: HeresyVisualTier): void {
     const defHb = input.defenderRig.getSockets().hurtbox; const fx = this.fxScratch;
     for (let i = 0; i < 3; i += 1) {
       const slot = this.dartSlots[i]!; const launchMs = DART_LAUNCH_MS[i]!;
       if (!slot.launched && t >= launchMs && !this.railFired) {
         slot.launched = true; slot.active = true; slot.elapsedMs = Math.max(0, t - launchMs);
         slot.params = solveBallisticProjectileParams({
-          startX: mx, startY: my, targetX: defHb.centerX, targetY: defHb.centerY + (DART_TARGET_OFF_Y[i] ?? 0),
+          startX: liveMx, startY: liveMy, targetX: defHb.centerX, targetY: defHb.centerY + (DART_TARGET_OFF_Y[i] ?? 0),
           flightMs: DART_FLIGHT_MS[i]!, mode: 'tangent', arcHeightPx: i === 2 ? 1.5 : 2.2, floorY: ARENA_FLOOR_Y,
         });
       }
@@ -428,6 +492,7 @@ export class WandHeresyRuntime {
       if (this.ringSlots[i]!.active) this.activeRingsScratch.push(this.ringSlots[i]!.visual);
     }
     this.fxScratch.active = this.activeDartsScratch.length > 0 || this.activeRingsScratch.length > 0 ||
-      this.fxScratch.vortexActive || this.fxScratch.railActive || this.fxScratch.smokeActive;
+      this.fxScratch.vortexActive || this.fxScratch.railActive || this.fxScratch.smokeActive ||
+      ((this.fxScratch.conductorTrailCount ?? 0) >= 2 && (this.fxScratch.conductorTrailAlpha ?? 0) > 0.04);
   }
 }

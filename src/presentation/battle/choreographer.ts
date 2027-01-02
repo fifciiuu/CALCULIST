@@ -412,11 +412,11 @@ export class BattleChoreographer {
     const windupEnd = script.windupMs;
     const dashEnd = windupEnd + script.dashMs;
     const activeEnd = dashEnd + script.activeMs;
-    const warpRes = this.heresyRuntime.applyLiveActionWarp({ act, attackerHomeX: this.attackerHomeX, defenderHomeX: this.defenderHomeX, simDtMs: simDt, idleIdx, pools: this.pools, rng: this.rng, attackerRig: this.attackerRig, defenderRig: this.defenderRig, defenderSkid: this.defenderSkid, defenderWeapon: this.defenderWeapon, secondaryMotion: this.secondaryMotion, lanePreset: this.lanePreset, defaultHeresyTier: this.heresyTier, onCameraShake: (a, d) => this.camera.triggerShake(a, d), onStartCollapse: (g, o) => this.startDefenderCollapse(g, o) });
+    const warpRes = this.heresyRuntime.applyLiveActionWarp({ act, attackerHomeX: this.attackerHomeX, defenderHomeX: this.defenderHomeX, simDtMs: simDt, idleIdx, pools: this.pools, rng: this.rng, attackerRig: this.attackerRig, defenderRig: this.defenderRig, defenderSkid: this.defenderSkid, defenderWeapon: this.defenderWeapon, secondaryMotion: this.secondaryMotion, lanePreset: this.lanePreset, defaultHeresyTier: this.heresyTier, attackerSwingAngleRad: this.attackerSwingAngleRad, onCameraShake: (a, d) => this.camera.triggerShake(a, d), onStartCollapse: (g, o) => this.startDefenderCollapse(g, o) });
     if (warpRes.snappedToDest && warpRes.overrideX !== null) this.prevAttackerX = warpRes.overrideX;
     this.attackerAimRad = computeAttackerAimRad(request.weaponId, this.attackerRig, this.defenderRig);
     this.activeGlint = null;
-    const maxDashSpan = Math.max(1, Math.abs(act.dashX - this.attackerHomeX));
+    const maxDashSpan = script.dashMs > 0 ? Math.abs(act.dashX - this.attackerHomeX) : 0;
     const hasClip = act.clipSlot !== null && this.clipRegistry.hasClip(request.weaponId, act.clipSlot);
 
     if (act.elapsedMs < windupEnd) {
